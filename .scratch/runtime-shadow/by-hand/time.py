@@ -4,9 +4,10 @@ Run from the repository: uv run python .scratch/runtime-shadow/by-hand/time.py [
 
 The tests' document workspace at 960 by 540 as each visual preset draws it,
 through `runtime_renderer.draw` at half a pixel, one pixel and two pixels
-per unit. Every way draws once in each round, the ways taking turns, so
-that whatever else the machine is doing falls on all of them alike. The
-median of the rounds, in milliseconds.
+per unit. Every way draws once in each round, in an order shuffled anew for
+each round, so that whatever else the machine is doing, and whatever one
+way leaves behind for the next, falls on all of them alike. The median of
+the rounds, in milliseconds.
 
 "the renderer as it is" is `runtime_renderer._draw_shadow` untouched; the
 others are in `ways.py`.
@@ -15,6 +16,7 @@ others are in `ways.py`.
 from __future__ import annotations
 
 import os
+import random
 import sys
 import tempfile
 import time
@@ -54,8 +56,12 @@ def main() -> None:
             for name, way in chosen.items():  # once unmeasured: outlines and glyphs are kept after a first draw
                 with ways.drawing_with(way or runtime_renderer._draw_shadow):
                     runtime_renderer.draw(scenes[preset], scale)
+            order, shuffle = list(chosen.items()), random.Random(46).shuffle
             for _ in range(rounds):
-                for name, way in chosen.items():
+                # A new order each round: what a way leaves behind for the next (the counted
+                # way's large arrays cost the draw after it half a millisecond) falls on each in turn.
+                shuffle(order)
+                for name, way in order:
                     with ways.drawing_with(way or runtime_renderer._draw_shadow):
                         started = time.perf_counter()
                         runtime_renderer.draw(scenes[preset], scale)
