@@ -819,8 +819,10 @@ def stated_shadow(box: dict, radius: float, elevation: float, scale: float, side
     and its alpha on each, the mean of `side` by `side` points of the pixel.
 
     With d the distance from the outline moved down by half the elevation,
-    negative inside: 0.24 where d <= -elevation, nothing where d >= elevation,
-    a smoothstep between. It shares nothing with the runtime renderer.
+    negative inside: its full alpha where d <= -elevation, nothing where
+    d >= elevation, a smoothstep between. Its full alpha is 0.24 from an
+    elevation of 1 up and 0.24 times the elevation below it. It shares
+    nothing with the runtime renderer.
     """
     top, bottom = int((box["y"] - elevation / 2) * scale) - 1, math.ceil((box["y"] + box["height"] + 1.5 * elevation) * scale) + 1
     left, right = int((box["x"] - elevation) * scale) - 1, math.ceil((box["x"] + box["width"] + elevation) * scale) + 1
@@ -830,12 +832,12 @@ def stated_shadow(box: dict, radius: float, elevation: float, scale: float, side
     dy = np.abs(down - (box["y"] + elevation / 2 + box["height"] / 2))[:, None] - (box["height"] / 2 - radius)
     distance = np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) + np.minimum(np.maximum(dx, dy), 0) - radius
     along = np.clip((elevation - distance) / (2 * elevation), 0, 1)
-    alpha = (0.24 * along * along * (3 - 2 * along)).reshape(bottom - top, side, right - left, side).mean(axis=(1, 3))
+    alpha = (0.24 * min(1.0, elevation) * along * along * (3 - 2 * along)).reshape(bottom - top, side, right - left, side).mean(axis=(1, 3))
     return (slice(top, bottom), slice(left, right)), alpha
 
 
 @pytest.mark.parametrize("scale", (0.5, *SCALES))
-@pytest.mark.parametrize("elevation", (2.0, 4.0, 12.0))
+@pytest.mark.parametrize("elevation", (1.0, 2.0, 4.0, 12.0))
 @pytest.mark.parametrize(
     "page, opacity",
     ((DARK_PAGE, 1.0), (LIGHT_PAGE, 1.0), (LIGHT_PAGE, 0.9), (LIGHT_PAGE, 0.5), (LIGHT_PAGE, 0.1)),
@@ -853,8 +855,52 @@ def test_a_shadow_is_the_documented_one_over_any_page_and_under_any_opacity(kern
     # The case can fail: the documented shadow darkens the page by more than is allowed below.
     assert (paper - expected).max() > 5
     # The step between two of the shadow's outlines is under 3 levels, and the image holds whole levels.
-    assert np.abs(drawn.image[window][..., :3] - expected).max() <= 3
+    # An elevation of 1, where the fade of issue #51 ends, is the full shadow as it was drawn before
+    # the fade: with a blur of one pixel it is 3.03 levels off at most, then as now.
+    assert np.abs(drawn.image[window][..., :3] - expected).max() <= (3.25 if elevation == 1 and scale == 1 else 3)
     assert np.array_equal(drawn.image[window][..., 3], np.full(alpha.shape, 255))
+
+
+@pytest.mark.parametrize("scale", (0.5, *SCALES))
+@pytest.mark.parametrize("page", (DARK_PAGE, LIGHT_PAGE), ids=("dark-page", "light-page"))
+def test_an_elevation_a_hair_above_zero_changes_no_pixel(kernel, session, frame, page, scale):
+    """A shadow fades in (issue #51): at an elevation of 0.005 its full alpha
+    is 0.0012, under a third of a level of 255. An image holds whole levels,
+    so no pixel changing by more than half a level is no pixel changing."""
+    flat = lifted_alone(kernel, session, frame, page, 0.0, 1.0, scale)
+    barely = lifted_alone(kernel, session, frame, page, 0.005, 1.0, scale)
+    assert np.array_equal(barely.image, flat.image)
+
+
+def test_a_shadows_full_alpha_is_exactly_what_it_was_from_one_unit_of_elevation_up():
+    """Every ring of a shadow is drawn at its share of `shadow_alpha`. From
+    one unit up that is 0.24 to the last bit, so the shadow is the one drawn
+    before there was a fade; the datasets' manifests, whose elevations are 2
+    and more, hold its images hash for hash."""
+    from core_ultra import runtime_renderer
+
+    assert runtime_renderer.SHADOW_ALPHA == 0.24 and runtime_renderer.SHADOW_FULL_FROM == 1.0
+    for elevation in (1.0, 1.0000000000000002, 1.25, 1.5, 1.999, 2.0, 3.0, 4.0, 8.0, 12.0, 1e6):
+        assert runtime_renderer.shadow_alpha(elevation) == 0.24
+    assert [runtime_renderer.shadow_alpha(elevation) for elevation in (0.5, 0.25, 0.005)] == pytest.approx([0.12, 0.06, 0.0012], rel=1e-12)
+    assert runtime_renderer.shadow_alpha(0.9999999999999999) < 0.24
+    assert [runtime_renderer.shadow_alpha(elevation) for elevation in (0.0, -3.0)] == [0.0, 0.0]
+
+
+@pytest.mark.parametrize("scale", SCALES)
+@pytest.mark.parametrize("elevation", (0.25, 0.5))
+@pytest.mark.parametrize("page", (DARK_PAGE, LIGHT_PAGE), ids=("dark-page", "light-page"))
+def test_below_one_unit_of_elevation_a_shadows_alpha_is_the_elevations_share_of_the_full_one(kernel, session, frame, page, elevation, scale):
+    """Between zero and one unit the documented shadow, with its offset and
+    blur as at any elevation, at 0.24 times the elevation."""
+    drawn = lifted_alone(kernel, session, frame, page, elevation, 1.0, scale)
+    window, alpha = stated_shadow(LIFTED, 6.0, elevation, scale)
+    paper = np.array(page[:3]) * 255
+    expected = paper * (1 - alpha[..., None])
+
+    # The case can fail: the shadow at its full alpha of 0.24 would be further off than is allowed below.
+    assert (expected - paper * (1 - alpha[..., None] / elevation)).max() > 5
+    assert np.abs(drawn.image[window][..., :3] - expected).max() <= 3
 
 
 # --- runtime renderer: text -------------------------------------------------

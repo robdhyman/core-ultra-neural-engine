@@ -5,7 +5,13 @@ Drawing is PyTorch and nothing else, and it was built in stages. This is stage
 and the shadow. `SUPPORT` says, for every primitive of the scene schema,
 whether it is drawn and which attributes receive gradients; `core-ultra
 renderer check` verifies each of those cells and writes the support matrix. A
-stage is used in training only after its checks pass.
+stage is used in training only after its checks pass, and a check is of this
+file as it was when the check ran: its record holds `source_sha256`, the
+hash of this file as it was read when the module was loaded, and a record of
+another hash does not vouch for this renderer (`render_loss.vouch`). After
+any change to this file the check is run again. The hash is of this file
+alone: not of `typography`, which shapes a text's glyphs for both renderers,
+nor of PyTorch or Qt, which a record's doctor record names.
 
 What is drawn, per element, in the order the elements are given:
 
@@ -33,9 +39,14 @@ the two as a smoothstep of d. That is the shadow the runtime renderer states
 and draws as 32 nested outlines; here it is the smooth fall those outlines
 step along. A scene has one value for it, the elevation, and `shadow_of` is
 the runtime renderer's rule, written again here: an element of elevation e
-above zero casts a black shadow of alpha `SHADOW_ALPHA`, moved down by e / 2,
-with a blur of e, and an element of no elevation casts none. Gradients reach
-an elevation through the offset and the blur it sets.
+above zero casts a black shadow moved down by e / 2, with a blur of e, and an
+element of no elevation casts none. The shadow's alpha is `SHADOW_ALPHA` from
+an elevation of `SHADOW_FULL_FROM`, one viewport unit, up, and fades in below
+it: `SHADOW_ALPHA` times e over `SHADOW_FULL_FROM`. So a picture does not
+jump at an elevation of zero, and an elevation a hair above zero, as a scene
+model writes for a true zero, draws next to nothing (issue #51). Gradients
+reach an elevation through the offset and the blur it sets, and below
+`SHADOW_FULL_FROM` through the alpha too.
 
 A pixel's shadow is the mean of that fall over the pixel, taken along the
 direction to the outline's nearest point as if the outline were straight
@@ -113,8 +124,10 @@ Colour channels and opacity are used as given; the caller keeps them in 0 to
 from __future__ import annotations
 
 import functools
+import hashlib
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -123,8 +136,12 @@ from torch import Tensor
 from core_ultra.scene import Scene
 
 STAGE = 3
-# The alpha of the shadow an elevation casts: the runtime renderer's, written again.
+# This file as it was read when the module was loaded, by its SHA-256.
+_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+# The alpha of the shadow an elevation casts, and the elevation in viewport
+# units from which the shadow has all of it: the runtime renderer's, written again.
 SHADOW_ALPHA = 0.24
+SHADOW_FULL_FROM = 1.0
 # Texels to the em in a text's mask, unless a caller asks for another.
 MASK_SIZE = 128
 # How far, in reference units (hundredths of an em), a chord may be from the
@@ -170,8 +187,9 @@ SUPPORT: tuple[dict[str, object], ...] = (
         "stage": 3,
         "drawn": True,
         # Its own three values; the scene's one value, which sets the offset
-        # and the blur by `shadow_of`; and the element's values that shape and
-        # fade it. The blur is here because its check passes.
+        # and the blur, and below one unit the alpha, by `shadow_of`; and the
+        # element's values that shape and fade it. The blur is here because
+        # its check passes.
         "gradients": ("shadow_offset", "shadow_colour", "shadow_blur", "elevation", "x", "y", "width", "height", "corner_radius", "opacity"),
         "not_differentiable": ("drawing order",),
     },
@@ -254,8 +272,10 @@ LIMITS = (
     "A shadow is drawn for every element that is given one, under its own fill: with a fill that is not opaque, "
     "or an opacity below 1, the shadow shows through the element, as it does in the runtime renderer.",
     "An elevation at or below zero casts no shadow and receives no gradient: `shadow_of` gives it a colour of no "
-    "alpha, as the runtime renderer draws none. An elevation just above zero casts a whole shadow of alpha "
-    "`SHADOW_ALPHA` under the element, so the picture jumps there wherever the element does not hide it.",
+    "alpha, as the runtime renderer draws none. Above zero a shadow fades in: its alpha is `SHADOW_ALPHA` times "
+    "the elevation over `SHADOW_FULL_FROM`, and `SHADOW_ALPHA` from there up, as in the runtime renderer, so an "
+    "elevation a hair above zero draws next to nothing and the picture pushes it down. The alpha's gradient in "
+    "the elevation is one-sided at one unit, where the fade ends: there it is the full shadow's, none.",
     "A shadow's blur is used from zero up: below zero it is drawn as zero and receives no gradient. A blur of "
     "zero is the outline itself with a hard edge. Through a straight upright edge, a blur smaller than the "
     "edge's distance to the sides of the pixel it crosses changes no pixel and has no gradient.",
@@ -345,21 +365,35 @@ class Elements:
     shadow_blur: Tensor | None = None
 
 
+def source_sha256() -> str:
+    """The SHA-256 of this file as it was read when the module was loaded:
+    which training renderer a `renderer check` record is of. Taken once, so
+    an edit made while a check or a run is going is not taken for the code
+    that drew."""
+    return _SOURCE_SHA256
+
+
 def shadow_of(elevation: Tensor) -> dict[str, Tensor]:
     """The shadow an elevation casts, as the three fields of `Elements`.
 
-    `elevation` is (..., N), in viewport units. Above zero: black at alpha
-    `SHADOW_ALPHA`, moved down by half the elevation, with a blur of the
-    elevation, which is the runtime renderer's rule. At or below zero: a
-    colour of no alpha, no offset and no blur, so nothing is drawn and the
-    elevation receives no gradient. Above zero, gradients reach the
-    elevation through the offset and the blur.
+    `elevation` is (..., N), in viewport units. Above zero: black, moved
+    down by half the elevation, with a blur of the elevation, at alpha
+    `SHADOW_ALPHA` from `SHADOW_FULL_FROM` up and `SHADOW_ALPHA` times the
+    elevation over `SHADOW_FULL_FROM` below it, which is the runtime
+    renderer's rule. At or below zero: a colour of no alpha, no offset and no
+    blur, so nothing is drawn and the elevation receives no gradient. Above
+    zero, gradients reach the elevation through the offset and the blur,
+    and below `SHADOW_FULL_FROM` through the alpha.
     """
     lifted = elevation > 0
     height = torch.where(lifted, elevation, torch.zeros_like(elevation))
     nothing = torch.zeros_like(elevation)
+    # The share of its full alpha the shadow has. From `SHADOW_FULL_FROM` up
+    # it is exactly 1, so the shadow there is the one cast before there was a
+    # fade, to the last bit.
+    share = torch.where(elevation >= SHADOW_FULL_FROM, torch.ones_like(elevation), height / SHADOW_FULL_FROM)
     return {
-        "shadow_colour": torch.stack([nothing, nothing, nothing, lifted.to(elevation.dtype) * SHADOW_ALPHA], dim=-1),
+        "shadow_colour": torch.stack([nothing, nothing, nothing, share * SHADOW_ALPHA], dim=-1),
         "shadow_offset": torch.stack([nothing, height / 2], dim=-1),
         "shadow_blur": height,
     }

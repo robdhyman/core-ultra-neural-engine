@@ -34,8 +34,10 @@ What is written, from the scene and nothing else:
   elements inside it.
 - **Elevation** is a filter on the shape: the shape's alpha blurred with a
   standard deviation of half the elevation, moved down by half the elevation,
-  in black at the runtime renderer's shadow alpha. A blur is not the runtime
-  renderer's smoothstep; it is the editable shadow nearest to it.
+  in black at the runtime renderer's shadow alpha for that elevation
+  (`runtime_renderer.shadow_alpha`): 0.24 from one unit of elevation up, and
+  0.24 times the elevation below it, where a shadow fades in. A blur is not
+  the runtime renderer's smoothstep; it is the editable shadow nearest to it.
 - **Text** is one `<text>` in Inter at the scene's type size, in
   `text_colour`, on the baseline the runtime renderer draws it on. Its weight
   is the scene's type weight at the nearest hundred, which is the weight the
@@ -213,7 +215,7 @@ def to_svg(scene: Scene) -> str:
                 f'width="{width}" height="{height}" color-interpolation-filters="sRGB">',
                 f'      <feGaussianBlur in="SourceAlpha" stdDeviation="{half}"/>',
                 f'      <feOffset dy="{half}" result="shadow"/>',
-                f'      <feFlood flood-color="#000000" flood-opacity="{_number(runtime_renderer.SHADOW_ALPHA)}"/>',
+                f'      <feFlood flood-color="#000000" flood-opacity="{_number(runtime_renderer.shadow_alpha(elevation))}"/>',
                 '      <feComposite in2="shadow" operator="in"/>',
                 '      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>',
                 "    </filter>",

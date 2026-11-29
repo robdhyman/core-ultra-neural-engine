@@ -19,7 +19,9 @@ The first record, of 2026-11-29T06:14:24Z, was written by this script before
 it took the check record as an argument: it named the stage 2 record.
 The second, of 08:43:52Z, is through stage 3 with every shadow at its full
 alpha, before the render loss faded a shadow in; a record written since
-lists the relaxations it was measured under.
+lists the relaxations it was measured under. The fourth, of 19:02:19Z, is of
+issue #51: the fade is the training renderer's own, the render loss adds
+none, and the check record named holds the hash of the renderer's source.
 """
 
 import hashlib

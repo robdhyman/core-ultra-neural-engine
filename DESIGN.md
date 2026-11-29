@@ -623,7 +623,7 @@ Nothing is made to fit. A workspace too large for its viewport is reported as an
 
 ## Elevation & Depth
 
-`elevation` holds one number per raised thing: `panel` and `notification`. An element of elevation e casts a shadow of its own shape moved down by half of e, in black at an alpha of 0.24, fading to nothing across a band two e wide. An elevation of zero casts none. The shadow's formula belongs to the runtime renderer; the design chooses only e.
+`elevation` holds one number per raised thing: `panel` and `notification`. An element of elevation e casts a shadow of its own shape moved down by half of e, in black at an alpha of 0.24, fading to nothing across a band two e wide. An elevation of zero casts none, and below one unit of elevation a shadow fades in: its alpha is 0.24 times e, so a shadow does not jump into view at an elevation just above zero. Every elevation here is 2 or more, where the alpha is the full 0.24. The shadow's formula belongs to the runtime renderer; the design chooses only e.
 
 Calm Blue lifts panels slightly and the notification more. Night Teal uses deeper shadows. Warm Paper keeps panels flat and lifts only the notification. Dense Ink has no shadows at all and separates things with rules.
 

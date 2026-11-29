@@ -38,8 +38,14 @@ from the top edge. Text is never elided, wrapped or clipped.
 
 Shadow. An element of elevation e casts the shape of its own outline moved
 down by e / 2, in black. With d the distance from that moved outline (negative
-inside), the shadow's alpha is `SHADOW_ALPHA` where d <= -e, zero where
-d >= e, and falls between the two as a smoothstep of d. It is drawn as
+inside), the shadow's alpha is its full alpha where d <= -e, zero where
+d >= e, and falls between the two as a smoothstep of d. Its full alpha
+(`shadow_alpha`) is `SHADOW_ALPHA` from an elevation of `SHADOW_FULL_FROM`,
+one viewport unit, up. Below that a shadow fades in: its full alpha is
+`SHADOW_ALPHA` times the elevation over `SHADOW_FULL_FROM`, so a picture does
+not jump at an elevation of zero, and an elevation a hair above zero, as a
+scene model writes for a true zero, draws next to nothing (issue #51). It is
+drawn as
 `SHADOW_LAYERS` rings between nested outlines, each ring at the mean of that
 alpha across it, so it is vectors like everything else and is the same shadow
 at every scale. The rings are painted into a layer of their own, 16 bits a
@@ -65,6 +71,8 @@ from core_ultra.scene import Element, Scene
 
 LINE_PITCH = 1.25
 SHADOW_ALPHA = 0.24
+# The elevation, in viewport units, from which a shadow has its full alpha.
+SHADOW_FULL_FROM = 1.0
 SHADOW_LAYERS = 32
 ARC_FLATNESS = 1 / 1024
 
@@ -91,6 +99,15 @@ def text_lines(element: Element) -> tuple[tuple[str, float, float], ...]:
     else:
         x = element.x + max(inset, 0.0)
     return ((bound.text, x, element.y + inset),)
+
+
+def shadow_alpha(elevation: float) -> float:
+    """The alpha of the shadow an elevation casts, where the shadow is full:
+    `SHADOW_ALPHA` from `SHADOW_FULL_FROM` up, less in proportion below it,
+    and nothing at or below zero."""
+    if elevation >= SHADOW_FULL_FROM:
+        return SHADOW_ALPHA
+    return SHADOW_ALPHA * max(elevation / SHADOW_FULL_FROM, 0.0)
 
 
 def draw(scene: Scene, scale: float = 1.0) -> np.ndarray:
@@ -288,8 +305,13 @@ def _draw_shadow(painter: QPainter, element: Element) -> None:
     pixel two rings share gets each ring's alpha by the share of it the ring
     covers. Whole outlines painted one over the other came to the alpha at a
     ring's outer edge, a step too light, and took longer to draw.
+
+    Every ring's alpha is its share of the shadow's full alpha,
+    `shadow_alpha`. From `SHADOW_FULL_FROM` up that is `SHADOW_ALPHA` itself,
+    so the shadow there is the one drawn before there was a fade, bit for bit.
     """
     elevation = element.style.elevation
+    full = shadow_alpha(elevation)
     reach = painter.worldTransform().mapRect(
         QRectF(element.x - elevation, element.y - elevation / 2, element.width + 2 * elevation, element.height + 2 * elevation)
     )
@@ -311,10 +333,10 @@ def _draw_shadow(painter: QPainter, element: Element) -> None:
             if outer.isEmpty():
                 break
             if ring == SHADOW_LAYERS:
-                within, alpha = QPainterPath(), SHADOW_ALPHA
+                within, alpha = QPainterPath(), full
             else:
                 within = _shadow_outline(element, (ring + 1) / SHADOW_LAYERS)
-                alpha = (_shadow_summed((ring + 1) / SHADOW_LAYERS) - _shadow_summed(ring / SHADOW_LAYERS)) * SHADOW_LAYERS
+                alpha = (_shadow_summed((ring + 1) / SHADOW_LAYERS, full) - _shadow_summed(ring / SHADOW_LAYERS, full)) * SHADOW_LAYERS
             # Wound against its outer outline, as a border's inner outline is.
             band = QPainterPath(outer)
             if not within.isEmpty():
@@ -351,8 +373,8 @@ def _shadow_outline(element: Element, along: float) -> QPainterPath:
     return outline
 
 
-def _shadow_summed(along: float) -> float:
-    """The shadow's alpha, `SHADOW_ALPHA` times the smoothstep, summed from 0
+def _shadow_summed(along: float, full: float) -> float:
+    """The shadow's alpha, its full alpha times the smoothstep, summed from 0
     to this share of its fall: a ring's mean alpha is the difference of two of
     these over the ring's width."""
-    return SHADOW_ALPHA * (along**3 - along**4 / 2)
+    return full * (along**3 - along**4 / 2)

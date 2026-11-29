@@ -58,10 +58,11 @@ def write(path: Path, value: object) -> Path:
 
 
 def passed_check() -> Path:
-    """The newest committed `renderer check` record that passed for the stage
-    of the training renderer loaded here."""
-    found = [path for path in sorted(CHECKS.glob(f"*-stage-{training_renderer.STAGE}-*.json")) if json.loads(path.read_text())["passed"] is True]
-    assert found, f"no committed renderer check passed for stage {training_renderer.STAGE}"
+    """The newest committed `renderer check` record that passed for the
+    training renderer loaded here: its stage, and its source file as it is."""
+    records = [(path, json.loads(path.read_text())) for path in sorted(CHECKS.glob(f"*-stage-{training_renderer.STAGE}-*.json"))]
+    found = [path for path, record in records if record["passed"] is True and record.get("training_renderer_sha256") == training_renderer.source_sha256()]
+    assert found, "no committed renderer check passed for src/core_ultra/training_renderer.py as it is: run `core-ultra renderer check` and commit its record"
     return found[-1]
 
 
@@ -243,6 +244,7 @@ def test_the_record_names_the_renderer_check_and_what_was_and_was_not_drawn(rend
     render, check = render_run["record"]["render"], passed_check()
     assert render["renderer_check"]["sha256"] == sha256(check.read_bytes())
     assert render["renderer_check"]["training_renderer_stage"] == render["training_renderer_stage"] == training_renderer.STAGE
+    assert render["renderer_check"]["training_renderer_sha256"] == training_renderer.source_sha256()
     assert render["renderer_check"]["verified"] == render["draws"] == list(render_loss.DRAWS)
     assert SCALE in render["renderer_check"]["scales_checked"] and render["scale"] == SCALE
     assert render["not_drawn"] == list(training_renderer.NOT_DRAWN)
@@ -332,6 +334,8 @@ def unverify_text(record: dict) -> None:
     [
         ("failed", lambda record: record.update(passed=False), "the check did not pass"),
         ("another-stage", lambda record: record.update(training_renderer_stage=training_renderer.STAGE - 1), f"it checked stage {training_renderer.STAGE - 1} of the training renderer"),
+        ("another-source", lambda record: record.update(training_renderer_sha256="0" * 64), "it checked a training renderer whose source file has SHA-256 " + "0" * 64),
+        ("no-source", lambda record: record.pop("training_renderer_sha256"), "it does not say which source of the training renderer it checked"),
         ("unverified", unverify_text, "it leaves cells of text unverified: x"),
         ("not-a-check", lambda record: record.update(kind="training-run"), "it is not a renderer check record"),
     ],
@@ -359,6 +363,31 @@ def test_the_committed_check_vouches_at_the_scales_it_ran_at():
     for scale in check["config"]["scales"]:
         vouched = render_loss.vouch(check, scale)
         assert vouched["verified"] == list(render_loss.DRAWS) and vouched["training_renderer_stage"] == training_renderer.STAGE
+        assert vouched["training_renderer_sha256"] == sha256((REPO_ROOT / "src" / "core_ultra" / "training_renderer.py").read_bytes())
+
+
+@pytest.mark.parametrize("name", ["tiny-render-fit-v2", "tiny-render-probe-v2"])
+def test_a_check_written_before_the_renderer_changed_no_longer_vouches_and_train_refuses_its_configuration(folder, dataset, name):
+    """Issue #51 changed what the training renderer draws for an elevation
+    under one unit and left its stage at 3. The stage 3 check of before,
+    which the second round's configurations name, passed and is of the stage
+    loaded, and that was all `vouch` asked. It says nothing of the source it
+    checked, so it no longer lets the render loss be trained through."""
+    config = REPO_ROOT / "configs" / "train" / f"{name}.json"
+    named_check = json.loads(config.read_text())["loss"]["render"]["renderer_check"]
+    before = json.loads((REPO_ROOT / named_check["record"]).read_text())
+    assert before["passed"] is True and before["training_renderer_stage"] == training_renderer.STAGE
+    assert "training_renderer_sha256" not in before
+    said = "it does not say which source of the training renderer it checked"
+    with pytest.raises(render_loss.CheckError) as refused:
+        render_loss.vouch(before, 1.0)
+    assert [said in problem for problem in refused.value.problems] == [True]
+    result = run_cli("train", "--config", config, "--data", dataset, "--records", folder / name / "records", "--checkpoints", folder / name / "checkpoints")
+    assert result.returncode == 2
+    assert "nothing was trained, because the render loss cannot be used" in result.stderr
+    assert f"the renderer check {named_check['record']} does not vouch for the training renderer: {said}" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not (folder / name / "records").exists() and not (folder / name / "checkpoints").exists()
 
 
 @pytest.mark.parametrize(
@@ -557,12 +586,12 @@ def test_a_shadow_is_the_one_the_elevation_casts_and_only_an_elevation_above_zer
     assert float(flat["slot_style"].grad[record, lifted, place]) == 0.0
 
 
-def test_a_shadow_fades_in_so_an_elevation_a_hair_above_zero_draws_next_to_nothing_and_is_pushed_down(examples, renderer):
-    """Both renderers draw a shadow at its full alpha for any elevation above
-    zero. Here its alpha is multiplied by the elevation over
-    `SHADOW_FULL_FROM`: a see-through bound element whose true elevation is
-    zero, written at 0.005 units, costs next to nothing, and written at half
-    a unit it costs and the picture says lower it."""
+def test_a_shadow_is_the_training_renderers_as_it_is_and_fades_in_once(examples, renderer):
+    """The fade below one unit of elevation is the training renderer's own
+    (issue #51), and the render loss adds none: a see-through bound element
+    whose true elevation is zero, written at 0.005 units, costs next to
+    nothing; written at half a unit it costs, the picture says lower it, and
+    its shadow is drawn at half of 0.24, not a quarter."""
     place = 12 + list(scene_model.STYLE_SCALE).index("elevation")
     unit = scene_model.STYLE_SCALE["elevation"]
     target = examples["target"]
@@ -580,23 +609,29 @@ def test_a_shadow_fades_in_so_an_elevation_a_hair_above_zero_draws_next_to_nothi
         cost[elevation] = float(value.detach())
         assert float(output["bound_style"].grad[record, position, place]) > 0
     assert 0 < cost[0.005] < cost[0.5] / 50 and cost[0.5] > 1e-4
-    # The renderer's own shadow for that elevation, unfaded, is the full silhouette whatever the elevation.
-    shadow = render_loss.RenderLoss._shadow(torch.tensor([0.0, 0.005, 0.5, render_loss.SHADOW_FULL_FROM, 2.0]))
-    assert shadow["shadow_colour"][:, 3].tolist() == pytest.approx([alpha * training_renderer.SHADOW_ALPHA for alpha in (0.0, 0.005, 0.5, 1.0, 1.0)])
-    full = training_renderer.shadow_of(torch.tensor([2.0, 12.0]))
-    faded = render_loss.RenderLoss._shadow(torch.tensor([2.0, 12.0]))
-    assert all(torch.equal(full[name], faded[name]) for name in full)
+    drawn = renderer.predicted_elements({name: values.detach() for name, values in output.items()}, slot_of, record, record)
+    (index,) = (renderer.frames[record].source == position).nonzero().flatten().tolist()
+    assert float(drawn.shadow_colour[index, 3]) == pytest.approx(0.12, rel=1e-5)
+    assert drawn.shadow_offset[index].tolist() == pytest.approx([0.0, 0.25], rel=1e-5) and float(drawn.shadow_blur[index]) == pytest.approx(0.5, rel=1e-5)
+    # Nothing of a fade is left in the render loss.
+    assert not hasattr(render_loss, "SHADOW_FULL_FROM")
+    assert not any("fades in" in relaxation or "is refused" in relaxation for relaxation in render_loss.RELAXATIONS)
 
 
-def test_a_true_elevation_inside_the_fade_is_refused(examples):
-    """Then the true picture would not be the training renderer's."""
+def test_a_true_elevation_between_zero_and_one_is_drawn_and_no_longer_refused(examples, renderer):
+    """Its picture is the training renderer's, which fades the shadow in
+    itself: at half a unit, a shadow at half of 0.24."""
     place = 12 + list(scene_model.STYLE_SCALE).index("elevation")
     target = {name: values.clone() for name, values in examples["target"].items()}
     position = int(target["bound_mask"][0].nonzero().flatten()[0])
-    target["bound_style"][0, position, place] = (render_loss.SHADOW_FULL_FROM / 2) / scene_model.STYLE_SCALE["elevation"]
+    assert float(target["bound_style"][0, position, place]) == 0
+    target["bound_style"][0, position, place] = 0.5 / scene_model.STYLE_SCALE["elevation"]
     frames = [render_loss.frame(item["target"]["scene"], item["inputs"], 32, SCALE) for item in examples["records"][:1]]
-    with pytest.raises(render_loss.NotDrawable, match="between zero and"):
-        render_loss.RenderLoss(frames, target, SCALE).picture(0)
+    lifted = render_loss.RenderLoss(frames, target, SCALE)
+    (index,) = (frames[0].source == position).nonzero().flatten().tolist()
+    cast = lifted.true_elements(0)
+    assert float(cast.shadow_colour[index, 3]) == pytest.approx(0.12, rel=1e-5) and float(cast.shadow_blur[index]) == pytest.approx(0.5, rel=1e-5)
+    assert float((lifted.picture(0) - renderer.picture(0)).abs().max()) > 1 / 255
 
 
 # --- the render loss: pixel weights --------------------------------------------------------------
@@ -719,9 +754,10 @@ def evidence(request) -> dict:
 
 
 def test_the_measurement_through_stage_3_without_the_fade_is_kept_beside_the_one_with_it():
-    """The second of three: every shadow at its full alpha, where both fitted
-    checkpoints' render loss was twice what it is once a shadow fades in."""
-    first, without, with_fade = (json.loads(path.read_text()) for path in sorted(MEASUREMENTS.glob("*-tiny-v1-*.json")))
+    """The second of issue #18's three: every shadow at its full alpha, where
+    both fitted checkpoints' render loss was twice what it is once a shadow
+    fades in."""
+    first, without, with_fade = (json.loads(path.read_text()) for path in sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))[:3])
     assert first["renderer_check"]["training_renderer_stage"] == 2
     assert without["renderer_check"]["training_renderer_stage"] == with_fade["renderer_check"]["training_renderer_stage"] == 3
     assert "relaxations" not in without and any("fades in" in relaxation for relaxation in with_fade["relaxations"])
@@ -730,6 +766,71 @@ def test_the_measurement_through_stage_3_without_the_fade_is_kept_beside_the_one
         assert without["models"][place]["render_loss"] > 1.5 * with_fade["models"][place]["render_loss"]
     assert with_fade["models"][1]["render_loss"] == pytest.approx(first["models"][1]["render_loss"], rel=0.02)
     assert without["models"][0]["render_loss"] == pytest.approx(with_fade["models"][0]["render_loss"], rel=1e-3)
+
+
+def test_issue_15s_checkpoint_measures_through_the_renderers_fade_what_it_measured_through_the_render_losss():
+    """Issue #51 moved the fade from the render loss into the training
+    renderer. The fourth measurement is the third again, through the changed
+    renderer and its new check: the same models, and the same render loss to
+    four figures, about 0.0136 for issue #15's checkpoint."""
+    through_the_loss, through_the_renderer = (json.loads(path.read_text()) for path in sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))[2:4])
+    assert through_the_loss["dataset"]["inputs_and_targets_sha256"] == through_the_renderer["dataset"]["inputs_and_targets_sha256"]
+    check = json.loads((REPO_ROOT / through_the_renderer["renderer_check"]["record"]).read_text())
+    assert sha256((REPO_ROOT / through_the_renderer["renderer_check"]["record"]).read_bytes()) == through_the_renderer["renderer_check"]["sha256"]
+    assert check["passed"] is True and check["config"]["version"] == 5
+    assert through_the_renderer["renderer_check"]["training_renderer_sha256"] == check["training_renderer_sha256"]
+    assert "training_renderer_sha256" not in through_the_loss["renderer_check"]
+    assert any("fades in" in relaxation for relaxation in through_the_loss["relaxations"])
+    assert not any("fades in" in relaxation for relaxation in through_the_renderer["relaxations"])
+    for before, after in zip(through_the_loss["models"], through_the_renderer["models"]):
+        assert before.get("checkpoint_sha256") == after.get("checkpoint_sha256")
+        assert after["structure_loss"] == pytest.approx(before["structure_loss"], rel=1e-6)
+        assert after["render_loss"] == pytest.approx(before["render_loss"], rel=1e-4)
+    assert through_the_renderer["models"][1]["checkpoint_sha256"] == baseline()["checkpoint"]["sha256"]
+    assert through_the_renderer["models"][1]["render_loss"] == pytest.approx(0.0136, abs=5e-5)
+    # And the second round's fit, which the third measurement was made before.
+    assert [entry["checkpoint_sha256"] for entry in through_the_renderer["models"][2:]] == [committed_run(f"tiny-render-fit-v{version}")["checkpoint"]["sha256"] for version in (1, 2)]
+
+
+@pytest.mark.parametrize("name", ["tiny-render-fit", "tiny-render-probe"])
+def test_the_third_version_of_a_render_configuration_is_the_second_with_the_check_made_since_the_fade(name):
+    """Issue #51 ran nothing with them. Version 3 names the `renderer check`
+    record of the training renderer whose shadow fades in, and changes
+    nothing else that a run reads."""
+    ours, theirs = (json.loads((CONFIGS / f"{name}-v{version}.json").read_text()) for version in (3, 2))
+    assert ours["version"] == 3 and "#51" in ours["note"]
+    same = lambda config: {key: value for key, value in config.items() if key not in ("version", "note", "loss", "fit")}  # noqa: E731
+    assert same(ours) == same(theirs)
+    assert {key: value for key, value in ours["loss"].items() if key != "render"} == {key: value for key, value in theirs["loss"].items() if key != "render"}
+    render, earlier = ours["loss"]["render"], theirs["loss"]["render"]
+    assert {key: value for key, value in render.items() if key != "renderer_check"} == {key: value for key, value in earlier.items() if key != "renderer_check"}
+    named_check = render["renderer_check"]
+    assert named_check != earlier["renderer_check"]
+    data = (REPO_ROOT / named_check["record"]).read_bytes()
+    check = json.loads(data)
+    assert sha256(data) == named_check["sha256"]
+    assert check["passed"] is True and check["config"]["version"] == 5 and check["training_renderer_stage"] == 3
+    assert render["scale"] in check["config"]["scales"] and len(check["training_renderer_sha256"]) == 64
+    assert ours["fit"]["structure_loss_at_most"] == theirs["fit"]["structure_loss_at_most"]
+    if "render_loss_at_most" in theirs["fit"]:
+        # A tenth of what new weights of the same seed measure through that check's renderer.
+        measured = json.loads(sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))[3].read_text())
+        assert measured["renderer_check"]["sha256"] == named_check["sha256"] and measured["models"][0]["model"].startswith("new weights of seed 15")
+        assert ours["fit"]["render_loss_at_most"] == pytest.approx(measured["models"][0]["render_loss"] / 10, rel=1e-3)
+
+
+@pytest.mark.parametrize("name", ["tiny-render-fit", "tiny-render-probe"])
+def test_the_newest_version_of_a_render_configuration_names_a_check_that_vouches_for_the_renderer_as_it_is(name):
+    """So there is always a render configuration `train` takes. After a
+    change to the training renderer's file the check is run again and a new
+    version names its record; the versions before are kept and refused."""
+    newest = max(CONFIGS.glob(f"{name}-v*.json"), key=lambda path: int(path.stem.rsplit("-v", 1)[1]))
+    render = json.loads(newest.read_text())["loss"]["render"]
+    data = (REPO_ROOT / render["renderer_check"]["record"]).read_bytes()
+    assert sha256(data) == render["renderer_check"]["sha256"]
+    vouched = render_loss.vouch(json.loads(data), render["scale"])
+    assert vouched["training_renderer_sha256"] == training_renderer.source_sha256() and vouched["training_renderer_stage"] == training_renderer.STAGE
+    assert int(newest.stem.rsplit("-v", 1)[1]) >= 3
 
 
 def test_the_committed_render_fit_is_the_tiny_fit_with_a_render_loss_added_and_nothing_else_changed(evidence):
