@@ -5,8 +5,10 @@ the scene session returns: the scene, its validity, the drawn image and
 hit-test answers. Nothing is mocked and no window is opened.
 
 Where a test needs a judge of the image, the judge is independent of the
-runtime renderer's own code: Qt's `QPainterPath.addText` for text, the scene's
-stated colours for shapes, and the documented shadow formula for elevation.
+runtime renderer's own code: for text the outlines of Qt's
+`QPainterPath.addText`, with the share of each pixel inside them counted by
+the test; the scene's stated colours for shapes; and the documented shadow
+formula for elevation.
 """
 
 from __future__ import annotations
@@ -24,8 +26,8 @@ import sys
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter, QPainterPath
+from PySide6.QtCore import QPointF
+from PySide6.QtGui import QFont, QFontMetricsF, QGuiApplication, QPainterPath
 
 from core_ultra.kernel import Kernel, KernelError
 from core_ultra.scene_session import (
@@ -624,15 +626,16 @@ def test_fill_border_and_corner_radius_are_drawn(kernel, session, frame):
     assert close_to(pixel_at(rounder, left + 10.5, box["y"] + 10.5), green)
 
 
-def counted_cover(box: tuple[float, float, float, float], radius: float, scale: float, top: int, left: int, size: int) -> np.ndarray:
+def counted_cover(
+    box: tuple[float, float, float, float], radius: float, scale: float, top: int, left: int, size: int, points: int = 1024
+) -> np.ndarray:
     """The share of each pixel inside a rounded rectangle, for the `size` by
     `size` pixels whose first is at row `top`, column `left`.
 
-    Counted from 1024 points a pixel, no two of them in one column or one row
-    of the pixel, so an upright edge is right to one part in 1024. It shares
-    nothing with the runtime renderer.
+    Counted from `points` points a pixel, no two of them in one column or one
+    row of the pixel, so an upright edge is right to one part in `points`. It
+    shares nothing with the runtime renderer.
     """
-    points = 1024
     x, y, width, height = (value * scale for value in box)
     radius *= scale
     stride = next(step for step in range(round(points * 0.618), points + 1) if math.gcd(step, points) == 1)
@@ -694,6 +697,41 @@ def test_a_border_lies_between_the_outline_and_the_outline_one_border_in(kernel,
     expected = filled * (1 - ring) + np.array(violet[:3]) * 255 * ring
 
     assert np.abs(drawn.image[window] - expected).max() <= 4
+
+
+@pytest.mark.parametrize("scale", SCALES)
+@pytest.mark.parametrize("radius", (4.0, 8.0, 12.0))
+@pytest.mark.parametrize("pixels", (1.0, 0.5))
+@pytest.mark.parametrize("moved", ((0.0, 0.0), (0.42, 0.26)), ids=("on-whole-numbers", "off-whole-numbers"))
+def test_a_border_a_pixel_wide_or_thinner_covers_each_pixel_by_the_share_of_it_inside_the_border(
+    kernel, session, frame, moved, pixels, radius, scale
+):
+    """A border thin enough that both its edges cross one pixel (issue #40):
+    one pixel wide and half a pixel wide on a rounded corner, the box on whole
+    numbers of pixels and off them."""
+    white, black, border = [1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 1.0], pixels / scale
+    page = np.array(backdrop(frame, "s.root")) * 255
+    candidate = stored(frame)
+    element = structural(candidate, "s.list")
+    element["box"]["x"] += moved[0]
+    element["box"]["y"] += moved[1]
+    # White under black: a level of cover is a level of 255.
+    element["style"].update(fill=white, border_colour=black, border_width=border, corner_radius=radius, elevation=0.0)
+    drawn = session.frame_from_scene(kernel.state(), CONDITIONING, candidate, scale=scale)
+
+    box, top, left, size = top_right_corner(drawn, "s.list", radius + 2, scale)
+    window = (slice(top, top + size), slice(left, left + size), slice(0, 3))
+    # From 4096 points: the border is one count less another, and at 1024 the two counts' own errors add about 2 levels.
+    outline = counted_cover(box, radius, scale, top, left, size, points=4096)
+    one_border_in = (box[0] + border, box[1] + border, box[2] - 2 * border, box[3] - 2 * border)
+    inner = counted_cover(one_border_in, radius - border, scale, top, left, size, points=4096)
+    filled = page * (1 - outline) + 255 * outline
+    expected = filled * (1 - (outline - inner))
+
+    # The case is the one meant: some pixel is crossed by both edges.
+    assert ((outline > 0) & (outline < 1) & (inner > 0) & (inner < 1)).any()
+    # A pixel here holds two edges, each rounded by the renderer: 5, where one edge is within 4.
+    assert np.abs(drawn.image[window] - expected).max() <= 5
 
 
 def test_opacity_blends_an_element_with_what_is_behind_it(kernel, session, frame):
@@ -762,12 +800,13 @@ def test_elevation_is_drawn_as_the_documented_shadow_at_any_size(kernel, session
 # --- runtime renderer: text -------------------------------------------------
 
 
-def text_drawn_by_qt(frame, identity: str, text: str) -> np.ndarray:
-    """The frame's image area for one element as Qt's own text-to-path draws
-    `text` there, by the runtime renderer's stated rules: a text-area's lines
-    start half a line height in from the top and left and are 1.25 line heights
-    apart; any other text is one line on the box's vertical centre, a button's
-    centred, the rest as far from the left edge as from the top."""
+def lines_as_qt_places_them(frame, identity: str, text: str):
+    """Qt's own font for one element, its metrics, the factor from that font's
+    size to the element's type size, and each line of `text` with the top left
+    corner of that line, by the runtime renderer's stated rules: a text-area's
+    lines start half a line height in from the top and left and are 1.25 line
+    heights apart; any other text is one line on the box's vertical centre, a
+    button's centred, the rest as far from the left edge as from the top."""
     element = frame.scene.element_for(identity)
     style = element.style
     font = QFont("Inter")
@@ -790,31 +829,13 @@ def text_drawn_by_qt(frame, identity: str, text: str) -> np.ndarray:
         else:
             x = element.x + inset
         lines = [(text, x, element.y + inset)]
-
-    height, width, _ = frame.image.shape
-    image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
-    image.fill(QColor.fromRgbF(*backdrop(frame, element.id)))
-    painter = QPainter(image)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    painter.setOpacity(style.opacity)
-    for line, x, y in lines:
-        path = QPainterPath()
-        # The font's contours overlap; an overlap is ink, as in any text Qt draws.
-        path.setFillRule(Qt.FillRule.WindingFill)
-        path.addText(QPointF(0, metrics.ascent()), font, line)
-        painter.resetTransform()
-        painter.scale(frame.scale, frame.scale)
-        painter.translate(x, y)
-        painter.scale(size, size)
-        painter.fillPath(path, QColor.fromRgbF(*style.text_colour))
-    painter.end()
-    image = image.convertToFormat(QImage.Format.Format_RGBA8888)
-    pixels = np.frombuffer(image.constBits(), dtype=np.uint8).reshape(height, image.bytesPerLine() // 4, 4)
-    return area(pixels[:, :width], frame, identity)
+    return font, metrics, size, lines
 
 
-def area(pixels: np.ndarray, frame, identity: str) -> np.ndarray:
-    """The pixels of an element's box, clear of its rounded corners and border."""
+def area_of(frame, identity: str) -> tuple[int, int, int, int]:
+    """The rows and columns of an element's box that are clear of its rounded
+    corners and border: first row, row after the last, first column, column
+    after the last."""
     element = frame.scene.element_for(identity)
     border = element.style.border_width
     margin = element.style.corner_radius + border
@@ -822,21 +843,121 @@ def area(pixels: np.ndarray, frame, identity: str) -> np.ndarray:
     right = math.floor((element.x + element.width - margin) * frame.scale)
     top = math.ceil((element.y + border) * frame.scale) + 1
     bottom = math.floor((element.y + element.height - border) * frame.scale) - 1
+    return top, bottom, left, right
+
+
+def area(pixels: np.ndarray, frame, identity: str) -> np.ndarray:
+    """The pixels of an element's box, clear of its rounded corners and border."""
+    top, bottom, left, right = area_of(frame, identity)
     return pixels[top:bottom, left:right, :3].astype(int)
 
 
+def contours_of(path: QPainterPath, chords: int = 16) -> list[np.ndarray]:
+    """A path's closed outlines as points, each curve cut here into `chords`
+    chords at equal steps along it."""
+    move_to, curve_to = QPainterPath.ElementType.MoveToElement, QPainterPath.ElementType.CurveToElement
+    along = (np.arange(1, chords + 1) / chords)[:, None]
+    points = [(path.elementAt(index).x, path.elementAt(index).y, path.elementAt(index).type) for index in range(path.elementCount())]
+    contours, index = [], 0
+    while index < len(points):
+        px, py, kind = points[index]
+        if kind == move_to:
+            contours.append([(px, py)])
+        elif kind == curve_to:
+            start, first, second, end = (np.array(point) for point in (contours[-1][-1], (px, py), points[index + 1][:2], points[index + 2][:2]))
+            curve = (1 - along) ** 3 * start + 3 * (1 - along) ** 2 * along * first + 3 * (1 - along) * along**2 * second + along**3 * end
+            contours[-1].extend(map(tuple, curve.tolist()))
+            index += 2
+        else:
+            contours[-1].append((px, py))
+        index += 1
+    return [np.array(contour) for contour in contours if len(contour) >= 3]
+
+
+def glyph_edges(frame, identity: str, text: str) -> np.ndarray:
+    """The outlines of `text`, set as one element's text, as straight edges in
+    pixels of the frame, one row an edge: where it starts and where it ends,
+    x then y.
+
+    The outlines are Qt's own text-to-path (`QPainterPath.addText`), placed by
+    `lines_as_qt_places_them`, with each curve cut by `contours_of`. Nothing
+    is taken from the project's typography or its runtime renderer.
+    """
+    font, metrics, size, lines = lines_as_qt_places_them(frame, identity, text)
+    edges = []
+    for line, x, y in lines:
+        path = QPainterPath()
+        path.addText(QPointF(0, metrics.ascent()), font, line)
+        for contour in contours_of(path):
+            ring = (contour * size + (x, y)) * frame.scale
+            edges.append(np.concatenate([ring, np.roll(ring, -1, axis=0)], axis=1))
+    return np.concatenate(edges) if edges else np.zeros((0, 4))
+
+
+def winding_cover(edges: np.ndarray, top: int, bottom: int, left: int, right: int, points: int = 1024) -> np.ndarray:
+    """The share of each pixel, rows `top` to `bottom` and columns `left` to
+    `right`, that is inside closed outlines given as straight edges in pixels.
+
+    A point is inside where the outlines wind round it a number of times other
+    than zero: an overlap of two outlines is inside. Counted from `points`
+    points a pixel, no two of them in one column or one row of the pixel.
+    """
+    width = right - left
+    cover = np.zeros((bottom - top, width))
+    if not len(edges):
+        return cover
+    x0, y0, x1, y1 = edges.T
+    low, high = np.minimum(y0, y1), np.maximum(y0, y1)
+    stride = next(step for step in range(round(points * 0.618), points + 1) if math.gcd(step, points) == 1)
+    index = np.arange(points)
+    across, down = (index + 0.5) / points, ((index * stride) % points + 0.5) / points
+    for row in range(top, bottom):
+        near = (low < row + 1) & (high > row)
+        if not near.any():
+            continue
+        ax, ay, bx, by = x0[near], y0[near], x1[near], y1[near]
+        # Each point's level line crosses some edges. A crossing turns the
+        # winding of every point to its right: in that point's row of points,
+        # one in each column, of the columns from the first such on.
+        point, edge = np.nonzero((ay <= row + down[:, None]) != (by <= row + down[:, None]))
+        at = ax[edge] + (row + down[point] - ay[edge]) * (bx[edge] - ax[edge]) / (by[edge] - ay[edge])
+        first = np.clip(np.floor(at - across[point] - left) + 1, 0, width).astype(np.int64)
+        turns = np.bincount(point * (width + 1) + first, weights=np.sign(by[edge] - ay[edge]), minlength=points * (width + 1))
+        winding = np.cumsum(turns.reshape(points, width + 1), axis=1)[:, :width]
+        cover[row - top] = (np.abs(winding) > 0.5).mean(axis=0)
+    return cover
+
+
+def glyph_cover(frame, identity: str, text: str, points: int = 1024) -> np.ndarray:
+    """The share of each pixel of an element's `area` that is inside the
+    glyphs of `text` set as its text, as (rows, columns, 1): `winding_cover`
+    of `glyph_edges`. The font's contours overlap, and an overlap is ink."""
+    return winding_cover(glyph_edges(frame, identity, text), *area_of(frame, identity), points=points)[..., None]
+
+
+def text_by_its_cover(frame, identity: str, text: str) -> np.ndarray:
+    """The frame's image area for one element as `text` covers it: behind it
+    the element's backdrop, and over that the text colour by `glyph_cover`, at
+    the colour's alpha and the element's opacity."""
+    style = frame.scene.element_for(identity).style
+    ink = glyph_cover(frame, identity, text) * style.text_colour[3] * style.opacity
+    behind = np.array(backdrop(frame, frame.scene.element_for(identity).id)) * 255
+    return behind * (1 - ink) + np.array(style.text_colour[:3]) * 255 * ink
+
+
 def difference(drawn: np.ndarray, judge: np.ndarray) -> int:
-    """How far two images of text are apart, ignoring what 8-bit rounding of a
-    blended backdrop can account for."""
+    """How far two images of text are apart, ignoring what the renderer's
+    rounding of an edge and the count of cover from 1024 points can account
+    for together: 6 levels of 255."""
     apart = np.abs(drawn - judge)
-    apart[apart <= 2] = 0
+    apart[apart <= 6] = 0
     return int(apart.sum())
 
 
 def distance_from(frame, identity: str, text: str) -> float:
-    """How far the drawn element is from Qt's drawing of `text`, as a share of that text's ink."""
-    judge = text_drawn_by_qt(frame, identity, text)
-    ink = difference(judge, text_drawn_by_qt(frame, identity, ""))
+    """How far the drawn element is from `text` as its glyphs cover the pixels, as a share of that text's ink."""
+    judge = text_by_its_cover(frame, identity, text)
+    ink = difference(judge, text_by_its_cover(frame, identity, ""))
     assert ink > 0, identity
     return difference(area(frame.image, frame, identity), judge) / ink
 
@@ -906,6 +1027,28 @@ def test_text_colour_type_size_and_type_weight_are_drawn(kernel, session, identi
         ink = [np.abs(area(shown.image, shown, identity) - behind).sum() for shown in (frame, changed)]
         heavier = style["type_weight"] > frame.scene.element_for(identity).style.type_weight
         assert (ink[1] > 1.1 * ink[0]) if heavier else (ink[1] < 0.9 * ink[0])
+
+
+@pytest.mark.parametrize("scale", (0.5, *SCALES))
+@pytest.mark.parametrize("identity", ("documents.create", "documents.heading", "document:2", "document:3", "editor.body"))
+def test_text_covers_each_pixel_by_the_share_of_it_inside_its_glyphs(kernel, session, identity, scale):
+    """Every pixel, not a sum over them (issue #41): a button, a heading, two
+    titles with accents and the body's four lines, from half a pixel per unit
+    up. The font's contours overlap and are curves, and a pixel is covered by
+    the share of it inside any of them."""
+    white, black = [1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 1.0]
+    kernel.open_document(2)  # clears the notification that lies over the editor body
+    frame = session.frame(kernel.state(), CONDITIONING, A_REFERENCE, scale=scale)
+    # Black on white: a level of cover is a level of 255.
+    drawn = restyled(
+        kernel, session, frame, f"b.{identity}", scale=scale, fill=white, text_colour=black, border_width=0.0, elevation=0.0, opacity=1.0
+    )
+    # From 4096 points: at 1024 the count's own error on a curved edge is over a level.
+    cover = glyph_cover(drawn, identity, drawn.scene.element_for(identity).bound.text, points=4096)
+
+    assert cover.sum() > 0
+    # A thin stroke holds two edges in one pixel, each rounded by the renderer: 5, as for a thin border.
+    assert np.abs(area(drawn.image, drawn, identity) - 255 * (1 - cover)).max() <= 5
 
 
 def test_changing_one_title_changes_only_that_rows_pixels(session, frame):

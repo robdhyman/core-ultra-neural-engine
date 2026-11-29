@@ -10,7 +10,7 @@ The training renderer, the PyTorch renderer a network can learn through, now dra
 uv run core-ultra renderer check
 ```
 
-It takes about seventy seconds, installs nothing and records nothing about you. It writes one record with the support matrix. The committed one is `records/renderer/20261129T015623Z-stage-2-6b5d299af418.json`.
+It takes about seventy seconds, installs nothing and records nothing about you. It writes one record with the support matrix. The latest committed one is `records/renderer/20261129T024032Z-stage-2-6b5d299af418.json`, made after the two faults below were fixed; the one from before is `20261129T015623Z-stage-2-6b5d299af418.json` beside it.
 
 | It draws | Its learning signal reaches | Checked |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Each was added alone and checked before the next: the border has a record of its
 
 ![The same small scene at two pixels per unit, enlarged twice. Left: the runtime renderer. Middle: the training renderer. Right: where they differ, darker for more.](stage-2.png)
 
-Left: the runtime renderer, which draws the app. Middle: the training renderer. Right: where the two differ, darker for more. The picture was drawn for this note by `by-hand/picture.py` and is not evidence; the evidence is the record's `agreement` section.
+Left: the runtime renderer, which draws the app. Middle: the training renderer. Right: where the two differ, darker for more: at most 12 levels of 255 in this scene, now that the two faults below are fixed. The picture was drawn for this note by `by-hand/picture.py` and is not evidence; the evidence is the record's `agreement` section.
 
 ## How text works, in one paragraph
 
@@ -36,9 +36,9 @@ Checking each new primitive against a third, exact count found two things wrong 
 1. **A thin border is drawn too heavy** ([#40](https://github.com/robdhyman/core-ultra-neural-engine/issues/40)). Where a border is about a pixel wide or thinner, on a rounded corner, a few pixels are up to 21 levels of 255 too dark; drawn at half size, up to 38. You chose: fix it before the full dataset is frozen.
 2. **Text is too heavy where a letter's outlines overlap** ([#41](https://github.com/robdhyman/core-ultra-neural-engine/issues/41)). Inter is built from overlapping shapes, and the joins come out up to 77 levels too dark, on about half a percent of a text-heavy picture's pixels. You chose: fix it together with #40, in one PR.
 
-Neither touches training, because the picture-based loss compares the training renderer with itself. Both are in every reference image today. The fix is being made by another session, [Fix the runtime renderer's thin border (#40)](claude://claude.ai/epitaxy/local_6ad22ec4-ea98-4055-9eb1-682edfaf905f), which was told of your second decision. The session working #11 was told to hold its final generation until that fix merges.
+Neither touched training, because the picture-based loss compares the training renderer with itself. Both were fixed the same day by another session, in [PR #43](https://github.com/robdhyman/core-ultra-neural-engine/pull/43), which merged to `main` as `1cdd9d5`.
 
-Until that fix merges, the check's comparison of the two renderers on borders and text mostly measures those two faults. The training renderer's own error is the middle column: within 16 levels for borders (small corners, as before) and within 33 for text.
+After that fix I merged `main` into this branch and ran the check again. The runtime renderer is now within 4.5 levels of the exact count in every scene, where it was up to 141 on thin borders and 77 on text. What separates the two renderers now is the training renderer's own error: up to 16 levels for borders (small corners, as before) and up to 34 for text.
 
 ## Three things issue #18 should expect
 

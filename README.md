@@ -414,16 +414,16 @@ uv run core-ultra scene compare artifacts/datasets/tiny-v1
 | `--out FILE` | Also write the comparison as a JSON record. An existing file with other contents is never overwritten. |
 | `--json` | Print the comparison as JSON instead of text. |
 
-Measured on the tiny dataset, 82 records at one pixel per viewport unit, with Qt 6.12.0, on 2026-11-28 ([the record](records/measurements/scene-export/tiny-v1-20261128.json); [the one before issue #37](records/measurements/scene-export/tiny-v1.json) changed how the runtime renderer draws corners and borders). The mean absolute difference is in levels of 255, over every channel of every pixel; each cell is the mean over records, then the largest record.
+Measured on the tiny dataset, 82 records at one pixel per viewport unit, with Qt 6.12.0, on 2026-11-28 ([the record](records/measurements/scene-export/tiny-v1-issue-41.json), made after issues #40 and #41 changed how the runtime renderer draws thin borders and text; [the one after issue #37](records/measurements/scene-export/tiny-v1-20261128.json) and [the one before it](records/measurements/scene-export/tiny-v1.json) are kept). The mean absolute difference is in levels of 255, over every channel of every pixel; each cell is the mean over records, then the largest record.
 
 | | Records | Mean absolute difference | Pixels differing by more than 16 levels |
 | --- | --- | --- | --- |
-| Whole scene | 82 | 0.435, 1.128 | 0.73%, 1.56% |
-| The same, every text emptied | 82 | 0.018, 0.053 | 0.006%, 0.023% |
+| Whole scene | 82 | 0.436, 1.128 | 0.74%, 1.57% |
+| The same, every text emptied | 82 | 0.018, 0.053 | 0.005%, 0.023% |
 | Whole, text on one line only | 75 | 0.377, 0.612 | 0.67%, 0.98% |
-| Whole, text on several lines | 7 | 1.063, 1.128 | 1.46%, 1.56% |
+| Whole, text on several lines | 7 | 1.064, 1.128 | 1.46%, 1.57% |
 
-Nearly all of the difference is text. The runtime renderer fills glyph outlines shaped once at a pinned optical size; an SVG rasteriser draws the font its own way. Qt's SVG module also ignores the position of a `<tspan>`, so it draws text on several lines as one line at the top left corner. A browser places those lines correctly. With every text emptied the difference was 0.015 before issue #37 and is 0.018 after it: the runtime renderer's corners moved to within 3 levels of the share of each pixel the arc covers, and Qt's SVG module still draws a corner its own way.
+Nearly all of the difference is text. The runtime renderer fills glyph outlines shaped once at a pinned optical size, with their curves cut into chords and their overlaps removed so that each pixel is covered by the share of it inside the glyphs (issue #41); an SVG rasteriser draws the font its own way. Qt's SVG module also ignores the position of a `<tspan>`, so it draws text on several lines as one line at the top left corner. A browser places those lines correctly. With every text emptied the difference was 0.015 before issue #37 and is 0.018 after it: the runtime renderer's corners moved to within 3 levels of the share of each pixel the arc covers, and Qt's SVG module still draws a corner its own way.
 
 Limits of this version:
 
@@ -469,7 +469,7 @@ Text is the application's strings and nothing else. `text_of` makes each text on
 - **Zero gradients.** Cases where a gradient is rightly zero, such as a text that does not touch its target or the colour of a border of no width, each told apart from a computation the number is no part of.
 - **Agreement.** Each scene drawn by the runtime renderer too, and both compared with exact cover counted from sample points, for each primitive.
 
-Measured on 2026-11-28 (`records/renderer/20261129T015623Z-stage-2-6b5d299af418.json`): every cell of all three primitives verified, 3,492 numbers against finite differences. Against exact cover the training renderer is within 16 levels of 255 for fills and borders, on the few pixels of a corner under about two pixels' radius, and within 33 for text, 14 at one pixel per unit, which is the softness of a text's mask. Against the runtime renderer it differs by more, and almost all of that is the runtime renderer: it fills a border about a pixel wide or thinner too full, by up to 141 levels ([#40](https://github.com/robdhyman/core-ultra-neural-engine/issues/40)), and text by up to 77 where a glyph's contours overlap ([#41](https://github.com/robdhyman/core-ultra-neural-engine/issues/41)). Both were found by this check, neither reaches training, and both are to be fixed before the full dataset.
+Measured on 2026-11-28 (`records/renderer/20261129T024032Z-stage-2-6b5d299af418.json`): every cell of all three primitives verified, 3,492 numbers against finite differences. Against exact cover the training renderer is within 16 levels of 255 for fills and borders, on the few pixels of a corner under about two pixels' radius, and within 33 for text, 14 at one pixel per unit, which is the softness of a text's mask. The two renderers differ by the same amounts and no more: up to 16 levels on fills and borders and 34 on text. The runtime renderer is within 4.5 levels of exact cover in every scene. An earlier run of this check (`records/renderer/20261129T015623Z-stage-2-6b5d299af418.json`) found it up to 141 levels off on a border about a pixel wide or thinner ([#40](https://github.com/robdhyman/core-ultra-neural-engine/issues/40)) and up to 77 on text where a glyph's contours overlap ([#41](https://github.com/robdhyman/core-ultra-neural-engine/issues/41)); both were fixed the same day.
 
 What a caller must know, from `training_renderer.LIMITS`:
 
