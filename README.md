@@ -14,7 +14,7 @@ uv sync --locked
 
 ## Command line
 
-There is one entry point, `core-ultra` (also `python -m core_ultra`). Its verbs so far are `doctor`, `measure step`, `measure generation`, `design check`, `design draw`, `data generate`, `data check`, `data gallery`, `renderer check` and `train`.
+There is one entry point, `core-ultra` (also `python -m core_ultra`). Its verbs so far are `doctor`, `measure step`, `measure generation`, `measure inference`, `design check`, `design draw`, `data generate`, `data check`, `data gallery`, `renderer check` and `train`.
 
 `scene export` and `scene compare` are described under [Scene export](#scene-export).
 
@@ -80,6 +80,25 @@ The projections it prints for 5,000, 10,000 and 20,000 examples are the per-exam
 | `--runs N` | How many times the dataset is generated. Default: 3. |
 | `--records DIR` | Folder the records are written under. Default: `records`. The measurement goes to `measurements/generation/` inside it. |
 | `--json` | Print the measurement record as JSON instead of text. |
+
+### `measure inference`
+
+```bash
+uv run core-ultra measure inference --checkpoint artifacts/checkpoints/20261129T043403Z-tiny-fit-v1-6b5d299af418
+```
+
+`measure inference` measures how long D, Neural Scene takes to give one frame with the scene model of a checkpoint. It reaches every application state of a dataset configuration by running its scripted sessions again, and asks a scene session for each one, one state at a time, in a process of its own. A frame is the whole call: the state described as bound elements, the model inputs built and encoded, one forward pass on the CPU, the output read as a scene, projection, validation and the runtime renderer's drawing. Every state is asked for once and then again in each pass, and the two are summarised apart, because the runtime renderer shapes a text once and keeps it: a state's first frame is the dearer one. The record also holds the time to load the checkpoint, the process's first frame, the phases of a frame timed in passes of their own, the forward pass alone on the CPU and on the Apple GPU path, the peak memory, and the count of invalid scenes, of projected values and of scenes valid as written. Run it on AC power with other applications closed; the record carries the state of the machine and is tied to a doctor record, as a training-step measurement is.
+
+It exits 1 when doctor lists a problem, another measurement is running or the measuring process fails, and 2 when the configuration or the checkpoint cannot be used (weights that are not the ones the manifest names are refused before anything runs) or the record already exists. Records are never overwritten.
+
+| Flag | Effect |
+| --- | --- |
+| `--checkpoint DIR` | The checkpoint folder. Required. |
+| `--config PATH` | Measurement configuration. Default: `configs/measure/inference-v1.json`, the tiny dataset's states, five passes. |
+| `--records DIR` | Folder the records are written under. Default: `records`. The measurement goes to `measurements/inference/` inside it. |
+| `--json` | Print the measurement record as JSON instead of text. |
+
+Measured on 2026-11-29 with the tiny-set fit (`records/measurements/inference/20261129T204037Z-inference-v1-6b5d299af418.json`), on states that checkpoint was fitted on: a frame for a state drawn before takes 9.60 ms at the median (90th percentile 13.08 ms), of which the forward pass is 3.22 ms and the drawing 6.16 ms; a state's first frame takes 36.25 ms at the median, because its texts are shaped again for each type weight the model writes. The forward pass alone takes 2.98 ms on the CPU and 3.92 ms on the Apple GPU path, which is why the scene session runs the model on the CPU. Peak memory of the process: 0.44 GiB. One run, on a machine in use.
 
 ### `design check`
 
@@ -348,6 +367,11 @@ frame.image              # RGBA pixels drawn by the runtime renderer, 1920 by 10
 hit = frame.hit_test(70, 28)   # the bound element at a point in viewport units, or None
 kernel.execute(hit.binding, "A second document")   # run the command its binding names
 session.report.summary() # scenes seen, invalid scenes by reason, values projected
+
+# D, Neural Scene: the scene model of a checkpoint writes the scene. The weights are not in git.
+neural = SceneSession(checkpoint="artifacts/checkpoints/20261129T043403Z-tiny-fit-v1-6b5d299af418")
+frame = neural.frame(kernel.state(), Conditioning(960, 540), RenderingMode.D_NEURAL_SCENE)
+frame.projections        # every value that was moved into its bounds before validation
 ```
 
 ![The document workspace in A, Reference](records/milestones/S1-workspace.png)
@@ -356,8 +380,8 @@ session.report.summary() # scenes seen, invalid scenes by reason, values project
 | --- | --- | --- |
 | Application kernel | [kernel.py](src/core_ultra/kernel.py) | Holds the documents app in one SQLite file. Commands: create, open, rename, edit, save, list, sort, filter and undo. |
 | Documents app adapter | [documents_adapter.py](src/core_ultra/documents_adapter.py) | Describes the whole workspace (document list, editor, toolbar, notification) as bound elements: identity, role, exact text, binding, state, relationships. No coordinates, no style. |
-| Design | [design.py](src/core_ultra/design.py) | Reads the generator configuration and resolves every component in the visual preset the conditioning names. |
-| Scene writer | [reference_layout.py](src/core_ultra/reference_layout.py) | In A, Reference, the reference layout writes the scene in that preset under the conditioning's design condition. D, Neural Scene has no scene model yet and says so. |
+| Design | [design.py](src/core_ultra/design.py) | In A, Reference: reads the generator configuration and resolves every component in the visual preset the conditioning names. |
+| Scene writer | [reference_layout.py](src/core_ultra/reference_layout.py), [neural_scene.py](src/core_ultra/neural_scene.py) | In A, Reference, the reference layout writes the scene in that preset under the conditioning's design condition. In D, Neural Scene, the scene model of the session's checkpoint writes it: it is told the bound elements without their text, the viewport, the condition's factor values and the preset's token values, and its output is read as a scene by a fixed rule. That path loads neither the reference layout nor the design module. |
 | Scene validation | [scene.py](src/core_ultra/scene.py) | Accepts the scene or refuses it with every reason. Nothing is repaired. The schema is at the top of the file. |
 | Runtime renderer | [runtime_renderer.py](src/core_ultra/runtime_renderer.py) | Draws the validated scene as vectors with Qt's painter, off screen, and answers hit tests from the same outlines. |
 
@@ -385,13 +409,26 @@ The adapter's module docstring lists every element. Each belongs to one part of 
 
 The application decides `disabled`: Save while nothing is unsaved, Undo while there is nothing to undo. The caller supplies hover, pressed and focused through `ApplicationState.with_interaction`, only for elements that have a binding. A state changes style values and nothing else.
 
+### D, Neural Scene
+
+`SceneSession(checkpoint=...)` reads a checkpoint (`training.load_checkpoint`: the model is built from the manifest, and weights whose hash is not the manifest's are refused) and can then draw D, Neural Scene. A session without a checkpoint refuses the mode with `ModeUnavailable`.
+
+- **What is copied through.** A bound element's identity, role, text, binding, state and relationships are the adapter's. The scene model has no output for them and is never given the text, so the drawn text is the application's text by construction, and scene validation refuses a scene in which any of it differs.
+- **What the model writes.** Boxes, style values, parents, and which structural elements exist. [docs/scene-model.md](docs/scene-model.md) gives the rule that reads its output as a scene. Drawing order is not predicted: structural elements are listed in the order of their slots, then bound elements in reading order.
+- **An invalid scene is a failure.** A predicted scene that validation refuses raises `SceneInvalid`, is counted and logged with its reasons, and nothing is drawn. Nothing is repaired, retried or replaced by A, Reference.
+- **Projection is always on in this mode**, logged and counted apart: the model's numbers are not clamped, and a fitted one writes 1.0002 for an opacity of 1. `session.report.valid_as_written` counts the scenes that needed none. Projection has no limit on how far it moves a value; how far each was moved is on the frame and in the report.
+- **What it does not load.** The reference layout engine and the design module: the model is told a preset's token values, which `neural_scene.preset_tokens` reads from the design configuration without its components. A test runs a whole session in a process of its own and reads the imports, the loaded libraries and the process table.
+- **A value the model was not built with** (a design factor value, more than 32 bound elements) is refused with `NotEncodable` before a scene is written; nothing is mapped to something it knows. It is not a scene, so it is counted apart, in `session.report.not_asked`.
+
+With the tiny-set fit of issue #15, all 82 states of the tiny dataset give a valid scene, none of them valid as written: 6433 values are projected, a colour channel or an opacity by at most 0.007 and a box by at most 0.377 viewport units ([the first sheet](.scratch/neural-scene/first-scenes.png)). Those are the states the checkpoint was fitted on: it shows the path working and says nothing about a state the model has not seen. A checkpoint of the same model after one training step gives no valid scene.
+
 ### Validation, counting and projection
 
-`SceneSession.frame_from_scene` draws a scene written elsewhere (a stored scene, a hand-written one, later a scene model's output) after validating it against the same state. An invalid scene raises `SceneInvalid`, which lists each problem with a code: a bound element missing, duplicated, invented or altered; a number that is not finite or out of range; a box outside the viewport; a malformed tree; a structural element carrying text or a binding; more than 32 bound or 16 structural elements.
+`SceneSession.frame_from_scene` draws a scene written elsewhere (a stored scene or a hand-written one) after validating it against the same state. An invalid scene raises `SceneInvalid`, which lists each problem with a code: a bound element missing, duplicated, invented or altered; a number that is not finite or out of range; a box outside the viewport; a malformed tree; a structural element carrying text or a binding; more than 32 bound or 16 structural elements.
 
 The session counts what it sees. `session.report` holds the number of candidate scenes, each invalid scene with its problems, and each projected value; `report.summary()` prints the counts by reason. Both also go to the `core_ultra.scene_session` logger.
 
-Projection happens only when asked for: `frame_from_scene(..., project=True)` moves each out-of-bounds value onto its nearest bound before validating, and lists every value it moved in `frame.projections` and in the report, counted apart from invalid scenes. It moves a box into the viewport, colour channels and opacity into 0 to 1, border width and corner radius into 0 to half the shorter side, elevation up to zero, and type weight into 100 to 900. A value with no nearest allowed value (not a finite number, a box without area, a type size at or below zero) and anything about the tree or the bound elements is never projected; that scene stays invalid. A, Reference is never projected.
+Projection happens in D, Neural Scene, and for a scene written elsewhere only when asked for: `frame_from_scene(..., project=True)`. It moves each out-of-bounds value onto its nearest bound before validating, and lists every value it moved in `frame.projections` and in the report, counted apart from invalid scenes. It moves a box into the viewport, colour channels and opacity into 0 to 1, border width and corner radius into 0 to half the shorter side, elevation up to zero, and type weight into 100 to 900. A value with no nearest allowed value (not a finite number, a box without area, a type size at or below zero) and anything about the tree or the bound elements is never projected; that scene stays invalid. A, Reference is never projected.
 
 ### What the runtime renderer draws
 
@@ -483,7 +520,7 @@ The scene model ([scene_model.py](src/core_ultra/scene_model.py)) is a small tra
 - **Predicts:** for each bound element its box, its style values and its parent among the structural slots; for each slot its presence, type, parent, box and style values. Text and action bindings are not predicted.
 - **Trained against:** the generator's true scene, by the structure loss ([structure_loss.py](src/core_ultra/structure_loss.py)): numbers in normalised units, and type, presence and parent as classifications, with padding left out. Bound elements are compared by identity. Structural slots are matched to the target's structural elements by a minimum-cost assignment for each example, so the order a scene lists them in costs nothing.
 
-So far it has been fitted to the tiny dataset and to nothing else (issue #15). On 2026-11-28, `train` on `configs/train/tiny-fit-v1.json` took the structure loss from 10.4266 to 0.001119 in 8000 steps on the Apple GPU path (`records/training/20261129T043403Z-tiny-fit-v1-6b5d299af418.json`, with its loss log beside it). The checkpoint, read back from disk, gets every type, presence and parent right on the 82 records it was trained on; 3426 of 3552 of its bound-element box values are within one viewport unit, and the furthest is 7.8 units off. This shows that inputs and targets line up and that gradients reach every output. It says nothing about a scene the model has not seen, and no predicted scene has been validated or drawn yet: that is D, Neural Scene, issue #16.
+So far it has been fitted to the tiny dataset and to nothing else (issue #15). On 2026-11-28, `train` on `configs/train/tiny-fit-v1.json` took the structure loss from 10.4266 to 0.001119 in 8000 steps on the Apple GPU path (`records/training/20261129T043403Z-tiny-fit-v1-6b5d299af418.json`, with its loss log beside it). The checkpoint, read back from disk, gets every type, presence and parent right on the 82 records it was trained on; 3426 of 3552 of its bound-element box values are within one viewport unit, and the furthest is 7.8 units off. This shows that inputs and targets line up and that gradients reach every output. It says nothing about a scene the model has not seen. Its scenes are validated and drawn by D, Neural Scene (issue #16, above under Scene session): all 82 are valid.
 
 **Trained with pictures as well** (issue #18). The same model was fitted to the same 82 records on the structure loss plus the render loss, twice on 2026-11-29: through stage 2 of the training renderer (`tiny-render-fit-v1`), and again through stage 3, with shadows drawn (`tiny-render-fit-v2`), after that stage merged while the first run was going. Both passed the thresholds written down before they ran. Neither is better than the structure-only fit:
 
@@ -576,3 +613,5 @@ The tests run the real commands on the machine at hand; `measure step` is run on
 The gallery tests ([tests/test_cli_data_gallery.py](tests/test_cli_data_gallery.py)) run `data gallery` on a small dataset in which the validators reject states, and on the pilot. The page is read with the standard library's HTML parser; what each picture should be labelled with and what the coverage summary should count are worked out in the test from the dataset's records; a picture is compared byte for byte with the dataset's file, and a rejected state's picture with the runtime renderer's drawing of the reference layout's scene. They also hold the committed pilot manifest and gallery manifest to what the commands write. The split tests ([tests/test_cli_data_splits.py](tests/test_cli_data_splits.py)) run `data generate` on a small configuration that names split rules and work out, from the rules file and the record files alone, which split each design belongs in and which records are related; they move records between splits in a copy of the manifest and assert that `data check` names each leak; and they hold the committed manifest of the full dataset to the frozen rules. The full dataset is not generated in a test. The generation measurement tests ([tests/test_cli_measure_generation.py](tests/test_cli_measure_generation.py)) run `measure generation` on the tiny configuration and compare its disk figures with a dataset generated in the test and measured with `os.stat`.
 
 The scene export tests ([tests/test_cli_scene_export.py](tests/test_cli_scene_export.py)) run `scene export` on every record of the tiny dataset and judge each SVG by parsing it with the standard library and comparing it with the record's true scene, read from the record's JSON; a refused scene is compared with the scene session refusing the same scene for the same application state; and the numbers `scene compare` reports are computed again from the dataset's own reference images.
+
+The D, Neural Scene tests ([tests/test_scene_session_neural.py](tests/test_scene_session_neural.py)) need a scene model, and no weights are in git, so they make their own: the real `data generate` writes the tiny dataset and the real `train` fits a scene model of 64 dimensions and 2 layers to it on the CPU for 1000 steps from the committed seed, in about 20 seconds. That is the small fixed checkpoint; a second one, after a single step, stands for weights that have learned nothing. The states are the tiny dataset's, reached again through their scripted sessions. Bound elements are compared with the dataset record the generator wrote; drawn text is judged as A, Reference's is, by Qt's own outlines of the same text; a scene is compared number by number with what the scene writer returned, so that nothing differs but the values listed as projected, and the rule that reads the model's output is given numbers written by hand, out of range included, and must hand each one on unchanged; hit targets are judged against a second drawing of the same scene with each shape in a flat colour, at two window sizes and three scales; and one whole run in a process of its own reports its imports, its loaded libraries, the processes it started and what the system charged to any that had ended. The `measure inference` tests ([tests/test_cli_measure_inference.py](tests/test_cli_measure_inference.py)) run the command on such a checkpoint and assert on the record, never on how fast a frame was.

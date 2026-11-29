@@ -73,13 +73,15 @@ PHASES_DEFINITION = (
     "Extra passes over the same states that call the same functions in the same order with the clock read "
     "between them: inputs (bound elements, model inputs, encoding), forward (one pass, batch of one, CPU), "
     "read (the output as scene JSON), validate (projection and scene validation) and draw (the runtime "
-    "renderer). They run after the frames, so every state has been drawn before. They are never part of the "
-    "frame time, and a scene that is refused is not drawn."
+    "renderer). They run after the frames, so every state has been drawn before, and "
+    "`scenes_are_the_frames` says that what they wrote for each state is the scene a frame wrote for it. "
+    "They are never part of the frame time, and a scene that is refused is not drawn."
 )
 FORWARD_DEFINITION = (
     "The forward pass alone for a batch of one, inputs already on the device, the clock stopped when the "
-    "output is back on the CPU, where a scene is read from it. On the Apple GPU path the device finishes its "
-    "queued work before the clock starts, and the CPU fallback is not allowed."
+    "output is back on the CPU, where a scene is read from it, after `warmup_passes` untimed passes on that "
+    "device. On the Apple GPU path the device finishes its queued work before the clock starts, and the CPU "
+    "fallback is not allowed."
 )
 PEAK_MEMORY_DEFINITION = (
     "process_peak_footprint_bytes is the lifetime peak of the measuring process's physical footprint as macOS "
@@ -112,6 +114,14 @@ def _is_whole(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _is_repository_file(stated: Any) -> bool:
+    """A path written from the repository root that stays inside it. A record
+    holds the path as written, so it may not name a place on this machine."""
+    if not isinstance(stated, str) or not stated or Path(stated).is_absolute() or ".." in Path(stated).parts:
+        return False
+    return (REPO_ROOT / stated).is_file()
+
+
 def load_config(path: str | Path) -> dict[str, Any]:
     """The measurement configuration in this file. Raises `ConfigError` with
     every problem."""
@@ -131,8 +141,8 @@ def load_config(path: str | Path) -> dict[str, Any]:
         problems.append("name is not a name")
     if not _is_whole(config["version"]) or config["version"] < 0:
         problems.append("version is not a whole number")
-    if not isinstance(config["dataset"], str) or not (REPO_ROOT / config["dataset"]).is_file():
-        problems.append(f"dataset, {config['dataset']!r}, is not a dataset configuration's path from the repository root")
+    if not _is_repository_file(config["dataset"]):
+        problems.append("dataset is not a dataset configuration's path from the repository root, inside the repository")
     if isinstance(config["scale"], bool) or not isinstance(config["scale"], (int, float)) or not math.isfinite(config["scale"]) or config["scale"] <= 0:
         problems.append("scale is not a number above zero")
     if not _is_whole(config["passes"]) or config["passes"] < 1:
@@ -177,6 +187,8 @@ def _states(config: dict[str, Any]) -> tuple[Any, list[dict[str, Any]]]:
                 "content": json.loads(json.dumps(dataclasses.asdict(content))),
             }
         )
+    if not sessions:
+        raise ConfigError([f"dataset, {config['dataset']}, has no scripted session, so there is no state to ask for"])
     return dataset, sessions
 
 
@@ -227,6 +239,7 @@ def measure(config: dict[str, Any], checkpoint: str | Path, doctor_report: dict[
     if config["phase_passes"]:
         phases = {
             "passes": config["phase_passes"],
+            "scenes_are_the_frames": result["phase_scenes_are_the_frames"],
             "seconds": {name: {"frames": len(seconds), **({key: value for key, value in _summary(seconds).items() if key != "samples"} if seconds else {})} for name, seconds in result["phase_seconds"].items()},
         }
     forward = []
@@ -371,7 +384,7 @@ def to_text(record: dict[str, Any]) -> str:
                 lines.append(f"  {label:<16} FAILED {row['error']['type']}: {row['error']['message']}")
     lines.append(f"Peak memory        {_gib(measured['memory']['process_peak_footprint_bytes'])} physical footprint of the measuring process")
     lines.append(
-        f"Scenes             {scenes['scenes']} asked for: {scenes['valid']} valid, {scenes['invalid']} invalid"
+        f"Scenes             {scenes['scenes']} asked for: {scenes['valid']} valid ({scenes['valid_as_written']} of them as written, with nothing projected), {scenes['invalid']} invalid"
         + (" (" + ", ".join(f"{code} in {count}" for code, count in scenes["invalid_by_code"].items()) + ")" if scenes["invalid"] else "")
         + f"; {scenes['values_projected']} values projected into their bounds, in {scenes['scenes_with_projected_values']} scenes"
     )

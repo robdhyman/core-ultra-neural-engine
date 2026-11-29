@@ -10,16 +10,35 @@ renderer, and the primary test seam. It runs without a window.
     frame.image        # RGBA pixels drawn by the runtime renderer
     frame.hit_test(x, y)   # the bound element at a point, or None
 
-A scene that fails validation is never drawn: `SceneInvalid` is raised with
-every problem listed, and nothing is repaired.
+With a checkpoint the session also draws D, Neural Scene, in which the scene
+model writes the scene (`core_ultra.neural_scene` says how its output is read):
 
-Projection is separate and asked for by name. `frame_from_scene(...,
-project=True)` first moves each out-of-bounds value onto its bound, then
-validates what results. Every value moved is on the frame, in the session's
-report and in the log. A, Reference is never projected.
+    session = SceneSession(checkpoint="artifacts/checkpoints/<run>")
+    frame = session.frame(kernel.state(), Conditioning(960, 540), RenderingMode.D_NEURAL_SCENE)
+
+The bound elements are the application's in both modes; in D, Neural Scene the
+scene model is told the conditioning as factor values and token values and is
+never given the text. That path loads neither the reference layout engine nor
+the design source's module. A session without a checkpoint refuses the mode
+with `ModeUnavailable`; a condition or an element the scene model was not
+built with is refused with `scene_model.NotEncodable` before any scene is
+written, and is counted apart from scenes, in `report.not_asked`.
+
+A scene that fails validation is never drawn: `SceneInvalid` is raised with
+every problem listed, and nothing is repaired. That holds for a scene the
+scene model wrote as for any other: an invalid predicted scene is a recorded
+failure.
+
+Projection is separate. It first moves each out-of-bounds value onto its
+bound, then validates what results; every value moved is on the frame, in the
+session's report and in the log. D, Neural Scene is always projected, because
+the scene model's numbers are not clamped and a fitted one writes an opacity
+of 1.0002 where it means 1. `frame_from_scene(..., project=True)` asks for it
+by name for a scene written elsewhere. A, Reference is never projected.
 
 The session keeps count. `session.report` says how many candidate scenes it
-has seen, which were invalid and why, and which values were projected. Invalid
+has seen, which were invalid and why, which values were projected, and how
+many scenes were valid as written, with nothing projected. Invalid
 scenes and projected values are counted apart: a projected scene that then
 validates is not an invalid one. Both are also sent to the
 `core_ultra.scene_session` logger, an invalid scene as a warning and a
@@ -50,6 +69,7 @@ __all__ = [
     "Frame",
     "InvalidScene",
     "ModeUnavailable",
+    "NotAsked",
     "Problem",
     "ProjectedScene",
     "Projection",
@@ -147,16 +167,34 @@ class ProjectedScene:
 
 
 @dataclass(frozen=True)
+class NotAsked:
+    """A state for which the scene model could not be asked for a scene: a
+    value outside the vocabulary it was built with, or more bound elements
+    than it has positions. No scene was written, so it is not among the
+    scenes; `source` is the rendering mode that was asked for."""
+
+    source: str
+    problems: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SessionReport:
     """What a scene session has seen so far."""
 
     scenes: int
     invalid_scenes: tuple[InvalidScene, ...]
     projected_scenes: tuple[ProjectedScene, ...]
+    not_asked: tuple[NotAsked, ...] = ()
 
     @property
     def valid(self) -> int:
         return self.scenes - self.invalid
+
+    @property
+    def valid_as_written(self) -> int:
+        """The scenes that were valid with no value projected."""
+        touched = {entry.scene for entry in self.invalid_scenes} | {entry.scene for entry in self.projected_scenes}
+        return self.scenes - len(touched)
 
     @property
     def invalid(self) -> int:
@@ -180,12 +218,15 @@ class SessionReport:
         lines = [
             f"scenes: {self.scenes}",
             f"valid: {self.valid}",
+            f"valid as written: {self.valid_as_written}",
             f"invalid: {self.invalid}",
             *[f"  {code}: {count}" for code, count in sorted(self.invalid_by_code.items())],
             f"scenes with projected values: {len(self.projected_scenes)}",
             f"values projected: {self.projections}",
             *[f"  {name}: {count}" for name, count in sorted(self.projections_by_field.items())],
         ]
+        if self.not_asked:
+            lines.append(f"states the scene model could not be asked for: {len(self.not_asked)}")
         return "\n".join(lines)
 
 
@@ -209,11 +250,18 @@ class SceneSession:
         self._scenes = 0
         self._invalid: list[InvalidScene] = []
         self._projected: list[ProjectedScene] = []
+        self._not_asked: list[NotAsked] = []
+
+    @property
+    def scene_writer(self) -> Any:
+        """The scene writer of D, Neural Scene (`core_ultra.neural_scene`)
+        read from this session's checkpoint, or None without one."""
+        return self._writer
 
     @property
     def report(self) -> SessionReport:
         """The counts and the log so far. A report does not change after it is taken."""
-        return SessionReport(self._scenes, tuple(self._invalid), tuple(self._projected))
+        return SessionReport(self._scenes, tuple(self._invalid), tuple(self._projected), tuple(self._not_asked))
 
     def frame(
         self,
@@ -236,6 +284,7 @@ class SceneSession:
             candidate = reference_layout.write_scene(bound_elements, conditioning.viewport, preset, condition, layout.least_text_inset)
             return self._frame(bound_elements, conditioning, candidate, scale, mode.value, project=False)
 
+        assert mode is RenderingMode.D_NEURAL_SCENE
         if self._writer is None:
             raise ModeUnavailable(f"{mode.value} needs a scene model; this scene session was given no checkpoint")
         # The conditioning names a visual preset and a design condition; the
@@ -243,11 +292,19 @@ class SceneSession:
         # the reference layout engine nor the design source's module, which
         # holds how each element is styled, is loaded.
         from core_ultra import layout_family, neural_scene
+        from core_ultra.scene_model import NotEncodable
 
         tokens = neural_scene.preset_tokens(conditioning.visual_preset)
         layout = self._layout or layout_family.load()
         condition = layout.condition(conditioning.design_condition)
-        candidate = self._writer.write_scene(bound_elements, conditioning.viewport, condition.to_json(), tokens)
+        try:
+            candidate = self._writer.write_scene(bound_elements, conditioning.viewport, condition.to_json(), tokens)
+        except NotEncodable as refused:
+            # No scene was written, so none is counted; the state is still one
+            # this rendering mode could not draw, and the report says so.
+            self._not_asked.append(NotAsked(mode.value, refused.problems))
+            _log.warning("%s could not be asked for a scene: %s", mode.value, refused)
+            raise
         return self._frame(bound_elements, conditioning, candidate, scale, mode.value, project=True)
 
     def frame_from_scene(

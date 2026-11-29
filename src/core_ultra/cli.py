@@ -451,18 +451,24 @@ def _measure_generation(args: argparse.Namespace) -> int:
 def _measure_inference(args: argparse.Namespace) -> int:
     from core_ultra import doctor, inference_measurement, step_measurement, training
 
-    try:
-        config = inference_measurement.load_config(args.config or inference_measurement.DEFAULT_CONFIG)
-    except inference_measurement.ConfigError as error:
+    def unusable(error: inference_measurement.ConfigError) -> int:
         print(f"core-ultra: the measurement configuration cannot be used ({len(error.problems)}):", file=sys.stderr)
         for problem in error.problems:
             print(f"  - {problem}", file=sys.stderr)
         return 2
-    try:
-        training.load_checkpoint(args.checkpoint)
-    except training.CheckpointError as error:
+
+    def no_checkpoint(error: training.CheckpointError) -> int:
         print(f"core-ultra: nothing was measured, because the checkpoint cannot be used: {error}", file=sys.stderr)
         return 2
+
+    try:
+        config = inference_measurement.load_config(args.config or inference_measurement.DEFAULT_CONFIG)
+        # Before doctor and anything else: weights that are not their manifest's stop here.
+        training.load_checkpoint(args.checkpoint)
+    except inference_measurement.ConfigError as error:
+        return unusable(error)
+    except training.CheckpointError as error:
+        return no_checkpoint(error)
 
     running = step_measurement.other_measurements()
     if running:
@@ -482,10 +488,9 @@ def _measure_inference(args: argparse.Namespace) -> int:
     try:
         record = inference_measurement.measure(config, args.checkpoint, report, progress=lambda message: print(message, file=sys.stderr, flush=True))
     except inference_measurement.ConfigError as error:
-        print(f"core-ultra: the measurement configuration cannot be used ({len(error.problems)}):", file=sys.stderr)
-        for problem in error.problems:
-            print(f"  - {problem}", file=sys.stderr)
-        return 2
+        return unusable(error)
+    except training.CheckpointError as error:
+        return no_checkpoint(error)
     except RuntimeError as error:
         print(f"core-ultra: nothing was measured, because the measuring process failed: {error}", file=sys.stderr)
         return 1

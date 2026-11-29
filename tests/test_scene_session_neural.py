@@ -11,6 +11,11 @@ checkpoint was fitted on.
 Every test supplies application state and conditioning to a scene session and
 asserts on what comes back in D, Neural Scene: the scene, its validity, the
 drawn image, hit-test answers and the session's report.
+
+Where a test has to know what the scene model wrote before the session
+projected and validated it, it asks the scene writer (`core_ultra.neural_scene`)
+for the same state. And the rule that reads the model's output as a scene is
+tested on its own, on numbers written by hand, so that it is not its own judge.
 """
 
 from __future__ import annotations
@@ -470,6 +475,12 @@ def test_projections_are_logged_and_counted_apart_from_invalid_scenes(fitted, mo
     assert f"values projected: {report.projections}" in report.summary()
     assert f"invalid: {report.invalid}" in report.summary()
 
+    # How many scenes were valid exactly as the model wrote them is its own count.
+    as_written = [record for record, frame in fitted.frames.items() if not frame.projections]
+    assert report.valid_as_written == len(as_written)
+    assert report.valid_as_written < report.valid
+    assert f"valid as written: {len(as_written)}" in report.summary()
+
     # Every projected value is one line of the log, as information; every
     # refused scene one line, as a warning.
     information = [entry.getMessage() for entry in fitted.logged if entry.levelno == logging.INFO]
@@ -479,7 +490,7 @@ def test_projections_are_logged_and_counted_apart_from_invalid_scenes(fitted, mo
     assert len(warnings) == report.invalid
 
 
-def test_a_condition_the_scene_model_was_not_built_with_is_refused_and_no_scene_is_counted(checkpoint, moments):
+def test_a_condition_the_scene_model_was_not_built_with_is_refused_and_counted_apart_from_scenes(checkpoint, moments):
     """The small checkpoint knows the one design condition of layout version
     1. Another layout's condition is not turned into one it knows."""
     other = layout_family.load(REPO_ROOT / "configs" / "layout" / "v2.json")
@@ -487,9 +498,17 @@ def test_a_condition_the_scene_model_was_not_built_with_is_refused_and_no_scene_
     session = SceneSession(other, checkpoint=checkpoint)
     state, conditioning = moments["first-documents-0.000"]
     asked = Conditioning(*conditioning.viewport, visual_preset=conditioning.visual_preset, design_condition=family.design_condition.to_json())
-    with pytest.raises(NotEncodable, match="design_condition"):
+    with pytest.raises(NotEncodable, match="design_condition") as refusal:
         session.frame(state, asked, D_NEURAL_SCENE)
-    assert session.report.scenes == 0
+    report = session.report
+    assert report.scenes == 0
+    # It is on the report all the same: a state D, Neural Scene could not draw.
+    (entry,) = report.not_asked
+    assert entry.source == "D, Neural Scene"
+    assert entry.problems == refusal.value.problems
+    assert "states the scene model could not be asked for: 1" in report.summary()
+    # A session that asked for everything says nothing of it.
+    assert "could not be asked" not in SceneSession().report.summary()
 
 
 # --- what a D, Neural Scene run loads ----------------------------------------
@@ -500,7 +519,7 @@ def test_a_condition_the_scene_model_was_not_built_with_is_refused_and_no_scene_
 # only after that draws one frame in A, Reference, to show that the report
 # would have seen the reference layout engine had it been there.
 A_RUN = """
-import ctypes, json, os, random, subprocess, sys
+import ctypes, json, os, random, resource, subprocess, sys
 
 from core_ultra import scripted_session
 from core_ultra.scene_session import Conditioning, RenderingMode, SceneInvalid, SceneSession
@@ -520,6 +539,9 @@ for moment in scripted_session.run(asked["script"], content, random.Random(asked
         hit = frame.hit_test(element.x + element.width / 2, element.y + element.height / 2)
         hits += hit is not None
 
+# Before `ps` below is started: what the system has charged to children of
+# this process that have ended. A child that ran and was gone would show here.
+ended = resource.getrusage(resource.RUSAGE_CHILDREN)
 loader = ctypes.CDLL(None)
 loader._dyld_get_image_name.restype = ctypes.c_char_p
 listing = subprocess.Popen(["ps", "-axo", "pid=,ppid=,comm="], stdout=subprocess.PIPE, text=True)
@@ -541,6 +563,7 @@ report = {
     "libraries": [loader._dyld_get_image_name(index).decode() for index in range(loader._dyld_image_count())],
     "processes_listed": len(table),
     "processes_started": started,
+    "ended_children": [ended.ru_utime, ended.ru_stime, ended.ru_maxrss],
 }
 session.frame(moment.state, conditioning, RenderingMode.A_REFERENCE)
 report["modules_after_a_reference"] = sorted(sys.modules)
@@ -609,6 +632,8 @@ def test_no_browser_engine_is_imported_loaded_or_started_by_a_d_neural_scene_run
     assert a_run["processes_listed"] > 10
     assert not [command for command in a_run["processes_started"] if any(engine in command.lower() for engine in ENGINES)]
     assert a_run["processes_started"] == []
+    # And none that had run and ended before the table was read.
+    assert a_run["ended_children"] == [0, 0, 0]
 
 
 # --- hit targets --------------------------------------------------------------
@@ -660,9 +685,16 @@ def test_hit_targets_are_the_shapes_that_were_drawn_at_several_window_sizes(fitt
     the frame's hit test must answer with that shape's bound element, or with
     nothing where the shape is structural or nothing was drawn."""
     of_this_size = [record for record, frame in fitted.frames.items() if (frame.scene.viewport_width, frame.scene.viewport_height) == viewport]
-    # One with a notification, which lies over other elements, when there is one.
-    record = next((r for r in of_this_size if any(b.identity == "notification" for b in fitted.frames[r].bound_elements)), of_this_size[0])
-    state, conditioning = moments[record]
+    # Two states: one with a notification, which lies over other elements,
+    # when there is one, and the one with the most bound elements.
+    with_notification = next((r for r in of_this_size if any(b.identity == "notification" for b in fitted.frames[r].bound_elements)), of_this_size[0])
+    fullest = max((r for r in of_this_size if r != with_notification), key=lambda r: len(fitted.frames[r].bound_elements))
+    for record in (with_notification, fullest):
+        hit_targets_are_the_drawn_shapes(fitted, moments[record], viewport, scale)
+
+
+def hit_targets_are_the_drawn_shapes(fitted, moment, viewport, scale) -> None:
+    state, conditioning = moment
     frame = fitted.session.frame(state, conditioning, D_NEURAL_SCENE, scale=scale)
     assert frame.image.shape[:2] == (round(viewport[1] * scale), round(viewport[0] * scale))
 
@@ -762,3 +794,96 @@ def test_the_model_inputs_of_a_frame_are_the_dataset_records(checkpoint, moments
         assert encoded.keys() == expected.keys()
         for name in expected:
             assert torch.equal(encoded[name], expected[name]), (record, name)
+
+
+# --- reading the output as a scene ---------------------------------------------
+
+
+def written_by_hand(slots: int = 4, bound: int = 2) -> dict:
+    """One frame of scene-model output, every number chosen here: slot 1 is
+    the root, slot 3 a panel inside it, slots 0 and 2 are not present. The
+    first bound element lies in the panel, the second names slot 2, which is
+    not in the scene. Several numbers are outside their bounds on purpose."""
+    import torch
+
+    def style(seed: float) -> list[float]:
+        return [seed + 0.01 * place for place in range(18)]
+
+    return {
+        "slot_presence": torch.tensor([-0.5, 2.0, -0.0001, 0.0001]),
+        # surface, panel, container, divider
+        "slot_type": torch.tensor([[9.0, 0, 0, 0], [3.0, 1, 2, 0], [0, 0, 0, 9.0], [0.2, 0.9, 0.1, 0.3]]),
+        # the last choice is "no parent"
+        "slot_parent": torch.tensor([[0, 0, 0, 0, 9.0], [0, 0, 0, 0, 1.0], [0, 9.0, 0, 0, 0], [0, 5.0, 0, 4.0, 0]]),
+        "slot_box": torch.tensor([[0.1, 0.1, 0.1, 0.1], [-0.25, 0.0, 1.5, 1.0], [0.0, 0.0, 0.5, 0.5], [0.5, 0.25, 0.25, -0.125]]),
+        "slot_style": torch.tensor([style(0.0), style(1.0), style(2.0), style(-0.5)]),
+        "bound_parent": torch.tensor([[0, 1.0, 0, 2.0], [0, 0, 7.0, 0]] + [[0.0] * 4] * (bound - 2)),
+        "bound_box": torch.tensor([[0.5, 0.5, 0.125, 0.0625], [2.0, -1.0, 0.0, 0.25]] + [[0.0] * 4] * (bound - 2)),
+        "bound_style": torch.tensor([style(0.25), style(3.0)] + [[0.0] * 18] * (bound - 2)),
+    }
+
+
+def test_the_output_is_read_as_a_scene_without_changing_a_number_or_a_parent(moments):
+    """Expected values are worked out here from the numbers above: a share of
+    the viewport times the viewport, a style number times its divisor (8 for
+    a border width, 32 for a corner radius, an elevation and a type size,
+    1000 for a type weight). Nothing is clamped, and a parent that is not in
+    the scene stays as written."""
+    state, _ = moments["first-documents-0.000"]
+    supplied = documents_adapter.describe(state)[:2]
+    scene = neural_scene.scene_from_output(written_by_hand(), supplied, (800, 400))
+
+    assert scene["kind"] == "scene" and scene["schema_version"] == 1
+    assert scene["viewport"] == {"width": 800.0, "height": 400.0}
+    # Slots 1 and 3 are present; structural elements first, then bound ones in the order supplied.
+    assert [element["id"] for element in scene["elements"]] == ["s.1", "s.3", f"b.{supplied[0].identity}", f"b.{supplied[1].identity}"]
+    root, panel, first, second = scene["elements"]
+    assert (root["type"], root["parent"]) == ("surface", None)
+    assert (panel["type"], panel["parent"]) == ("panel", "s.1")
+    assert (first["type"], first["parent"]) == ("bound", "s.3")
+    # Slot 2 is not present, and the parent still names it.
+    assert second["parent"] == "s.2"
+    assert first["bound"] == supplied[0].to_json() and second["bound"] == supplied[1].to_json()
+    assert "bound" not in root and "bound" not in panel
+
+    # Boxes, outside the viewport and without area included.
+    assert root["box"] == {"x": -200.0, "y": 0.0, "width": 1200.0, "height": 400.0}
+    assert panel["box"] == {"x": 400.0, "y": 100.0, "width": 200.0, "height": -50.0}
+    assert first["box"] == {"x": 400.0, "y": 200.0, "width": 100.0, "height": 25.0}
+    assert second["box"] == {"x": 1600.0, "y": -400.0, "width": 0.0, "height": 100.0}
+
+    # Style values, out of range included: the root's start at 1.0, the panel's at -0.5.
+    def expected(seed: float) -> dict:
+        values = [seed + 0.01 * place for place in range(18)]
+        return {
+            "fill": values[0:4],
+            "text_colour": values[4:8],
+            "border_colour": values[8:12],
+            "border_width": values[12] * 8,
+            "corner_radius": values[13] * 32,
+            "elevation": values[14] * 32,
+            "opacity": values[15],
+            "type_size": values[16] * 32,
+            "type_weight": values[17] * 1000,
+        }
+
+    for element, seed in ((root, 1.0), (panel, -0.5), (first, 0.25), (second, 3.0)):
+        assert set(element["style"]) == set(expected(seed))
+        for name, value in expected(seed).items():
+            assert element["style"][name] == pytest.approx(value, rel=1e-6, abs=1e-6), (element["id"], name)
+    assert root["style"]["opacity"] > 1 and panel["style"]["fill"][0] < 0 and second["style"]["type_weight"] > 900
+
+
+def test_a_scene_read_from_numbers_out_of_range_is_refused_or_projected_never_mended(moments):
+    """The same hand-written output through a scene session: the parent that
+    is not in the scene and the boxes without area are reported, not fixed."""
+    state, conditioning = moments["first-documents-0.000"]
+    supplied = documents_adapter.describe(state)
+    scene = neural_scene.scene_from_output(written_by_hand(bound=len(supplied)), supplied, conditioning.viewport)
+    session = SceneSession()
+    with pytest.raises(SceneInvalid) as refusal:
+        session.frame_from_scene(state, conditioning, scene, project=True)
+    said = [str(problem) for problem in refusal.value.problems]
+    assert any("parent 's.2' is not an element of this scene" in line for line in said)
+    assert any("out_of_range (s.3)" in line and "width and height are above zero" in line for line in said)
+    assert session.report.invalid == 1

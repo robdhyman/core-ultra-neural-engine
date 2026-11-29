@@ -56,7 +56,26 @@ Numbers are written in normalised units and are not clamped. A style number is d
 | corner radius, elevation, type size | 32 |
 | type weight | 1000 |
 
-Turning an output into a scene, validating it and drawing it is D, Neural Scene, which is issue #16. Nothing in issue #15 draws a predicted scene.
+### From the output to a scene
+
+D, Neural Scene (issue #16) reads one frame of the output as a candidate scene, in `core_ultra.neural_scene.scene_from_output`. The rule is fixed and decides nothing the model did not write:
+
+| In the scene | Read from |
+| --- | --- |
+| A structural element `s.<slot>` for each slot whose presence score is above zero, a presence probability above one half | `slot_presence` |
+| Its type, the highest-scoring one | `slot_type` |
+| Its parent, the highest-scoring choice among the slots and none | `slot_parent` |
+| A bound element `b.<identity>` for each bound element the application supplied, at its position in the model inputs | the adapter; nothing is predicted |
+| Its parent, the highest-scoring slot | `bound_parent` |
+| Its identity, role, text, binding, state and relationships | the adapter, copied through; the model has no output for them |
+| A box: the shares of the viewport times the viewport | `bound_box`, `slot_box` |
+| Style values: the numbers times the divisors of the table above | `bound_style`, `slot_style` |
+
+No number is clamped or rounded there. A parent that names a slot which is not present stays as written, and so does a scene with no root or two: scene validation refuses such a scene and the scene session records the failure. Values outside their bounds are projected by the scene session, each one logged and counted apart from invalid scenes (`core_ultra.scene.project` lists which values have a nearest bound).
+
+**Drawing order is not predicted.** A scene is drawn parent before child and siblings in the order it lists them. The candidate lists the structural elements first, in the order of the slots, then the bound elements in the adapter's reading order, so among the children of one element the structural ones are drawn before the bound ones. In the tiny dataset that is the true order wherever two elements overlap: the notification is a bound child of the root and is drawn over the editor panel. Where two structural siblings overlap, the order of their slots decides, and nothing has trained the model to choose a slot by it.
+
+**What the model is told at run time** is built by the same `model_inputs.build` that built the dataset's records, from the adapter's bound elements, the viewport, the design condition's factor values and the visual preset's token values. D, Neural Scene reads the token values of the named preset from the design configuration itself (`neural_scene.preset_tokens`): the nine token groups and nothing else. It does not load the reference layout engine or `core_ultra.design`, which resolves how each element is styled.
 
 ## 3. Targets
 

@@ -22,6 +22,8 @@ from typing import Any
 from core_ultra.step_case import process_memory
 
 PHASES = ("inputs", "forward", "read", "validate", "draw")
+# Untimed forward passes on a device before its timed ones.
+FORWARD_WARMUP_PASSES = 5
 GENERATOR_MODULES = ("core_ultra.reference_layout", "core_ultra.generator", "core_ultra.design", "core_ultra.validators")
 
 
@@ -60,6 +62,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
             valid = False
         return time.perf_counter() - started, valid
 
+    (frame_device,) = {parameter.device.type for parameter in session.scene_writer.model.parameters()}
     # The first pass meets every state for the first time in this process; the
     # passes after it draw states it has drawn before.
     before = session.report
@@ -85,15 +88,19 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
     scenes = {
         "scenes": after.scenes - before.scenes,
         "valid": after.scenes - before.scenes - len(invalid),
+        "valid_as_written": after.valid_as_written - before.valid_as_written,
         "invalid": len(invalid),
         "invalid_by_code": dict(sorted(codes.items())),
         "scenes_with_projected_values": len(projected),
         "values_projected": sum(len(entry.projections) for entry in projected),
+        "not_asked": len(after.not_asked) - len(before.not_asked),
     }
 
-    # The phases of a frame, by the same functions in the same order. The
-    # clock is read between them, so these passes are never frame times.
-    writer = neural_scene.load(case["checkpoint"])
+    # The phases of a frame, by the same functions in the same order, on the
+    # session's own scene model. The clock is read between them, so these
+    # passes are never frame times.
+    writer = session.scene_writer
+    scenes_are_the_frames = True
     phase_samples: dict[str, list[float]] = {phase: [] for phase in PHASES}
     encoded_states = []
     for index in range(max(case["phase_passes"], 1)):
@@ -110,6 +117,14 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
             marks.append(time.perf_counter())
             if index == 0:
                 encoded_states.append(encoded)
+                # Outside the clock: what these phases write is what a frame
+                # writes for the same state, or they are not its phases.
+                try:
+                    whole = session.frame(state, conditioning, RenderingMode.D_NEURAL_SCENE, scale=scale).scene.to_json()
+                    alone = scene_schema.validate(scene_schema.project(candidate, conditioning.viewport)[0], bound, conditioning.viewport).to_json()
+                    scenes_are_the_frames &= whole == alone
+                except SceneInvalid:
+                    pass
             if not timed:
                 continue
             try:
@@ -143,8 +158,9 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
                 output = {field: values.cpu() for field, values in output.items()}
                 return time.perf_counter() - started
 
-            for batch in batches[:5]:
+            for batch in batches[:FORWARD_WARMUP_PASSES]:
                 one(batch)
+            row["warmup_passes"] = len(batches[:FORWARD_WARMUP_PASSES])
             row["seconds"] = [one(batch) for _ in range(case["forward_passes"]) for batch in batches]
             row["ok"] = True
         except Exception as error:  # a device that cannot run it is a result
@@ -155,7 +171,8 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
 
     dtypes = sorted({str(parameter.dtype).removeprefix("torch.") for parameter in writer.model.parameters()})
     return {
-        "device": "cpu",
+        # Where the session's scene model was while the frames were timed.
+        "device": frame_device,
         "dtype": dtypes[0] if len(dtypes) == 1 else dtypes,
         "torch_threads": torch.get_num_threads(),
         "states": len(states),
@@ -164,6 +181,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         "texts_shaped": {"first_time": shaped_first - shaped_before, "again": shaped_after - shaped_first},
         "scenes": scenes,
         "phase_seconds": phase_samples,
+        "phase_scenes_are_the_frames": scenes_are_the_frames,
         "forward": forward,
         # The teacher and the modules that hold it, had this process loaded any.
         "generator_modules_loaded": sorted(name for name in GENERATOR_MODULES if name in sys.modules),

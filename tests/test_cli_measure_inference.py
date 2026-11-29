@@ -189,6 +189,8 @@ def test_invalid_scenes_and_projected_values_are_counted_apart(record):
     assert scenes["valid"] == frames["valid"]
     assert scenes["values_projected"] > 0
     assert scenes["scenes_with_projected_values"] <= scenes["scenes"]
+    assert 0 <= scenes["valid_as_written"] <= scenes["valid"]
+    assert scenes["not_asked"] == 0
     assert sum(scenes["invalid_by_code"].values()) >= scenes["invalid"]
 
 
@@ -202,6 +204,8 @@ def test_the_phases_are_timed_in_passes_of_their_own(record):
     # Only a valid scene is drawn.
     assert phases["seconds"]["draw"]["frames"] <= phases["seconds"]["validate"]["frames"] == STATES * SMALL_CONFIG["phase_passes"]
     assert "never part of the frame time" in record["definitions"]["phases"]
+    # The phases wrote the scenes the frames wrote: they time the same work.
+    assert phases["scenes_are_the_frames"] is True
 
 
 def test_the_forward_pass_alone_is_timed_on_each_device_asked_for(record):
@@ -210,6 +214,7 @@ def test_the_forward_pass_alone_is_timed_on_each_device_asked_for(record):
     for row in rows:
         assert row["ok"], row
         assert row["batch_size"] == 1
+        assert row["warmup_passes"] == 5
         assert len(row["seconds"]["samples"]) == SMALL_CONFIG["forward_passes"] * STATES
         assert row["seconds"]["median"] > 0
     assert rows[1]["mps_fallback_enabled"] is False
@@ -284,6 +289,8 @@ def test_a_checkpoint_that_is_not_the_one_its_manifest_names_is_refused_before_a
         ({"phase_passes": -1}, "phase_passes"),
         ({"scale": 0}, "scale"),
         ({"dataset": "configs/data/absent.json"}, "dataset"),
+        ({"dataset": str(TINY)}, "dataset"),
+        ({"dataset": "../" + REPO_ROOT.name + "/configs/data/tiny-v1.json"}, "dataset"),
         ({"forward_devices": ["cuda"]}, "forward_devices"),
         ({"extra": 1}, "extra"),
     ],
@@ -335,7 +342,7 @@ def test_records_are_never_overwritten(run, record, tmp_path):
 
 # --- the committed measurement of issue #16 ----------------------------------------------
 
-COMMITTED = MEASUREMENTS / "20261129T202644Z-inference-v1-6b5d299af418.json"
+COMMITTED = MEASUREMENTS / "20261129T204037Z-inference-v1-6b5d299af418.json"
 FITTED_CHECKPOINT = REPO_ROOT / "artifacts" / "checkpoints" / "20261129T043403Z-tiny-fit-v1-6b5d299af418" / "manifest.json"
 
 
@@ -376,6 +383,11 @@ def test_the_committed_measurement_was_taken_on_ac_power_with_every_scene_valid_
     assert measured["generator_modules_loaded"] == []
     assert measured["frames"] == {"asked": 492, "valid": 492, "invalid": 0}
     assert measured["scenes"]["invalid"] == 0
+    # Not one scene was valid as the model wrote it: every one had values projected.
+    assert measured["scenes"]["valid_as_written"] == 0
+    assert measured["scenes"]["scenes_with_projected_values"] == 492
+    assert measured["scenes"]["not_asked"] == 0
+    assert record["phases"]["scenes_are_the_frames"] is True
     assert measured["frame_seconds"]["again"]["frames"] == 410
     assert measured["frame_seconds"]["first_time"]["frames"] == 81
     assert [row["device"] for row in record["forward_pass_by_device"]] == ["cpu", "mps"]

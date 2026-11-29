@@ -1,7 +1,7 @@
 """The scene writer of D, Neural Scene: the scene model's output as a candidate scene.
 
     writer = load("artifacts/checkpoints/<run>")
-    candidate = writer.write_scene(bound_elements, viewport, design_condition, preset_tokens)
+    candidate = writer.write_scene(bound_elements, viewport, design_condition, preset_tokens(name))
 
 `write_scene` builds the model inputs (`core_ultra.model_inputs.build`, the
 function the generator builds a dataset record's with) and encodes them
@@ -23,7 +23,8 @@ write:
   output for them and is never given the text.
 - **A box** is the model's shares of the viewport times the viewport.
   **Style values** are the model's numbers times `scene_model.STYLE_SCALE`.
-  No number is clamped, rounded or replaced here.
+  Both are worked out here in 64-bit floats from the 32-bit numbers the model
+  wrote. No number is clamped, rounded or replaced.
 - **A parent that is not in the scene stays as written.** A bound element or a
   slot whose highest-scoring parent is a slot that is not present names an
   element the scene does not hold; so does a scene with no root, or two. Scene
@@ -48,7 +49,9 @@ does anything it imports.
 
 from __future__ import annotations
 
+import functools
 import json
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -63,36 +66,50 @@ __all__ = ["DESIGN_CONFIG", "NeuralSceneWriter", "load", "preset_tokens", "scene
 
 DESIGN_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "design" / "v1.json"
 _COLOURS = 4 * len(scene_schema.COLOUR_FIELDS)
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 
 
-def preset_tokens(name: str | None = None, config: str | Path | None = None) -> dict[str, dict[str, Any]]:
+@functools.lru_cache(maxsize=1)
+def _design_presets() -> tuple[str, Mapping[str, Any]]:
+    """The design configuration's default preset name and its presets, as
+    stated. Read once: the file does not change while a process runs."""
+    try:
+        raw = json.loads(DESIGN_CONFIG.read_bytes())
+        return raw["default_preset"], raw["presets"]
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError) as error:
+        raise ValueError(f"{DESIGN_CONFIG} cannot be read as a design configuration: {type(error).__name__}: {error}") from None
+
+
+def preset_tokens(name: str | None = None) -> dict[str, dict[str, Any]]:
     """The token values of a visual preset, as model inputs hold them: a
     colour as [red, green, blue, alpha], a type token as [size, weight], every
     other token a number. `name` is the preset's name in the design's
     generator configuration, without one the configuration's default preset.
 
     Only the preset's token groups are read. Raises `ValueError` for a name
-    that is not a preset, or a file that is not a design configuration
-    (`core-ultra design check` says what is wrong with one).
+    that is not a preset, or a configuration whose tokens are not as
+    `core-ultra design check` requires them.
     """
-    path = Path(config or DESIGN_CONFIG)
+    default, presets = _design_presets()
+    name = default if name is None else name
+    if name not in presets:
+        raise ValueError(f"{name!r} is not a visual preset; the presets are {', '.join(presets)}")
+    stated = presets[name]
     try:
-        raw = json.loads(path.read_bytes())
-        presets = raw["presets"]
-        name = raw["default_preset"] if name is None else name
-        if name not in presets:
-            raise ValueError(f"{name!r} is not a visual preset; the presets are {', '.join(presets)}")
-        stated = presets[name]
         tokens: dict[str, dict[str, Any]] = {}
         for group in model_inputs.TOKEN_GROUPS:
             if group == "colours":
-                tokens[group] = {token: [int(value[1:3], 16) / 255, int(value[3:5], 16) / 255, int(value[5:7], 16) / 255, 1.0] for token, value in stated[group].items()}
+                tokens[group] = {}
+                for token, value in stated[group].items():
+                    if not isinstance(value, str) or not _HEX.fullmatch(value):
+                        raise ValueError(f"colours.{token} is {value!r}, not a colour written as #RRGGBB")
+                    tokens[group][token] = [int(value[1:3], 16) / 255, int(value[3:5], 16) / 255, int(value[5:7], 16) / 255, 1.0]
             elif group == "type":
                 tokens[group] = {token: [float(value["size"]), float(value["weight"])] for token, value in stated[group].items()}
             else:
                 tokens[group] = {token: float(value) for token, value in stated[group].items()}
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError, AttributeError) as error:
-        raise ValueError(f"{path} cannot be read as a design configuration: {type(error).__name__}: {error}") from None
+    except (KeyError, TypeError, AttributeError, ValueError) as error:
+        raise ValueError(f"the visual preset {name!r} of {DESIGN_CONFIG} cannot be read: {error}") from None
     return tokens
 
 
@@ -170,10 +187,10 @@ class NeuralSceneWriter:
         bound_elements: Sequence[BoundElement],
         viewport: tuple[float, float],
         design_condition: Mapping[str, str],
-        preset_tokens: Mapping[str, Mapping[str, Any]],
+        tokens: Mapping[str, Mapping[str, Any]],
     ) -> dict[str, torch.Tensor]:
         """The model inputs of one frame as the tensors the scene model reads."""
-        inputs = model_inputs.build(bound_elements, viewport, design_condition, preset_tokens)
+        inputs = model_inputs.build(bound_elements, viewport, design_condition, tokens)
         return scene_model.encode_inputs(inputs, self.model.vocabulary, self.model.bound_positions)
 
     def forward(self, encoded: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
@@ -188,17 +205,18 @@ class NeuralSceneWriter:
         bound_elements: Sequence[BoundElement],
         viewport: tuple[float, float],
         design_condition: Mapping[str, str],
-        preset_tokens: Mapping[str, Mapping[str, Any]],
+        tokens: Mapping[str, Mapping[str, Any]],
     ) -> dict[str, Any]:
         """The candidate scene the scene model writes for these bound elements
         under this conditioning. `design_condition` is the factor values and
-        `preset_tokens` the token values (`model_inputs.preset_tokens`).
+        `tokens` the visual preset's token values, as `preset_tokens` of this
+        module reads them.
 
         Raises `scene_model.NotEncodable` when the model cannot be asked: a
         value outside the vocabulary it was built with, or more bound elements
         than it has positions. Nothing is dropped or defaulted to make them fit.
         """
-        encoded = self.encode(bound_elements, viewport, design_condition, preset_tokens)
+        encoded = self.encode(bound_elements, viewport, design_condition, tokens)
         return scene_from_output(self.forward(encoded), bound_elements, viewport)
 
 

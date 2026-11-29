@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import statistics
 import sys
 from pathlib import Path
 
@@ -74,10 +75,31 @@ def main(checkpoint: str, out: str) -> None:
     report = session.report
     moves = [abs(p.given - p.used) for entry in report.projected_scenes for p in entry.projections]
     projected_in = {entry.scene: entry.projections for entry in report.projected_scenes}
+    def kind(field: str) -> str:
+        if field.startswith("box."):
+            return "box"
+        if "[" in field or field == "style.opacity":
+            return "colour channel or opacity"
+        return field.removeprefix("style.")
+
+    by_kind: dict[str, dict] = {}
+    largest_at = None
+    for entry in report.projected_scenes:
+        for projection in entry.projections:
+            move = abs(projection.given - projection.used)
+            row = by_kind.setdefault(kind(projection.field), {"values": 0, "by_more_than_one_hundredth": 0, "largest": 0.0})
+            row["values"] += 1
+            row["by_more_than_one_hundredth"] += move > 0.01
+            row["largest"] = max(row["largest"], move)
+            if largest_at is None or move > largest_at["moved_by"]:
+                record = next(name for name, number in scene_of.items() if number == entry.scene)
+                largest_at = {"record": record, "element": projection.element, "field": projection.field, "given": projection.given, "used": projection.used, "moved_by": move}
+    in_a_scene = [len(entry.projections) for entry in report.projected_scenes]
     counts = {
         "checkpoint": json.loads((Path(checkpoint) / "manifest.json").read_text())["run"],
         "states": report.scenes,
         "valid": report.valid,
+        "valid_as_written": report.valid_as_written,
         "invalid": report.invalid,
         "invalid_records": invalid,
         "scenes_with_projected_values": len(report.projected_scenes),
@@ -86,6 +108,11 @@ def main(checkpoint: str, out: str) -> None:
         "largest_projection": max(moves, default=0.0),
         "projections_larger_than_one_hundredth": sum(move > 0.01 for move in moves),
         "projections_larger_than_one": sum(move > 1.0 for move in moves),
+        "median_projection": statistics.median(moves) if moves else 0.0,
+        "values_projected_in_a_scene": {"least": min(in_a_scene, default=0), "most": max(in_a_scene, default=0)},
+        "values_projected_by_kind": dict(sorted(by_kind.items())),
+        "largest_projection_at": largest_at,
+        "units": "a box value, a border width, a corner radius and an elevation in viewport units; a colour channel and an opacity from 0 to 1",
     }
     print(json.dumps(counts, indent=2))
 

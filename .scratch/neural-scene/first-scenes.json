@@ -2,6 +2,7 @@
   "checkpoint": "20261129T043403Z-tiny-fit-v1-6b5d299af418",
   "states": 82,
   "valid": 82,
+  "valid_as_written": 0,
   "invalid": 0,
   "invalid_records": [],
   "scenes_with_projected_values": 82,
@@ -30,5 +31,46 @@
   },
   "largest_projection": 0.37737099453806877,
   "projections_larger_than_one_hundredth": 705,
-  "projections_larger_than_one": 0
+  "projections_larger_than_one": 0,
+  "median_projection": 0.00032770633697509766,
+  "values_projected_in_a_scene": {
+    "least": 56,
+    "most": 102
+  },
+  "values_projected_by_kind": {
+    "border_width": {
+      "values": 371,
+      "by_more_than_one_hundredth": 1,
+      "largest": 0.015986891463398933
+    },
+    "box": {
+      "values": 487,
+      "by_more_than_one_hundredth": 422,
+      "largest": 0.37737099453806877
+    },
+    "colour channel or opacity": {
+      "values": 4681,
+      "by_more_than_one_hundredth": 0,
+      "largest": 0.007438302040100098
+    },
+    "corner_radius": {
+      "values": 298,
+      "by_more_than_one_hundredth": 111,
+      "largest": 0.060695867985486984
+    },
+    "elevation": {
+      "values": 596,
+      "by_more_than_one_hundredth": 171,
+      "largest": 0.09646353125572205
+    }
+  },
+  "largest_projection_at": {
+    "record": "first-documents-0.008",
+    "element": "s.5",
+    "field": "box.x",
+    "given": 0.37737099453806877,
+    "used": 0.0,
+    "moved_by": 0.37737099453806877
+  },
+  "units": "a box value, a border width, a corner radius and an elevation in viewport units; a colour channel and an opacity from 0 to 1"
 }
