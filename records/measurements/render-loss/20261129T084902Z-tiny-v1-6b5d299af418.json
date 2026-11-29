@@ -1,0 +1,138 @@
+{
+  "kind": "render-loss-measurement",
+  "schema_version": 1,
+  "created_at": "2026-11-29T08:49:02Z",
+  "by": ".scratch/render-loss/by-hand/measure-checkpoints.py, run by hand; nothing was trained",
+  "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+  "torch": "2.15.0",
+  "device": "mps",
+  "dataset": {
+    "name": "tiny",
+    "version": 1,
+    "configuration": {
+      "file": "configs/data/tiny-v1.json",
+      "sha256": "77ec9410786da71c8018f516f8db1a658948e9211f32567e62f4a73a8c237a40"
+    },
+    "generator": {
+      "name": "core-ultra data generate",
+      "version": 4
+    },
+    "manifest_sha256": "bc9a6e8e0b5f4bd3b8710055860f6c46b23a7c9b023450ded49f99cc3a9c3335",
+    "records": 82,
+    "inputs_and_targets_sha256": "9a8b5e3cad37841656f4eab3b6adb4782997e2163a74b7dbe7e2525b088b2515",
+    "layout": {
+      "name": "core-ultra-layout-v1",
+      "version": 1,
+      "file": "configs/layout/v1.json",
+      "sha256": "c3aa94840e2baa76bef2885a8a3c17332e7757d495aa5330d5b18fcdf80ada7c",
+      "origin": "original; written for this project"
+    },
+    "design": {
+      "name": "core-ultra-design-v1",
+      "version": 1,
+      "file": "configs/design/v1.json",
+      "sha256": "161f52ecc0f49022a56e07dbcc88ddc62b4289aad8027d60243aee28e8915004",
+      "origin": "original; written for this project"
+    },
+    "fields_read": [
+      "inputs",
+      "target"
+    ]
+  },
+  "renderer_check": {
+    "record": "records/renderer/20261129T063335Z-stage-3-6b5d299af418.json",
+    "sha256": "059b44f71a7823e2a92bbf68cc8664baa58247174912f97a9e8a3a4ef4ff56b2",
+    "created_at": "2026-11-29T06:33:35Z",
+    "training_renderer_stage": 3,
+    "configuration": {
+      "name": "renderer-check",
+      "version": 4,
+      "sha256": "85effaafd770881e088e85956ef521b379cf2f0304a1551fda1905fccaef9972"
+    },
+    "scales_checked": [
+      1,
+      2
+    ],
+    "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+    "verified": [
+      "rounded rectangle with fill and opacity",
+      "border",
+      "text",
+      "shadow"
+    ],
+    "not_drawn": []
+  },
+  "training_renderer_stage": 3,
+  "draws": [
+    "rounded rectangle with fill and opacity",
+    "border",
+    "text",
+    "shadow"
+  ],
+  "relaxations": [
+    "Presence enters the picture as an opacity multiplier: a slot's presence probability, the sigmoid of its score, multiplies the opacity of what the slot draws. A scene holds a structural element or it does not; a half-present one is drawn half transparent.",
+    "The elements drawn and their drawing order are the true scene's tree. The predicted type and parent are not read; they are trained by the structure loss only.",
+    "A structural element is drawn from the slot the structure loss's minimum-cost assignment gave it. No gradient passes through the assignment.",
+    "A slot that was given no structural element is drawn after everything else, in the order of the slots, with its presence probability as its opacity multiplier, and left out below a presence probability of 1/510.",
+    "Colour channels and opacity are kept in 0 to 1 for drawing; outside that range a value receives no gradient from the picture.",
+    "A text is drawn in the true scene's type weight, with the text the application supplied. The type weight receives no gradient from the picture.",
+    "An element's shadow is the one its elevation casts, but it fades in: its alpha is multiplied by the elevation over 1 viewport units, at most 1. Both renderers draw a shadow at its full alpha for any elevation above zero, so an elevation written a hair above a true zero would otherwise show as a shadow the picture has no gradient to remove. A true scene with an elevation between zero and that bound is refused.",
+    "An elevation at or below zero casts no shadow and receives no gradient from the picture; the structure loss has to lift the element first.",
+    "Pixel weights come from the true scene's boxes and carry no gradient. A shadow falls outside its element's box and has no region of its own."
+  ],
+  "scale": 1.0,
+  "measured_as": "training.measure_fit: the model in evaluation mode, the structure loss over all the records as one batch, the render loss of every record under that assignment, its mean over the records",
+  "models": [
+    {
+      "model": "new weights of seed 15, the scene model of configs/scene-model/v1.json",
+      "structure_loss": 10.42681884765625,
+      "render_loss": 0.7927544756633479,
+      "render": {
+        "of": "every record, each drawn alone at the run's scale; the mean over the records",
+        "records": 82,
+        "least": 0.41272732615470886,
+        "median": 0.8700976669788361,
+        "largest": 0.9262098670005798,
+        "largest_at": "revise-and-undo-0.001"
+      },
+      "every_choice_right": false
+    },
+    {
+      "model": "the checkpoint of run 20261129T043403Z-tiny-fit-v1-6b5d299af418",
+      "checkpoint_sha256": "6790f213386fb7dca3059c1d5f9b6ba28c29b0543a58c245beea9a9675d94340",
+      "losses_trained_on": [
+        "structure"
+      ],
+      "structure_loss": 0.0011192699894309044,
+      "render_loss": 0.013648395125595172,
+      "render": {
+        "of": "every record, each drawn alone at the run's scale; the mean over the records",
+        "records": 82,
+        "least": 0.0039647105149924755,
+        "median": 0.01028418354690075,
+        "largest": 0.03715492784976959,
+        "largest_at": "find-and-sort-0.018"
+      },
+      "every_choice_right": true
+    },
+    {
+      "model": "the checkpoint of run 20261129T062232Z-tiny-render-fit-v1-6b5d299af418",
+      "checkpoint_sha256": "65a450e42d15a561b242694a2792bc8790da1140acd5c2a2ffdeb22fac43a8d1",
+      "losses_trained_on": [
+        "structure",
+        "render"
+      ],
+      "structure_loss": 0.0018241199431940913,
+      "render_loss": 0.024643392222592743,
+      "render": {
+        "of": "every record, each drawn alone at the run's scale; the mean over the records",
+        "records": 82,
+        "least": 0.009353012777864933,
+        "median": 0.022687976248562336,
+        "largest": 0.04734993353486061,
+        "largest_at": "find-and-sort-0.020"
+      },
+      "every_choice_right": true
+    }
+  ]
+}

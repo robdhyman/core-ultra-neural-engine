@@ -557,6 +557,48 @@ def test_a_shadow_is_the_one_the_elevation_casts_and_only_an_elevation_above_zer
     assert float(flat["slot_style"].grad[record, lifted, place]) == 0.0
 
 
+def test_a_shadow_fades_in_so_an_elevation_a_hair_above_zero_draws_next_to_nothing_and_is_pushed_down(examples, renderer):
+    """Both renderers draw a shadow at its full alpha for any elevation above
+    zero. Here its alpha is multiplied by the elevation over
+    `SHADOW_FULL_FROM`: a see-through bound element whose true elevation is
+    zero, written at 0.005 units, costs next to nothing, and written at half
+    a unit it costs and the picture says lower it."""
+    place = 12 + list(scene_model.STYLE_SCALE).index("elevation")
+    unit = scene_model.STYLE_SCALE["elevation"]
+    target = examples["target"]
+    record = DRAWN[0]
+    see_through = (target["bound_mask"][record] & (target["bound_style"][record, :, place] == 0) & (target["bound_style"][record, :, 3] == 0)).nonzero().flatten()
+    assert len(see_through) > 0
+    position = int(see_through[0])
+    cost = {}
+    for elevation in (0.005, 0.5):
+        output, slot_of = written_exactly(target, SLOTS)
+        output["bound_style"][record, position, place] = elevation / unit
+        output["bound_style"].requires_grad_(True)
+        value, _ = renderer.of(output, slot_of, record, record)
+        value.backward()
+        cost[elevation] = float(value.detach())
+        assert float(output["bound_style"].grad[record, position, place]) > 0
+    assert 0 < cost[0.005] < cost[0.5] / 50 and cost[0.5] > 1e-4
+    # The renderer's own shadow for that elevation, unfaded, is the full silhouette whatever the elevation.
+    shadow = render_loss.RenderLoss._shadow(torch.tensor([0.0, 0.005, 0.5, render_loss.SHADOW_FULL_FROM, 2.0]))
+    assert shadow["shadow_colour"][:, 3].tolist() == pytest.approx([alpha * training_renderer.SHADOW_ALPHA for alpha in (0.0, 0.005, 0.5, 1.0, 1.0)])
+    full = training_renderer.shadow_of(torch.tensor([2.0, 12.0]))
+    faded = render_loss.RenderLoss._shadow(torch.tensor([2.0, 12.0]))
+    assert all(torch.equal(full[name], faded[name]) for name in full)
+
+
+def test_a_true_elevation_inside_the_fade_is_refused(examples):
+    """Then the true picture would not be the training renderer's."""
+    place = 12 + list(scene_model.STYLE_SCALE).index("elevation")
+    target = {name: values.clone() for name, values in examples["target"].items()}
+    position = int(target["bound_mask"][0].nonzero().flatten()[0])
+    target["bound_style"][0, position, place] = (render_loss.SHADOW_FULL_FROM / 2) / scene_model.STYLE_SCALE["elevation"]
+    frames = [render_loss.frame(item["target"]["scene"], item["inputs"], 32, SCALE) for item in examples["records"][:1]]
+    with pytest.raises(render_loss.NotDrawable, match="between zero and"):
+        render_loss.RenderLoss(frames, target, SCALE).picture(0)
+
+
 # --- the render loss: pixel weights --------------------------------------------------------------
 
 

@@ -17,6 +17,9 @@ stage as loaded. It trains nothing. It writes one record under
 
 The first record, of 2026-11-29T06:14:24Z, was written by this script before
 it took the check record as an argument: it named the stage 2 record.
+The second, of 08:43:52Z, is through stage 3 with every shadow at its full
+alpha, before the render loss faded a shadow in; a record written since
+lists the relaxations it was measured under.
 """
 
 import hashlib
@@ -77,6 +80,7 @@ record = {
     "renderer_check": {"record": CHECK.as_posix(), "sha256": hashlib.sha256(CHECK.read_bytes()).hexdigest(), **vouched},
     "training_renderer_stage": training_renderer.STAGE,
     "draws": list(render_loss.DRAWS),
+    "relaxations": list(render_loss.RELAXATIONS),
     "scale": SCALE,
     "measured_as": "training.measure_fit: the model in evaluation mode, the structure loss over all the records as one batch, the render loss of every record under that assignment, its mean over the records",
     "models": models,
