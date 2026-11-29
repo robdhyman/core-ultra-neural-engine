@@ -1,0 +1,254 @@
+{
+  "kind": "checkpoint-manifest",
+  "schema_version": 1,
+  "run": "20261129T043403Z-tiny-fit-v1-6b5d299af418",
+  "created_at": "2026-11-29T04:34:03Z",
+  "checkpoint": {
+    "file": "checkpoint.pt",
+    "sha256": "6790f213386fb7dca3059c1d5f9b6ba28c29b0543a58c245beea9a9675d94340",
+    "bytes": 43393929,
+    "format": "torch.save of the state dict; read with weights_only"
+  },
+  "scene_model": {
+    "configuration": {
+      "file": "configs/scene-model/v1.json",
+      "sha256": "c85da070654646783274b3871bf48dbe2a411af7a45fb04b8320673985b4cbf9",
+      "name": "scene-model-v1",
+      "version": 1
+    },
+    "architecture": {
+      "d_model": 384,
+      "layers": 6,
+      "heads": 8,
+      "feedforward": 1536,
+      "dropout": 0.0,
+      "positions": {
+        "bound": 32,
+        "structural": 16
+      }
+    },
+    "parameters": 10839250,
+    "dtype": "float32",
+    "input_vocabulary": {
+      "identity_kinds": [
+        "documents.create",
+        "toolbar.sort",
+        "toolbar.filter.label",
+        "toolbar.filter",
+        "toolbar.save",
+        "toolbar.undo",
+        "documents.heading",
+        "document",
+        "documents.empty",
+        "editor.title",
+        "editor.revision",
+        "editor.body",
+        "editor.empty",
+        "notification"
+      ],
+      "roles": [
+        "heading",
+        "button",
+        "list-item",
+        "text-field",
+        "text-area",
+        "label",
+        "status"
+      ],
+      "binding_kinds": [
+        null,
+        "create",
+        "open",
+        "rename",
+        "edit",
+        "save",
+        "sort",
+        "filter",
+        "undo"
+      ],
+      "states": [
+        "default",
+        "hover",
+        "pressed",
+        "focused",
+        "disabled"
+      ],
+      "relations": [
+        "part_of",
+        "item_of",
+        "controls",
+        "labels",
+        "shown_in"
+      ],
+      "parts": [
+        "workspace.toolbar",
+        "workspace.list",
+        "workspace.editor",
+        "workspace.notification"
+      ],
+      "factors": {
+        "navigation_position": [
+          "top"
+        ],
+        "panel_arrangement": [
+          "list-left"
+        ],
+        "density": [
+          "preset"
+        ],
+        "spacing": [
+          "preset"
+        ],
+        "notification_location": [
+          "bottom-right"
+        ]
+      },
+      "preset_tokens": {
+        "colours": [
+          "page",
+          "surface",
+          "well",
+          "line",
+          "field-line",
+          "field-line-hover",
+          "field-pressed",
+          "ink",
+          "muted",
+          "primary",
+          "primary-hover",
+          "primary-pressed",
+          "on-primary",
+          "quiet",
+          "quiet-hover",
+          "quiet-pressed",
+          "focus-ring",
+          "row-open",
+          "row-hover",
+          "row-pressed",
+          "notification",
+          "on-notification"
+        ],
+        "type": [
+          "heading",
+          "title",
+          "body",
+          "row",
+          "row-open",
+          "button",
+          "label",
+          "notification"
+        ],
+        "spacing": [
+          "margin",
+          "gap",
+          "button-padding",
+          "row-inset",
+          "panel-padding",
+          "editor-padding"
+        ],
+        "dimensions": [
+          "filter-width-min",
+          "filter-width-max",
+          "list-width-min",
+          "list-width-max",
+          "list-share"
+        ],
+        "borders": [
+          "panel",
+          "control",
+          "field",
+          "focus",
+          "divider"
+        ],
+        "radii": [
+          "control",
+          "field",
+          "row",
+          "panel",
+          "notification"
+        ],
+        "elevation": [
+          "panel",
+          "notification"
+        ],
+        "density": [
+          "toolbar-height",
+          "control-height",
+          "row-height",
+          "title-height",
+          "notification-height"
+        ],
+        "opacity": [
+          "disabled"
+        ]
+      }
+    },
+    "predicts": [
+      "bound_box",
+      "bound_style",
+      "bound_parent",
+      "slot_presence",
+      "slot_type",
+      "slot_parent",
+      "slot_box",
+      "slot_style"
+    ],
+    "style_scale": {
+      "border_width": 8.0,
+      "corner_radius": 32.0,
+      "elevation": 32.0,
+      "opacity": 1.0,
+      "type_size": 32.0,
+      "type_weight": 1000.0
+    }
+  },
+  "training": {
+    "configuration": {
+      "file": "configs/train/tiny-fit-v1.json",
+      "sha256": "f52dc042e9ddff73e886c15f65bc8431ec6e51dce83a9c2bff4aa2c55e131d56",
+      "name": "tiny-fit",
+      "version": 1
+    },
+    "started_from": "new weights",
+    "seed": 15,
+    "steps": 8000,
+    "losses": [
+      "structure"
+    ],
+    "record": "training/20261129T043403Z-tiny-fit-v1-6b5d299af418.json"
+  },
+  "fitted_to": {
+    "name": "tiny",
+    "version": 1,
+    "configuration": {
+      "file": "configs/data/tiny-v1.json",
+      "sha256": "77ec9410786da71c8018f516f8db1a658948e9211f32567e62f4a73a8c237a40"
+    },
+    "generator": {
+      "name": "core-ultra data generate",
+      "version": 4
+    },
+    "manifest_sha256": "bc9a6e8e0b5f4bd3b8710055860f6c46b23a7c9b023450ded49f99cc3a9c3335",
+    "records": 82,
+    "inputs_and_targets_sha256": "9a8b5e3cad37841656f4eab3b6adb4782997e2163a74b7dbe7e2525b088b2515",
+    "layout": {
+      "name": "core-ultra-layout-v1",
+      "version": 1,
+      "file": "configs/layout/v1.json",
+      "sha256": "c3aa94840e2baa76bef2885a8a3c17332e7757d495aa5330d5b18fcdf80ada7c",
+      "origin": "original; written for this project"
+    },
+    "design": {
+      "name": "core-ultra-design-v1",
+      "version": 1,
+      "file": "configs/design/v1.json",
+      "sha256": "161f52ecc0f49022a56e07dbcc88ddc62b4289aad8027d60243aee28e8915004",
+      "origin": "original; written for this project"
+    },
+    "fields_read": [
+      "inputs",
+      "target"
+    ]
+  },
+  "use": "Fitted to the tiny dataset, version 1, and to nothing else. A run on another dataset starts from new weights, never from these."
+}

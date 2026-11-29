@@ -1,8 +1,8 @@
 """The project's single command-line entry point.
 
 `doctor`, `measure step`, `measure generation`, `design check`, `design draw`,
-`data generate`, `data check`, `data gallery` and `renderer check` exist so
-far. The spec's later verbs (`train`, `evaluate`, `report`) are added by the
+`data generate`, `data check`, `data gallery`, `renderer check` and `train`
+exist so far. The spec's later verbs (`evaluate`, `report`) are added by the
 issues that build them.
 
 `scene export` and `scene compare` (issue #32) write a scene as an editable
@@ -272,6 +272,28 @@ def _parser() -> argparse.ArgumentParser:
     renderer_check.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
     renderer_check.add_argument("--json", action="store_true", help="print the record as JSON instead of text")
     renderer_check.set_defaults(run=_renderer_check)
+
+    train = verbs.add_parser(
+        "train",
+        help="train the scene model on a written dataset and save the loss log and a checkpoint",
+        description=(
+            "Start the scene model from new weights at the size its configuration gives, train it on "
+            "every record of a written dataset with the structure loss alone, and save the evidence: "
+            "a loss log with one line for each step (step, loss, gradient norm, each term), a checkpoint "
+            "with a manifest of its hash, and a record that holds what the checkpoint measured when it "
+            "was read back from disk. No image is drawn. Exits 1 when the reloaded checkpoint's "
+            "structure loss is above what the configuration allows, and 2 when the configuration or "
+            "the dataset cannot be used or the run's files exist; nothing is overwritten."
+        ),
+    )
+    train.add_argument("--config", type=Path, default=None, metavar="PATH", help="training configuration (default: configs/train/tiny-fit-v1.json)")
+    train.add_argument(
+        "--data", type=Path, default=None, metavar="DIR", help="the dataset folder, the one that holds manifest.json (default: where `data generate` writes the configuration's dataset)"
+    )
+    train.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
+    train.add_argument("--checkpoints", type=Path, default=None, metavar="DIR", help="folder the checkpoint is written under (default: artifacts/checkpoints)")
+    train.add_argument("--json", action="store_true", help="print the record as JSON instead of text")
+    train.set_defaults(run=_train)
     return parser
 
 
@@ -605,6 +627,68 @@ def _renderer_check(args: argparse.Namespace) -> int:
     print(file=notice)
     print(f"Saved record       {saved['check']['path']}", file=notice)
     print(f"Record SHA-256     {saved['check']['sha256']}", file=notice)
+    print(f"Doctor record      {saved['doctor']['path']}", file=notice)
+    print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
+    return 0 if record["passed"] else 1
+
+
+def _train(args: argparse.Namespace) -> int:
+    from core_ultra import doctor, training
+
+    try:
+        config = training.load_config(args.config or training.DEFAULT_CONFIG)
+    except training.ConfigError as error:
+        print(f"core-ultra: the training configuration cannot be used ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return 2
+    try:
+        folder = args.data or training.default_dataset_folder(config)
+    except ValueError as error:
+        print(f"core-ultra: the dataset configuration the training configuration names cannot be used: {error}", file=sys.stderr)
+        return 2
+    try:
+        dataset = training.load_dataset(folder, config)
+    except training.DatasetError as error:
+        print(f"core-ultra: {folder} cannot be trained on ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems[:10]:
+            print(f"  - {problem}", file=sys.stderr)
+        if len(error.problems) > 10:
+            print(f"  - and {len(error.problems) - 10} more", file=sys.stderr)
+        return 2
+
+    report = doctor.collect_report()
+    if config.raw["device"] == "mps" and not report["accelerators"]["mps"]["usable"]:
+        print("core-ultra: nothing was trained, because the configuration names the Apple GPU path and doctor reports it unusable", file=sys.stderr)
+        return 2
+    try:
+        record = training.run(
+            config,
+            dataset,
+            report,
+            args.records or training.DEFAULT_RECORDS_ROOT,
+            args.checkpoints or training.DEFAULT_CHECKPOINTS_ROOT,
+            progress=lambda message: print(message, file=sys.stderr, flush=True),
+        )
+    except FileExistsError as error:
+        print(f"core-ultra: {error.filename} already exists; nothing was trained and nothing is overwritten", file=sys.stderr)
+        return 2
+    except FloatingPointError as error:
+        print(f"core-ultra: training stopped, and nothing was saved: {error}", file=sys.stderr)
+        return 1
+
+    sys.stdout.write(training.to_json(record) if args.json else training.to_text(record))
+    # With --json, stdout stays a single JSON document.
+    notice = sys.stderr if args.json else sys.stdout
+    saved = record["saved"]
+    print(file=notice)
+    print(f"Saved record       {saved['record']['path']}", file=notice)
+    print(f"Record SHA-256     {saved['record']['sha256']}", file=notice)
+    print(f"Loss log           {saved['loss_log']['path']}", file=notice)
+    print(f"Loss log SHA-256   {saved['loss_log']['sha256']}", file=notice)
+    print(f"Checkpoint         {saved['checkpoint']['path']}", file=notice)
+    print(f"Checkpoint SHA-256 {saved['checkpoint']['sha256']}", file=notice)
+    print(f"Its manifest       {saved['checkpoint_manifest']['path']}", file=notice)
     print(f"Doctor record      {saved['doctor']['path']}", file=notice)
     print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
     return 0 if record["passed"] else 1

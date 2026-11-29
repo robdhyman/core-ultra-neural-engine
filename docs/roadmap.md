@@ -1,6 +1,6 @@
 # Roadmap
 
-Written 2026-11-26 and brought up to date on 2026-11-28, when S2 closed, from the spec ([issue #1](https://github.com/robdhyman/core-ultra-neural-engine/issues/1)), the state of issues #2 to #24 and #32 and their blocked-by links on GitHub, and the milestone records in `records/milestones/`. Terms are explained in [the designers' guide to S0 to S2](milestones-s0-s2-for-designers.md).
+Written 2026-11-26 and brought up to date on 2026-11-28, when S2 closed and again when the first network was trained (#15), from the spec ([issue #1](https://github.com/robdhyman/core-ultra-neural-engine/issues/1)), the state of issues #2 to #24 and #32 and their blocked-by links on GitHub, and the milestone records in `records/milestones/`. Terms are explained in [the designers' guide to S0 to S2](milestones-s0-s2-for-designers.md).
 
 This roadmap gives order, not dates. The spec makes no time estimate that is not backed by a measurement, and the only one so far is the training step in S0.
 
@@ -14,10 +14,10 @@ The spec has six milestones and 23 work issues, and four issues were added: #32 
 | S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37, #40, #41 | **Done** |
 | S2, generator and pilot | Design system, training data, a pilot gallery, the full dataset | #6 to #11, #32 | **Done** |
 | S3, training renderer | A second renderer the network can learn through | #12 to #14 | **Started.** 2 of 3 done. #14 can start now |
-| S4, structure-only baseline | The first trained network, and the baseline result | #15 to #17, #19, #20 | Not started. #15 can start now |
-| S5, comparison | The second training method, the hand-written test set, the report | #18, #21 to #24 | Not started. #22 can start now |
+| S4, structure-only baseline | The first trained network, and the baseline result | #15 to #17, #19, #20 | **Started.** 1 of 5 done. #16 can start now |
+| S5, comparison | The second training method, the hand-written test set, the report | #18, #21 to #24 | Not started. #18 and #22 can start now |
 
-Counted by issue: 16 done, 11 not started. No network has been trained yet.
+Counted by issue: 17 done, 10 not started. One network has been trained, on the tiny dataset of 82 examples and on nothing else.
 
 ## The map
 
@@ -56,14 +56,14 @@ flowchart TD
         i14["#14 Stage 3: shadows"]:::ready
     end
     subgraph S4["S4 Structure-only baseline"]
-        i15["#15 Scene model fits a tiny set"]:::ready
-        i16["#16 D, Neural Scene in the scene session"]:::waiting
+        i15["#15 Scene model fits a tiny set"]:::done
+        i16["#16 D, Neural Scene in the scene session"]:::ready
         i17["#17 Evaluate"]:::waiting
         i19["#19 Smoke configuration"]:::waiting
         i20["#20 Baseline: three seeds, full dataset"]:::waiting
     end
     subgraph S5["S5 Comparison"]
-        i18["#18 Render loss on the tiny set"]:::waiting
+        i18["#18 Render loss on the tiny set"]:::ready
         i21["#21 Structure plus render: three seeds"]:::waiting
         i22["#22 Hand-authored evaluation set"]:::ready
         i23["#23 Rob reviews the hand-authored set"]:::rob
@@ -113,16 +113,18 @@ Green is done. Blue can start now. Grey is waiting on something. Pink is a decis
 | #37 | The runtime renderer's rounded corners, which #12 found up to 31 levels of 255 off, are now within 3 of the share of each pixel the corner covers, and a border's corner is no longer cut off. Qt was drawing each corner as a few straight pieces. Every reference image changed, so the pilot and families datasets, the gallery and the design sheet were written again before the full dataset exists | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-corners/handoff-runtime-corners.md) |
 | #40 | A border thin enough that both its edges cross one pixel, about a pixel and a half or less, was filled too full by the runtime renderer: up to 21 levels of 255 on the corners of a one-pixel border, and far more below a pixel. #13 found it. It is now within 5 levels of the share of each pixel the border covers. Every reference image changed again, so the pilot and families datasets, the gallery and the design sheet were written again, with #41, before the full dataset is frozen | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-border-ring/handoff-thin-border.md) |
 | #41 | The runtime renderer's text was up to 96 levels of 255 from the share of each pixel its glyphs cover, on about 1.3% of a screen's pixels: the font's contours overlap and Qt filled a pixel two of them cross too full, and it drew each curve as a few straight pieces. #13 found it. A line's outline is now kept as chords with the overlaps removed, and text is within 5 levels. No width, height or position of any text changed. Fixed in the same pull request as #40, so the datasets, the gallery and the design sheet were written once for both. A draw takes about 1 ms longer and generation about a fifth longer | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-border-ring/handoff-thin-border.md) |
+| #15 | The first network: the scene model, a transformer of 10.84 million parameters at the size S0 chose, and `train`, which teaches it with scene data alone and no pictures. Fitted to the tiny dataset of 82 examples, its error fell from 10.4266 to 0.001119 in 8000 steps, 28 minutes on this Mac's GPU. Read back from disk, the trained network names every panel, every parent and every type correctly on those 82 examples, and 96.5% of its box numbers are within one unit of the truth; the furthest is 7.8 units off. This proves the data and the network line up and that learning reaches every output. It proves nothing about a screen the network has not seen, and no predicted screen has been drawn yet | [S4 record so far](../records/milestones/S4.md), [what the network is given, predicts and is trained against](scene-model.md), [hand-off note](../.scratch/scene-model-tiny-fit/handoff-tiny-fit.md) |
 
 ## Next
 
-The data side is finished: the full dataset exists and its split rules are frozen. What is ready now is all on the model side:
+The data side is finished, and the first network exists and can learn. What is ready now:
 
-1. **#15, the scene model fits a tiny set.** Ready now, and the head of the longest chain. The first network, taught to reproduce the tiny dataset that #7 left.
-2. **#14, training renderer stage 3: shadows.** Ready now that #13 is done; it closes S3.
-3. **#22, the hand-authored evaluation set.** Ready now.
+1. **#16, D, Neural Scene in the scene session.** Ready now, and the head of the longest chain. The network's output becomes a scene that is validated and drawn, so a person can see what it wrote for the first time.
+2. **#18, the render loss on the tiny set.** Ready now: it needed #12 and #15. The picture-based training method, proven on the same 82 examples, and the first measurement of what a picture-based step costs.
+3. **#14, training renderer stage 3: shadows.** Ready now that #13 is done; it closes S3.
+4. **#22, the hand-authored evaluation set.** Ready now.
 
-#20, the first full training run, has the dataset it needs. It now waits on #19 alone, and through it on #15, #16 and #17.
+#20, the first full training run, has the dataset it needs. It waits on #19 alone, and through it on #16, #17 and #18.
 
 ## Later
 
@@ -140,9 +142,9 @@ The data side is finished: the full dataset exists and its split rules are froze
 
 ## The longest chains
 
-With #11 done, the data chain is finished up to the first full training run, and the model chain is the one that decides how soon the report comes. It has seven issues left:
+With #11 done, the data chain is finished up to the first full training run, and the model chain is the one that decides how soon the report comes. With #15 done it has six issues left:
 
-- **Model:** #15 → #16 → #17 → #19 → #20 → #21 → #24
+- **Model:** #16 → #17 → #19 → #20 → #21 → #24
 
 #20, the first full training run, needed both the full dataset (#11, done) and the smoke test (#19). The second full run (#21) also needs the finished training renderer (#14).
 
@@ -170,7 +172,11 @@ These come from the S1 and S2 records and are not yet assigned beyond what is no
 - **Roomier presets need larger windows.** Since #8 a session is given a window size in which all its screens pass the validators, and the sizes it was refused are recorded.
 - **Eight layout families since #8, six to train on since #11.** Two are held out whole, and with them 29 pairings of layout settings that no trained family has. In the full dataset every scenario meets every family in every preset, but for four sessions that fit no window size.
 - **Less than half of the full dataset is trained on**: 5,576 of 12,600 examples. `validation` and `test` are 5% and 7% and uneven, so a result broken down by layout family there rests on four to eight sessions.
-- **A full training run must start from new weights.** The tiny dataset that #15 and #18 fit holds `top-bar-list-left` in `calm-blue`, which the full dataset holds out as a pair. Whether that is enough to train on is not known until #20.
+- **A full training run must start from new weights.** The tiny dataset that #15 fitted and #18 will fit holds `top-bar-list-left` in `calm-blue`, which the full dataset holds out as a pair. `train` has no option to start from a checkpoint, and a checkpoint's manifest says what it was fitted to. Whoever adds resuming (#19) must keep it to resuming the same run.
+- **`train` does not yet train on a part of a dataset.** It refuses a dataset that has splits, so that it cannot train on a held-out part by leaving the question out. Reading the `train` split is #20's.
+- **A loss near zero is not every box in place.** The structure loss is a mean. After the tiny-set fit it is 0.001119, and one box is still 7.8 units from where it belongs. `evaluate` (#17) has to report the largest errors and not only the mean.
+- **The tiny-set fit never had to decide anything about structure.** All 82 examples have the same five structural elements and the same design condition. The network learned to repeat them; whether it can choose them is first asked by the full dataset.
+- **The network's numbers are not clamped.** It can write an opacity of 1.001 or a box a fraction outside the window. Whether such a scene is refused or projected is decided in #16.
 - **Settings are chosen on designs like the trained ones.** No unseen family or pairing is in `validation`. The held-out parts are for measuring a result, and the report has to say how often they were opened.
 - **A coverage gap does not fail the generator.** It is recorded and printed, and the gallery names every declared value no example shows. The pilot has none.
 - **Lists are still mostly short.** The full dataset has lists of up to twelve documents in every family, but 57% of its examples show two rows or fewer, because a session builds its list one document at a time.

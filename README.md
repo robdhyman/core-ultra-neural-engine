@@ -14,7 +14,7 @@ uv sync --locked
 
 ## Command line
 
-There is one entry point, `core-ultra` (also `python -m core_ultra`). Its verbs so far are `doctor`, `measure step`, `measure generation`, `design check`, `design draw`, `data generate`, `data check`, `data gallery` and `renderer check`.
+There is one entry point, `core-ultra` (also `python -m core_ultra`). Its verbs so far are `doctor`, `measure step`, `measure generation`, `design check`, `design draw`, `data generate`, `data check`, `data gallery`, `renderer check` and `train`.
 
 `scene export` and `scene compare` are described under [Scene export](#scene-export).
 
@@ -182,6 +182,34 @@ uv run core-ultra renderer check
 | `--json` | Print the record as JSON instead of text. |
 
 It writes `records/renderer/<time>-stage-<n>-<environment id>.json` and the doctor record it is tied to, and never overwrites either. It exits 1 when a check fails, with the record still written, and 2 when the configuration cannot be used.
+
+### `train`
+
+```bash
+uv run core-ultra train --config configs/train/tiny-fit-v1.json --data artifacts/datasets/tiny-v1-generator-4
+```
+
+`train` starts the scene model from new weights, at the size its scene-model configuration gives, and teaches it every record of a written dataset with the structure loss alone. No image is drawn. See [Scene model](#scene-model).
+
+| Option | Effect |
+| --- | --- |
+| `--config PATH` | Training configuration. Default: `configs/train/tiny-fit-v1.json`. |
+| `--data DIR` | The dataset folder, the one that holds `manifest.json`. Default: where `data generate` writes the configuration's dataset. |
+| `--records DIR` | Folder the records are written under. Default: `records`. |
+| `--checkpoints DIR` | Folder the checkpoint is written under. Default: `artifacts/checkpoints`. |
+| `--json` | Print the record as JSON instead of text. |
+
+It writes four files and never overwrites one: the run's record `records/training/<run>.json`, the loss log `records/training/<run>.loss.jsonl` with one line for each step (`step`, `loss`, `gradient_norm`, `structure_loss`, `terms`, `learning_rate`), the weights `artifacts/checkpoints/<run>/checkpoint.pt`, which stay on this machine, and their manifest `artifacts/checkpoints/<run>/manifest.json`, which is for git. It also saves the doctor record the run is tied to.
+
+After the last step the checkpoint is read back from disk, refused if its hash is not its manifest's, and measured on the records it was trained on; that measurement is `fit` in the record. The command exits 0 when the reloaded checkpoint's structure loss is at or below the configuration's `fit.structure_loss_at_most`, 1 when it is above, with everything still written, and 2 when the configuration or the dataset cannot be used.
+
+Before a record is read, its file is checked against the dataset's manifest by hash. A dataset whose manifest has splits is refused: training on one part of a dataset is issue #20's. There is no option to start from a checkpoint.
+
+The tiny dataset's committed manifest, `artifacts/datasets/tiny-v1/manifest.json`, was written by generator version 1 and is kept as it was, so `data generate` will not write into that folder. Generate the tiny configuration into a folder of its own; its model inputs and targets are the same, hash for hash, and `train` records the one hash that says so:
+
+```bash
+uv run core-ultra data generate --config configs/data/tiny-v1.json --out artifacts/datasets/tiny-v1-generator-4
+```
 
 ## Design source
 
@@ -440,6 +468,18 @@ Limits of this version:
 - The font is named, not embedded. A machine without Inter draws the text in another font.
 - A character XML cannot hold (a control character other than tab and line feed) is refused, not dropped.
 
+## Scene model
+
+The scene model ([scene_model.py](src/core_ultra/scene_model.py)) is a small transformer encoder that reads the model inputs of one frame and writes every element of the scene in one pass: one output position for each bound element, and sixteen structural slots, each with a presence probability. Its size comes from `configs/scene-model/v1.json`, which the S0 measurement chose: 10,839,250 parameters. [docs/scene-model.md](docs/scene-model.md) lists, each in its own section, what it is given, what it predicts and what it is trained against.
+
+- **Given:** for each bound element the kind of its identity, its place in reading order, its role, the kind of its action binding, its state, the length and measured width of its text and its relationships; the viewport size; the design condition as factor values; the visual preset as token values.
+- **Predicts:** for each bound element its box, its style values and its parent among the structural slots; for each slot its presence, type, parent, box and style values. Text and action bindings are not predicted.
+- **Trained against:** the generator's true scene, by the structure loss ([structure_loss.py](src/core_ultra/structure_loss.py)): numbers in normalised units, and type, presence and parent as classifications, with padding left out. Bound elements are compared by identity. Structural slots are matched to the target's structural elements by a minimum-cost assignment for each example, so the order a scene lists them in costs nothing.
+
+So far it has been fitted to the tiny dataset and to nothing else (issue #15). On 2026-11-28, `train` on `configs/train/tiny-fit-v1.json` took the structure loss from 10.4266 to 0.001119 in 8000 steps on the Apple GPU path (`records/training/20261129T043403Z-tiny-fit-v1-6b5d299af418.json`, with its loss log beside it). The checkpoint, read back from disk, gets every type, presence and parent right on the 82 records it was trained on; 3426 of 3552 of its bound-element box values are within one viewport unit, and the furthest is 7.8 units off. This shows that inputs and targets line up and that gradients reach every output. It says nothing about a scene the model has not seen, and no predicted scene has been validated or drawn yet: that is D, Neural Scene, issue #16.
+
+A run on the full dataset must start from new weights. The tiny dataset holds `top-bar-list-left` in `calm-blue`, which the full dataset holds out as a pair, and `train` has no option to start from a checkpoint.
+
 ## Training renderer
 
 The training renderer ([training_renderer.py](src/core_ultra/training_renderer.py)) is the second renderer: PyTorch, so that a loss over pixels can pass gradients back to a scene's numbers. It is built in stages, and this is stage 2.
@@ -493,9 +533,9 @@ The full account is [records/milestones/S3.md](records/milestones/S3.md).
 | Location | In git | Holds |
 | --- | --- | --- |
 | `artifacts/` | No | Weights, datasets, run artifacts and anything else that stays on this machine. |
-| `artifacts/**/manifest.json`, `*.manifest.json`, `*.sha256`, `SHA256SUMS` | Yes | The manifests and hashes that describe those artifacts: of each dataset, and of the pilot's review gallery. |
-| `records/` | Yes | Doctor records, measurement records, milestone records and reports. |
-| `configs/` | Yes | Versioned configurations: what was measured, the model size chosen from it, the design the generator draws, the layout families, the dataset configurations, the split rules and the known scenes the training renderer is checked on. |
+| `artifacts/**/manifest.json`, `*.manifest.json`, `*.sha256`, `SHA256SUMS` | Yes | The manifests and hashes that describe those artifacts: of each dataset, of the pilot's review gallery, and of each checkpoint. |
+| `records/` | Yes | Doctor records, measurement records, training records with their loss logs, milestone records and reports. |
+| `configs/` | Yes | Versioned configurations: what was measured, the model size chosen from it, the design the generator draws, the layout families, the dataset configurations, the split rules, the known scenes the training renderer is checked on and the training runs. |
 | `src/core_ultra/assets/` | Yes | The font, with its licence. Recorded in `ASSETS.md`. |
 
 Weight and array files (`*.pt`, `*.safetensors`, `*.npz` and similar) are ignored wherever they land.
@@ -506,7 +546,7 @@ Weight and array files (`*.pt`, `*.safetensors`, `*.npz` and similar) are ignore
 uv run pytest
 ```
 
-The tests run the real commands on the machine at hand; `measure step` is run on a configuration small enough to finish in seconds. The kernel tests ([tests/test_kernel.py](tests/test_kernel.py)) run commands against a real SQLite file and assert on what the kernel then reports, including after the store is closed and reopened. The scene session tests ([tests/test_scene_session.py](tests/test_scene_session.py)) build state in a real kernel and assert on the scene, its validity, the drawn image and hit-test answers; drawn text is judged against Qt's own text-to-path and a drawn shadow against its documented formula, not against the renderer's code. The design tests ([tests/test_design.py](tests/test_design.py)) draw one state in every visual preset and compare the scene with the values DESIGN.md writes, read from its YAML and not through the code that loads the configuration; they also change one value at a time in a copy of either file and assert that `design check` names it. The layout family tests ([tests/test_cli_layout_families.py](tests/test_cli_layout_families.py)) run `data generate` on the families configuration and judge it without the generator: the factor values of each scene are read off its boxes, text fit is measured by Qt's own font metrics, every stress test is judged again from what its own record holds, and all 2 187 combinations of factor values must pass the validators. The data tests ([tests/test_cli_data_generate.py](tests/test_cli_data_generate.py)) run `data generate` on the tiny configuration and judge what it wrote without the generator: each record's state is reached again in a kernel of the test's own from the commands the record lists, its scene is asked of the scene session, its image is drawn again, and ten ways of putting the target or diagnostic metadata into the model inputs must each fail `data check`. The training renderer tests ([tests/test_training_renderer.py](tests/test_training_renderer.py)) call its draw function and nothing else of it, and judge it without it: gradients against finite differences taken by the test, images against the runtime renderer and against cover counted from sample points, and the Apple GPU path against the CPU. The `renderer check` tests ([tests/test_cli_renderer_check.py](tests/test_cli_renderer_check.py)) run the real command and read the record it wrote. `test_report_matches_the_tested_platform` asserts the tested platform above and fails on any other machine on purpose.
+The tests run the real commands on the machine at hand; `measure step` is run on a configuration small enough to finish in seconds. The kernel tests ([tests/test_kernel.py](tests/test_kernel.py)) run commands against a real SQLite file and assert on what the kernel then reports, including after the store is closed and reopened. The scene session tests ([tests/test_scene_session.py](tests/test_scene_session.py)) build state in a real kernel and assert on the scene, its validity, the drawn image and hit-test answers; drawn text is judged against Qt's own text-to-path and a drawn shadow against its documented formula, not against the renderer's code. The design tests ([tests/test_design.py](tests/test_design.py)) draw one state in every visual preset and compare the scene with the values DESIGN.md writes, read from its YAML and not through the code that loads the configuration; they also change one value at a time in a copy of either file and assert that `design check` names it. The layout family tests ([tests/test_cli_layout_families.py](tests/test_cli_layout_families.py)) run `data generate` on the families configuration and judge it without the generator: the factor values of each scene are read off its boxes, text fit is measured by Qt's own font metrics, every stress test is judged again from what its own record holds, and all 2 187 combinations of factor values must pass the validators. The data tests ([tests/test_cli_data_generate.py](tests/test_cli_data_generate.py)) run `data generate` on the tiny configuration and judge what it wrote without the generator: each record's state is reached again in a kernel of the test's own from the commands the record lists, its scene is asked of the scene session, its image is drawn again, and ten ways of putting the target or diagnostic metadata into the model inputs must each fail `data check`. The training renderer tests ([tests/test_training_renderer.py](tests/test_training_renderer.py)) call its draw function and nothing else of it, and judge it without it: gradients against finite differences taken by the test, images against the runtime renderer and against cover counted from sample points, and the Apple GPU path against the CPU. The `renderer check` tests ([tests/test_cli_renderer_check.py](tests/test_cli_renderer_check.py)) run the real command and read the record it wrote. The `train` tests ([tests/test_cli_train.py](tests/test_cli_train.py)) generate the tiny dataset, run the real command on it at a size small enough for the CPU, and read what it wrote: the loss log line by line, and the checkpoint, which the test reads back and measures again itself. The structure loss is judged without the network: an output written by the test to say exactly what the targets say must cost nothing in whichever slots it is written, the same scenes listed in another order must cost the same, and one wrong field must raise its own term and no other. `test_report_matches_the_tested_platform` asserts the tested platform above and fails on any other machine on purpose.
 
 The gallery tests ([tests/test_cli_data_gallery.py](tests/test_cli_data_gallery.py)) run `data gallery` on a small dataset in which the validators reject states, and on the pilot. The page is read with the standard library's HTML parser; what each picture should be labelled with and what the coverage summary should count are worked out in the test from the dataset's records; a picture is compared byte for byte with the dataset's file, and a rejected state's picture with the runtime renderer's drawing of the reference layout's scene. They also hold the committed pilot manifest and gallery manifest to what the commands write. The split tests ([tests/test_cli_data_splits.py](tests/test_cli_data_splits.py)) run `data generate` on a small configuration that names split rules and work out, from the rules file and the record files alone, which split each design belongs in and which records are related; they move records between splits in a copy of the manifest and assert that `data check` names each leak; and they hold the committed manifest of the full dataset to the frozen rules. The full dataset is not generated in a test. The generation measurement tests ([tests/test_cli_measure_generation.py](tests/test_cli_measure_generation.py)) run `measure generation` on the tiny configuration and compare its disk figures with a dataset generated in the test and measured with `os.stat`.
 

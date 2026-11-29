@@ -1,0 +1,800 @@
+"""`train`: teach the scene model a written dataset, and leave the evidence.
+
+A training configuration (`configs/train/`) names a scene-model
+configuration, a dataset configuration, a device, a seed, a number of steps,
+an optimiser and the loss. `run` reads the dataset from disk, starts the scene
+model from new weights, takes that many steps on the structure loss, and
+writes four files:
+
+    records/training/<run>.json          the run's record
+    records/training/<run>.loss.jsonl    the loss log, one line for each step
+    artifacts/checkpoints/<run>/checkpoint.pt     the weights (not for git)
+    artifacts/checkpoints/<run>/manifest.json     their hash, and what they are
+
+A line of the loss log holds `step`, `loss`, `gradient_norm` (of all
+parameters together, before any clipping), `structure_loss`, its `terms` and
+the `learning_rate`. Nothing is drawn: this run has no render loss, and the
+record says so.
+
+The record is not a claim that a model was trained; it is what was observed.
+After the last step the checkpoint is written, then read back from disk by
+`load_checkpoint`, which refuses a file whose hash is not its manifest's, and
+the reloaded model is measured on the same records. `fit` in the record is
+that measurement: the structure loss and its terms, how often presence, type
+and parent were right, and the largest and mean error of boxes in viewport
+units and of each style value in the scene's own units. The run passes when
+the reloaded model's structure loss is at or below the configuration's
+`fit.structure_loss_at_most`.
+
+Which records. Every dataset record of the folder, checked against its
+manifest hash by hash before one is read as a tensor. Only a record's `inputs`
+and `target` fields are read (`scene_model.example`). A dataset whose manifest
+has splits is refused: training on a part of a dataset is issue #20's, and
+nothing here may train on a held-out part by leaving the question out.
+
+New weights, always. A run starts from the weights its seed draws. There is no
+option to start from a checkpoint, and `load_checkpoint` is for measuring and
+drawing with a model, not for carrying one into another run. A checkpoint's
+manifest states which dataset it was fitted to.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+import statistics
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from core_ultra import doctor
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG = Path("configs") / "train" / "tiny-fit-v1.json"
+DEFAULT_RECORDS_ROOT = Path("records")
+DEFAULT_CHECKPOINTS_ROOT = Path("artifacts") / "checkpoints"
+RUNS_DIR = Path("training")
+KIND = "training-run"
+SCHEMA_VERSION = 1
+CHECKPOINT_KIND = "checkpoint-manifest"
+CHECKPOINT_SCHEMA_VERSION = 1
+CHECKPOINT_FILE = "checkpoint.pt"
+MANIFEST_NAME = "manifest.json"
+LOG_FIELDS = ("step", "loss", "gradient_norm", "structure_loss", "terms", "learning_rate")
+DEVICES = ("cpu", "mps")
+SCHEDULES = ("constant", "cosine")
+
+_CONFIG_FIELDS = ("kind", "name", "version", "note", "scene_model", "dataset", "seed", "device", "steps", "batch_size", "dropout", "optimiser", "loss", "fit")
+_OPTIMISER_FIELDS = ("name", "learning_rate", "weight_decay", "warmup_steps", "schedule", "gradient_clip")
+_NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
+
+Progress = Callable[[str], None]
+
+
+class ConfigError(ValueError):
+    """The training configuration cannot be used. `problems` lists why."""
+
+    def __init__(self, problems: Sequence[str]) -> None:
+        self.problems = tuple(problems)
+        super().__init__("; ".join(self.problems))
+
+
+class DatasetError(ValueError):
+    """The folder is not a dataset this run may train on. `problems` lists why."""
+
+    def __init__(self, problems: Sequence[str]) -> None:
+        self.problems = tuple(problems)
+        super().__init__("; ".join(self.problems))
+
+
+class CheckpointError(ValueError):
+    """The folder holds no checkpoint that matches its manifest."""
+
+
+# --- the configuration -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Config:
+    """A training configuration, with the two configurations it names read."""
+
+    raw: Mapping[str, Any]
+    sha256: str
+    file: str
+    scene_model: Mapping[str, Any]
+    scene_model_file: str
+    scene_model_sha256: str
+    dataset_file: str
+    dataset_path: Path
+    dataset_sha256: str
+
+    @property
+    def name(self) -> str:
+        return self.raw["name"]
+
+    @property
+    def version(self) -> int:
+        return self.raw["version"]
+
+
+def _named_file(stated: Any, field: str) -> Path:
+    """A configuration names another by its path from the repository root. An
+    absolute path is taken as it is, for a configuration written outside the
+    repository."""
+    if not isinstance(stated, str) or not stated or ".." in Path(stated).parts:
+        raise ConfigError([f"{field} is not a path from the repository root"])
+    return Path(stated) if Path(stated).is_absolute() else REPO_ROOT / stated
+
+
+def _is_whole(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def load_config(path: str | Path) -> Config:
+    """The training configuration in this file. Raises `ConfigError` with every problem."""
+    from core_ultra import structure_loss
+
+    try:
+        data = Path(path).read_bytes()
+    except FileNotFoundError:
+        raise ConfigError([f"{path} does not exist"]) from None
+    try:
+        raw = json.loads(data)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ConfigError([f"it is not valid JSON: {error}"]) from None
+    if not isinstance(raw, dict) or raw.get("kind") != "training-config":
+        raise ConfigError(['it is not an object of kind "training-config"'])
+    problems = [f"{name!r} is not a field of a training configuration" for name in sorted(set(raw) - set(_CONFIG_FIELDS), key=str)]
+    problems += [f"{name} is missing" for name in _CONFIG_FIELDS if name not in raw and name != "note"]
+    if problems:
+        raise ConfigError(problems)
+
+    if not isinstance(raw["name"], str) or not _NAME.fullmatch(raw["name"]):
+        problems.append("name is not lower-case words joined by hyphens")
+    for field in ("version", "seed"):
+        if not _is_whole(raw[field]) or raw[field] < 0:
+            problems.append(f"{field} is not a whole number at or above zero")
+    for field in ("steps", "batch_size"):
+        if not _is_whole(raw[field]) or raw[field] < 1:
+            problems.append(f"{field} is not a whole number above zero")
+    if raw["device"] not in DEVICES:
+        problems.append(f"device is not one of {', '.join(DEVICES)}")
+    if not _is_number(raw["dropout"]) or not 0 <= raw["dropout"] < 1:
+        problems.append("dropout is not a number from 0 to below 1")
+
+    optimiser = raw["optimiser"]
+    if not isinstance(optimiser, dict) or set(optimiser) != set(_OPTIMISER_FIELDS):
+        problems.append(f"optimiser does not hold exactly: {', '.join(_OPTIMISER_FIELDS)}")
+    else:
+        if optimiser["name"] != "adamw":
+            problems.append("optimiser.name is not adamw, the one optimiser there is")
+        if not _is_number(optimiser["learning_rate"]) or optimiser["learning_rate"] <= 0:
+            problems.append("optimiser.learning_rate is not a number above zero")
+        if not _is_number(optimiser["weight_decay"]) or optimiser["weight_decay"] < 0:
+            problems.append("optimiser.weight_decay is not a number at or above zero")
+        if not _is_whole(optimiser["warmup_steps"]) or optimiser["warmup_steps"] < 0:
+            problems.append("optimiser.warmup_steps is not a whole number at or above zero")
+        if optimiser["schedule"] not in SCHEDULES:
+            problems.append(f"optimiser.schedule is not one of {', '.join(SCHEDULES)}")
+        clip = optimiser["gradient_clip"]
+        if clip is not None and (not _is_number(clip) or clip <= 0):
+            problems.append("optimiser.gradient_clip is neither a number above zero nor null")
+
+    loss = raw["loss"]
+    if not isinstance(loss, dict) or set(loss) != {"structure"} or not isinstance(loss["structure"], dict):
+        problems.append("loss does not hold exactly: structure, the weight of each of its terms")
+    else:
+        for term in sorted(set(loss["structure"]) - set(structure_loss.TERMS), key=str):
+            problems.append(f"loss.structure.{term} is not a term of the structure loss")
+        for term in structure_loss.TERMS:
+            if term not in loss["structure"]:
+                problems.append(f"loss.structure has no weight for {term}")
+            elif not _is_number(loss["structure"][term]) or loss["structure"][term] < 0:
+                problems.append(f"loss.structure.{term} is not a number at or above zero")
+
+    fit = raw["fit"]
+    if not isinstance(fit, dict) or set(fit) != {"structure_loss_at_most"} or not _is_number(fit["structure_loss_at_most"]) or fit["structure_loss_at_most"] <= 0:
+        problems.append("fit does not hold exactly: structure_loss_at_most, a number above zero")
+
+    scene_model: dict[str, Any] = {}
+    scene_model_data = dataset_data = b""
+    dataset_path = Path()
+    try:
+        scene_model_data = _named_file(raw["scene_model"], "scene_model").read_bytes()
+        scene_model = json.loads(scene_model_data)
+        problems += _scene_model_problems(scene_model)
+    except ConfigError as error:
+        problems += error.problems
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        problems.append(f"scene_model, {raw['scene_model']}, cannot be read: {error}")
+    try:
+        dataset_path = _named_file(raw["dataset"], "dataset")
+        dataset_data = dataset_path.read_bytes()
+    except ConfigError as error:
+        problems += error.problems
+    except OSError as error:
+        problems.append(f"dataset, {raw['dataset']}, cannot be read: {error}")
+    if problems:
+        raise ConfigError(problems)
+    return Config(
+        raw=raw,
+        sha256=hashlib.sha256(data).hexdigest(),
+        file=str(path),
+        scene_model=scene_model,
+        scene_model_file=raw["scene_model"],
+        scene_model_sha256=hashlib.sha256(scene_model_data).hexdigest(),
+        dataset_file=raw["dataset"],
+        dataset_path=dataset_path,
+        dataset_sha256=hashlib.sha256(dataset_data).hexdigest(),
+    )
+
+
+def _scene_model_problems(stated: Any) -> list[str]:
+    if not isinstance(stated, dict) or stated.get("kind") != "scene-model-config":
+        return ['scene_model is not an object of kind "scene-model-config"']
+    problems = []
+    model, positions = stated.get("model"), stated.get("positions")
+    if not isinstance(model, dict) or any(not _is_whole(model.get(name)) or model[name] < 1 for name in ("d_model", "layers", "heads", "feedforward")):
+        problems.append("scene_model.model does not give d_model, layers, heads and feedforward as whole numbers above zero")
+    elif model["d_model"] % model["heads"]:
+        problems.append("scene_model.model.d_model is not a multiple of heads")
+    if not isinstance(positions, dict) or any(not _is_whole(positions.get(name)) or positions[name] < 1 for name in ("bound", "structural")):
+        problems.append("scene_model.positions does not give bound and structural as whole numbers above zero")
+    if stated.get("dtype") != "float32":
+        problems.append("scene_model.dtype is not float32, the one the Apple GPU path trains in")
+    return problems
+
+
+# --- the dataset -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Dataset:
+    """A written dataset as the scene model meets it."""
+
+    identity: Mapping[str, Any]
+    vocabulary: Any
+    examples: tuple[Any, ...]
+
+
+def inputs_and_targets_sha256(manifest: Mapping[str, Any]) -> str:
+    """One hash of what a dataset teaches: every record's id with the hashes
+    of its model inputs and of its target, in the manifest's order. Two
+    manifests with the same value describe the same inputs and targets, whatever
+    else about their records differs."""
+    listed = [[entry["id"], entry["inputs_sha256"], entry["target_sha256"]] for entry in manifest["records"]]
+    return hashlib.sha256(json.dumps(listed, separators=(",", ":")).encode()).hexdigest()
+
+
+def default_dataset_folder(config: Config) -> Path:
+    """Where `data generate` writes the dataset the configuration names."""
+    from core_ultra import generator
+
+    return generator.default_out(generator.load_config(config.dataset_path))
+
+
+def load_dataset(folder: str | Path, config: Config) -> Dataset:
+    """Every record of the dataset in `folder`, checked and encoded.
+
+    Raises `DatasetError` unless the folder's manifest is of the dataset
+    configuration the training configuration names, has no splits, and every
+    record file has the hash the manifest gives.
+    """
+    from core_ultra import design, layout_family, scene_model
+
+    folder = Path(folder)
+    try:
+        manifest_data = (folder / MANIFEST_NAME).read_bytes()
+        manifest = json.loads(manifest_data)
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise DatasetError([f"{folder / MANIFEST_NAME} cannot be read: {error}"]) from None
+    if not isinstance(manifest, dict) or manifest.get("kind") != "dataset-manifest" or not isinstance(manifest.get("records"), list):
+        raise DatasetError([f"{folder / MANIFEST_NAME} is not a dataset manifest"])
+    problems = []
+    try:
+        generated_from = manifest["configuration"]["sha256"]
+        provenance = {name: {"file": manifest["asset_provenance"][name]["file"], "sha256": manifest["asset_provenance"][name]["sha256"]} for name in ("layout", "design")}
+        entries = [{field: entry[field] for field in ("id", "file", "sha256", "inputs_sha256", "target_sha256")} for entry in manifest["records"]]
+        named = {"name": manifest["dataset"]["name"], "version": manifest["dataset"]["version"], "generator": manifest["generator"]}
+    except (KeyError, TypeError):
+        raise DatasetError([f"{folder / MANIFEST_NAME} does not hold what a dataset manifest holds"]) from None
+    if generated_from != config.dataset_sha256:
+        problems.append(f"it was generated from another configuration than {config.dataset_file}")
+    if "splits" in manifest:
+        problems.append("its manifest has splits; this command trains on a whole dataset and would not keep the held-out parts apart")
+    if not manifest["records"]:
+        problems.append("it has no records")
+    if problems:
+        raise DatasetError(problems)
+
+    sources = {}
+    for name in ("layout", "design"):
+        path = REPO_ROOT / provenance[name]["file"]
+        try:
+            data = path.read_bytes()
+        except OSError as error:
+            raise DatasetError([f"its {name}, {provenance[name]['file']}, cannot be read: {error}"]) from None
+        if hashlib.sha256(data).hexdigest() != provenance[name]["sha256"]:
+            raise DatasetError([f"its {name}, {provenance[name]['file']}, is not the file its manifest names by hash"])
+        sources[name] = path
+    vocabulary = scene_model.vocabulary(layout_family.load(sources["layout"]), design.load(sources["design"]))
+
+    positions = config.scene_model["positions"]
+    examples = []
+    for entry in entries:
+        try:
+            data = (folder / entry["file"]).read_bytes()
+        except OSError as error:
+            problems.append(f"{entry['file']} cannot be read: {error.strerror or error}")
+            continue
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            problems.append(f"{entry['file']} is not the file the manifest names by hash")
+            continue
+        try:
+            examples.append(scene_model.example(json.loads(data), vocabulary, positions["bound"], positions["structural"]))
+        except scene_model.NotEncodable as refused:
+            problems.append(f"{entry['file']} cannot be given to the scene model: {refused}")
+    if problems:
+        raise DatasetError(problems)
+    identity = {
+        "name": named["name"],
+        "version": named["version"],
+        "configuration": {"file": config.dataset_file, "sha256": config.dataset_sha256},
+        "generator": named["generator"],
+        "manifest_sha256": hashlib.sha256(manifest_data).hexdigest(),
+        "records": len(examples),
+        "inputs_and_targets_sha256": inputs_and_targets_sha256(manifest),
+        "layout": dict(manifest["asset_provenance"]["layout"]),
+        "design": dict(manifest["asset_provenance"]["design"]),
+        "fields_read": ["inputs", "target"],
+    }
+    return Dataset(identity=identity, vocabulary=vocabulary, examples=tuple(examples))
+
+
+# --- the checkpoint --------------------------------------------------------------------
+
+
+def _build(vocabulary: Any, architecture: Mapping[str, Any]) -> Any:
+    from core_ultra import scene_model
+
+    return scene_model.SceneModel(
+        vocabulary,
+        d_model=architecture["d_model"],
+        layers=architecture["layers"],
+        heads=architecture["heads"],
+        feedforward=architecture["feedforward"],
+        bound_positions=architecture["positions"]["bound"],
+        structural_positions=architecture["positions"]["structural"],
+        dropout=architecture["dropout"],
+    )
+
+
+def load_checkpoint(folder: str | Path) -> tuple[Any, dict[str, Any]]:
+    """The scene model a checkpoint folder holds, in evaluation mode on the
+    CPU, and its manifest.
+
+    The model is built from the manifest alone: its architecture and its input
+    vocabulary. Raises `CheckpointError` when the manifest cannot be read or
+    the checkpoint file's hash is not the one the manifest gives; weights that
+    do not match their manifest are never loaded.
+    """
+    import torch
+
+    from core_ultra import scene_model
+
+    folder = Path(folder)
+    try:
+        manifest = json.loads((folder / MANIFEST_NAME).read_bytes())
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise CheckpointError(f"{folder / MANIFEST_NAME} cannot be read: {error}") from None
+    if not isinstance(manifest, dict) or manifest.get("kind") != CHECKPOINT_KIND:
+        raise CheckpointError(f"{folder / MANIFEST_NAME} is not a checkpoint manifest")
+    path = folder / manifest["checkpoint"]["file"]
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise CheckpointError(f"{path} cannot be read: {error.strerror or error}") from None
+    found = hashlib.sha256(data).hexdigest()
+    if found != manifest["checkpoint"]["sha256"]:
+        raise CheckpointError(f"{path} has SHA-256 {found}; its manifest says {manifest['checkpoint']['sha256']}")
+    model = _build(scene_model.Vocabulary.from_json(manifest["scene_model"]["input_vocabulary"]), manifest["scene_model"]["architecture"])
+    model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    model.eval()
+    return model, manifest
+
+
+# --- the run ---------------------------------------------------------------------------
+
+
+def run_name(config: Config, doctor_report: Mapping[str, Any], created_at: str) -> str:
+    stamp = re.sub(r"[-:]", "", created_at)
+    short_id = doctor_report["environment_id"].removeprefix("sha256:")[:12]
+    return f"{stamp}-{config.name}-v{config.version}-{short_id}"
+
+
+def _learning_rate_factor(step: int, steps: int, optimiser: Mapping[str, Any]) -> float:
+    """What the stated learning rate is multiplied by at this step, counted
+    from zero: a linear warm-up, then constant or a half cosine down to zero."""
+    warmup = optimiser["warmup_steps"]
+    if step < warmup:
+        return (step + 1) / warmup
+    if optimiser["schedule"] == "constant":
+        return 1.0
+    return 0.5 * (1.0 + math.cos(math.pi * (step - warmup) / max(steps - warmup, 1)))
+
+
+def measure_fit(model: Any, dataset: Dataset, device: Any, weights: Mapping[str, float], batch_size: int) -> dict[str, Any]:
+    """How far the model's output is from the dataset's targets, with the
+    model in evaluation mode: the structure loss over all the records at once
+    as one batch would count it, and, under the same assignment of slots, how
+    often each discrete choice is right and how large the numeric errors are
+    in the scene's own units."""
+    import torch
+
+    from core_ultra import scene as scene_schema
+    from core_ultra import scene_model, structure_loss
+
+    model.eval()
+    outputs: dict[str, list[Any]] = {}
+    with torch.no_grad():
+        for start in range(0, len(dataset.examples), batch_size):
+            part = model(scene_model.stack([item.inputs for item in dataset.examples[start : start + batch_size]], device))
+            for name, values in part.items():
+                outputs.setdefault(name, []).append(values.cpu())
+        output = {name: torch.cat(values) for name, values in outputs.items()}
+        inputs = scene_model.stack([item.inputs for item in dataset.examples])
+        target = scene_model.stack([item.target for item in dataset.examples])
+        loss = structure_loss.structure_loss(output, target, weights)
+
+        size, slots = output["slot_presence"].shape
+        bound, present = target["bound_mask"], target["structural_mask"]
+        slot_of = loss.slot_of
+
+        def at(values: torch.Tensor) -> torch.Tensor:
+            index = slot_of.view(size, slots, *([1] * (values.dim() - 2))).expand(size, slots, *values.shape[2:])
+            return values.gather(1, index)
+
+        is_present = torch.zeros(size, slots).scatter_add_(1, slot_of, present.float()) > 0
+        true_bound_parent = slot_of.gather(1, target["bound_parent"])
+        has_parent = target["structural_parent"] < slots
+        true_slot_parent = torch.where(has_parent, slot_of.gather(1, target["structural_parent"].clamp(max=slots - 1)), torch.full_like(slot_of, slots))
+
+        def share(right: torch.Tensor, mask: torch.Tensor) -> dict[str, Any]:
+            return {"right": int((right & mask).sum()), "of": int(mask.sum())}
+
+        accuracy = {
+            "bound_parent": share(output["bound_parent"].argmax(-1) == true_bound_parent, bound),
+            "slot_presence": share((output["slot_presence"] > 0) == is_present, torch.ones_like(is_present)),
+            "slot_type": share(at(output["slot_type"]).argmax(-1) == target["structural_type"], present),
+            "slot_parent": share(at(output["slot_parent"]).argmax(-1) == true_slot_parent, present),
+        }
+
+        def errors(written: torch.Tensor, true: torch.Tensor, mask: torch.Tensor, names: Sequence[str]) -> dict[str, Any]:
+            gap = (written - true).abs()[mask]
+            return {name: {"largest": float(gap[:, place].max()), "mean": float(gap[:, place].mean())} for place, name in enumerate(names)}
+
+        viewport = inputs["viewport"]
+        style_names = [f"{name}[{channel}]" for name in scene_schema.COLOUR_FIELDS for channel in range(4)] + list(scene_schema.NUMBER_FIELDS)
+
+        def numeric(box: torch.Tensor, style: torch.Tensor, true_box: torch.Tensor, true_style: torch.Tensor, mask: torch.Tensor) -> dict[str, Any]:
+            written, true = scene_model.box_in_viewport_units(box, viewport), scene_model.box_in_viewport_units(true_box, viewport)
+            gap = (written - true).abs() * mask.unsqueeze(-1)
+            worst = int(gap.flatten().argmax())
+            example, position, field = worst // (gap.shape[1] * gap.shape[2]), (worst // gap.shape[2]) % gap.shape[1], worst % gap.shape[2]
+            return {
+                "box": errors(written, true, mask, scene_schema.BOX_FIELDS),
+                "box_values_within_one_viewport_unit": {"right": int((gap[mask] <= 1.0).sum()), "of": int(mask.sum()) * gap.shape[2]},
+                "largest_box_error_at": {
+                    "record": dataset.examples[example].id,
+                    "position": position,
+                    "field": scene_schema.BOX_FIELDS[field],
+                    "written": float(written[example, position, field]),
+                    "true": float(true[example, position, field]),
+                },
+                "style": errors(scene_model.style_in_scene_units(style), scene_model.style_in_scene_units(true_style), mask, style_names),
+            }
+
+        measured = {
+            "bound": numeric(output["bound_box"], output["bound_style"], target["bound_box"], target["bound_style"], bound),
+            "structural": numeric(at(output["slot_box"]), at(output["slot_style"]), target["structural_box"], target["structural_style"], present),
+        }
+    return {
+        "structure_loss": float(loss.total),
+        "terms": {term: float(value) for term, value in loss.terms.items()},
+        "choices_right": accuracy,
+        "every_choice_right": all(entry["right"] == entry["of"] for entry in accuracy.values()),
+        "errors": {
+            "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+            **measured,
+        },
+        "largest_box_error": max(entry["largest"] for part in measured.values() for entry in part["box"].values()),
+    }
+
+
+def run(
+    config: Config,
+    dataset: Dataset,
+    doctor_report: Mapping[str, Any],
+    records_root: Path = DEFAULT_RECORDS_ROOT,
+    checkpoints_root: Path = DEFAULT_CHECKPOINTS_ROOT,
+    progress: Progress | None = None,
+) -> dict[str, Any]:
+    """Train, write the loss log and the checkpoint, read the checkpoint back,
+    measure it and write the record. Returns the record, with `saved` holding
+    the paths and hashes of the four files.
+
+    Raises `FileExistsError` before a step is taken when the run's record,
+    loss log or checkpoint folder exists: evidence is never overwritten.
+    """
+    import torch
+
+    from core_ultra import scene_model, structure_loss
+
+    say = progress or (lambda message: None)
+    raw = config.raw
+    created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    name = run_name(config, doctor_report, created_at)
+    record_path = records_root / RUNS_DIR / f"{name}.json"
+    log_path = records_root / RUNS_DIR / f"{name}.loss.jsonl"
+    checkpoint_folder = checkpoints_root / name
+    for path in (record_path, log_path, checkpoint_folder):
+        if path.exists():
+            raise FileExistsError(17, "File exists", str(path))
+    doctor_relative = doctor.default_record_path(doctor_report).relative_to(doctor.DEFAULT_RECORDS_DIR.parent)
+    doctor_path = records_root / doctor_relative
+
+    device = torch.device(raw["device"])
+    weights = dict(raw["loss"]["structure"])
+    architecture = {**config.scene_model["model"], "dropout": raw["dropout"], "positions": dict(config.scene_model["positions"])}
+    # New weights, drawn on the CPU so that a seed means the same on every device.
+    torch.manual_seed(raw["seed"])
+    model = _build(dataset.vocabulary, architecture)
+    parameters = scene_model.count_parameters(model)
+    model.to(device)
+    optimiser = torch.optim.AdamW(model.parameters(), lr=raw["optimiser"]["learning_rate"], weight_decay=raw["optimiser"]["weight_decay"])
+    clip = raw["optimiser"]["gradient_clip"]
+
+    count = len(dataset.examples)
+    batch_size = min(raw["batch_size"], count)
+    whole = batch_size == count
+    inputs = scene_model.stack([item.inputs for item in dataset.examples], device)
+    target = scene_model.stack([item.target for item in dataset.examples], device)
+    order = torch.Generator().manual_seed(raw["seed"])
+    waiting: list[int] = []
+
+    def on_device_done() -> None:
+        if device.type == "mps":
+            torch.mps.synchronize()
+
+    say(f"Training {parameters:,} parameters on {count} records for {raw['steps']} steps on {raw['device']}")
+    lines: list[dict[str, Any]] = []
+    step_seconds: list[float] = []
+    model.train()
+    started = time.perf_counter()
+    for step in range(1, raw["steps"] + 1):
+        began = time.perf_counter()
+        if whole:
+            batch_inputs, batch_target = inputs, target
+        else:
+            if len(waiting) < batch_size:
+                waiting = torch.randperm(count, generator=order).tolist()
+            chosen = torch.tensor([waiting.pop() for _ in range(batch_size)], device=device)
+            batch_inputs = {field: values[chosen] for field, values in inputs.items()}
+            batch_target = {field: values[chosen] for field, values in target.items()}
+        rate = raw["optimiser"]["learning_rate"] * _learning_rate_factor(step - 1, raw["steps"], raw["optimiser"])
+        for group in optimiser.param_groups:
+            group["lr"] = rate
+        optimiser.zero_grad(set_to_none=True)
+        loss = structure_loss.structure_loss(model(batch_inputs), batch_target, weights)
+        loss.total.backward()
+        # The norm of the whole gradient, read before anything is clipped.
+        norm = torch.nn.utils.clip_grad_norm_(model.parameters(), clip if clip is not None else math.inf)
+        optimiser.step()
+        read = torch.stack([loss.total.detach(), norm.detach(), *(loss.terms[term].detach() for term in structure_loss.TERMS)]).cpu().tolist()
+        on_device_done()
+        step_seconds.append(time.perf_counter() - began)
+        if not all(math.isfinite(value) for value in read):
+            raise FloatingPointError(f"the loss or its gradient is not finite at step {step}")
+        lines.append(
+            {
+                "step": step,
+                "loss": read[0],
+                "gradient_norm": read[1],
+                "structure_loss": read[0],
+                "terms": dict(zip(structure_loss.TERMS, read[2:])),
+                "learning_rate": rate,
+            }
+        )
+        if step == 1 or step % max(raw["steps"] // 20, 1) == 0 or step == raw["steps"]:
+            say(f"  step {step:>6}  loss {read[0]:.6f}  gradient norm {read[1]:.4f}")
+    elapsed = time.perf_counter() - started
+
+    in_memory = measure_fit(model, dataset, device, weights, batch_size)
+
+    checkpoint_folder.mkdir(parents=True)
+    checkpoint_path = checkpoint_folder / CHECKPOINT_FILE
+    torch.save({key: value.detach().cpu() for key, value in model.state_dict().items()}, checkpoint_path)
+    checkpoint_data = checkpoint_path.read_bytes()
+    dataset_identity = dict(dataset.identity)
+    manifest = {
+        "kind": CHECKPOINT_KIND,
+        "schema_version": CHECKPOINT_SCHEMA_VERSION,
+        "run": name,
+        "created_at": created_at,
+        "checkpoint": {"file": CHECKPOINT_FILE, "sha256": hashlib.sha256(checkpoint_data).hexdigest(), "bytes": len(checkpoint_data), "format": "torch.save of the state dict; read with weights_only"},
+        "scene_model": {
+            "configuration": {"file": config.scene_model_file, "sha256": config.scene_model_sha256, "name": config.scene_model.get("name"), "version": config.scene_model.get("version")},
+            "architecture": architecture,
+            "parameters": parameters,
+            "dtype": config.scene_model["dtype"],
+            "input_vocabulary": dataset.vocabulary.to_json(),
+            "predicts": list(scene_model.OUTPUT_FIELDS),
+            "style_scale": dict(scene_model.STYLE_SCALE),
+        },
+        "training": {
+            "configuration": {"file": config.file, "sha256": config.sha256, "name": config.name, "version": config.version},
+            "started_from": "new weights",
+            "seed": raw["seed"],
+            "steps": raw["steps"],
+            "losses": ["structure"],
+            "record": (RUNS_DIR / record_path.name).as_posix(),
+        },
+        "fitted_to": dataset_identity,
+        "use": (
+            f"Fitted to the {dataset_identity['name']} dataset, version {dataset_identity['version']}, and to nothing else. "
+            "A run on another dataset starts from new weights, never from these."
+        ),
+    }
+    manifest_data = (json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
+    (checkpoint_folder / MANIFEST_NAME).write_bytes(manifest_data)
+
+    say("Reading the checkpoint back and measuring it")
+    reloaded_model, _ = load_checkpoint(checkpoint_folder)
+    reloaded = measure_fit(reloaded_model.to(device), dataset, device, weights, batch_size)
+    at_most = raw["fit"]["structure_loss_at_most"]
+
+    log_data = "".join(json.dumps(line, allow_nan=False) + "\n" for line in lines).encode()
+    losses = [line["loss"] for line in lines]
+    report_data = doctor.to_json(dict(doctor_report)).encode()
+    record = {
+        "kind": KIND,
+        "schema_version": SCHEMA_VERSION,
+        "run": name,
+        "created_at": created_at,
+        "project": doctor_report["project"],
+        "doctor": {
+            "environment_id": doctor_report["environment_id"],
+            "sha256": hashlib.sha256(report_data).hexdigest(),
+            # Relative to the records folder.
+            "record": doctor_relative.as_posix(),
+        },
+        "torch": torch.__version__,
+        "device": raw["device"],
+        "dtype": config.scene_model["dtype"],
+        "apple_gpu_path": {
+            "used": device.type == "mps",
+            # Read when PyTorch started. Not allowed, an operation PyTorch has not
+            # built for the Apple GPU stops the run instead of moving to the CPU.
+            "cpu_fallback_allowed": os.environ.get("PYTORCH_ENABLE_MPS_FALLBACK") == "1",
+            "profiled": False,
+        },
+        "configuration": {"file": config.file, "sha256": config.sha256, "contents": raw},
+        "scene_model": manifest["scene_model"] | {"configuration": manifest["scene_model"]["configuration"] | {"contents": config.scene_model}},
+        "dataset": dataset_identity,
+        "started_from": "new weights",
+        "losses": {
+            "structure": "trained on and logged at every step, with each of its terms",
+            "render": "not in this run; no image is drawn and the training renderer is not loaded",
+        },
+        "steps": raw["steps"],
+        "records_per_step": batch_size,
+        "loss_log": {
+            # Relative to the records folder.
+            "file": (RUNS_DIR / log_path.name).as_posix(),
+            "sha256": hashlib.sha256(log_data).hexdigest(),
+            "lines": len(lines),
+            "fields": list(LOG_FIELDS),
+            "gradient_norm": "of all parameters together, before clipping",
+        },
+        "loss": {
+            "first": losses[0],
+            "last": losses[-1],
+            "least": min(losses),
+            "least_at_step": losses.index(min(losses)) + 1,
+            "gradient_norm_first": lines[0]["gradient_norm"],
+            "gradient_norm_last": lines[-1]["gradient_norm"],
+        },
+        "timing": {
+            "elapsed_seconds": elapsed,
+            "median_step_seconds": statistics.median(step_seconds),
+            "slowest_step_seconds": max(step_seconds),
+            "note": "A step is the forward pass, the structure loss with its assignment, the backward pass, the update and reading the loss back.",
+        },
+        "checkpoint": {
+            # Relative to the checkpoints folder.
+            "folder": name,
+            "file": CHECKPOINT_FILE,
+            "sha256": manifest["checkpoint"]["sha256"],
+            "bytes": len(checkpoint_data),
+            "manifest": MANIFEST_NAME,
+            "manifest_sha256": hashlib.sha256(manifest_data).hexdigest(),
+        },
+        "fit": {
+            "measured_on": "the checkpoint read back from disk, in evaluation mode, on every record it was trained on",
+            "structure_loss_at_most": at_most,
+            **reloaded,
+            "in_memory_structure_loss": in_memory["structure_loss"],
+            "passed": reloaded["structure_loss"] <= at_most,
+        },
+        "passed": reloaded["structure_loss"] <= at_most,
+    }
+
+    record_data = to_json(record).encode()
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    if not doctor_path.exists():
+        doctor_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(doctor_path, "xb") as handle:
+            handle.write(report_data)
+    with open(log_path, "xb") as handle:
+        handle.write(log_data)
+    with open(record_path, "xb") as handle:
+        handle.write(record_data)
+    record["saved"] = {
+        "record": {"path": record_path, "sha256": hashlib.sha256(record_data).hexdigest()},
+        "loss_log": {"path": log_path, "sha256": record["loss_log"]["sha256"]},
+        "checkpoint": {"path": checkpoint_path, "sha256": manifest["checkpoint"]["sha256"]},
+        "checkpoint_manifest": {"path": checkpoint_folder / MANIFEST_NAME, "sha256": record["checkpoint"]["manifest_sha256"]},
+        "doctor": {"path": doctor_path, "sha256": record["doctor"]["sha256"]},
+    }
+    return record
+
+
+def to_json(record: Mapping[str, Any]) -> str:
+    return json.dumps({key: value for key, value in record.items() if key != "saved"}, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+
+
+def to_text(record: Mapping[str, Any]) -> str:
+    fit, loss, model, dataset = record["fit"], record["loss"], record["scene_model"], record["dataset"]
+    architecture = model["architecture"]
+    lines = [
+        f"Run                {record['run']}",
+        f"Scene model        {model['parameters']:,} parameters (d_model {architecture['d_model']}, {architecture['layers']} layers, {architecture['heads']} heads), from {model['configuration']['file']}",
+        f"Dataset            {dataset['name']} version {dataset['version']}, {dataset['records']} records, generator version {dataset['generator']['version']}",
+        f"Started from       {record['started_from']}, seed {record['configuration']['contents']['seed']}",
+        f"Losses             structure; render: {record['losses']['render']}",
+        f"Steps              {record['steps']} on {record['device']}, {record['records_per_step']} records a step, {record['timing']['elapsed_seconds']:.1f} s ({record['timing']['median_step_seconds'] * 1000:.1f} ms a step, median)",
+        f"Apple GPU path     {'used' if record['apple_gpu_path']['used'] else 'not used'}; CPU fallback {'allowed' if record['apple_gpu_path']['cpu_fallback_allowed'] else 'not allowed'}; not profiled",
+        f"Structure loss     {loss['first']:.6f} at step 1, {loss['last']:.6f} at step {record['steps']}; least {loss['least']:.6f} at step {loss['least_at_step']}",
+        f"Gradient norm      {loss['gradient_norm_first']:.4f} at step 1, {loss['gradient_norm_last']:.4f} at step {record['steps']}",
+        "",
+        "The checkpoint, read back from disk",
+        f"  Structure loss   {fit['structure_loss']:.6f} (in memory before saving: {fit['in_memory_structure_loss']:.6f})",
+    ]
+    for term, value in fit["terms"].items():
+        lines.append(f"    {term:<15}{value:.6f}")
+    for name, entry in fit["choices_right"].items():
+        lines.append(f"  {name:<17}{entry['right']} of {entry['of']} right")
+    lines += [
+        f"  Largest box error  {fit['largest_box_error']:.4f} viewport units",
+    ]
+    for part in ("bound", "structural"):
+        within, worst = fit["errors"][part]["box_values_within_one_viewport_unit"], fit["errors"][part]["largest_box_error_at"]
+        lines.append(
+            f"    {part:<11}{within['right']} of {within['of']} box values within one viewport unit; "
+            f"furthest: {worst['field']} at position {worst['position']} of {worst['record']}, written {worst['written']:.1f}, true {worst['true']:.1f}"
+        )
+    lines += [
+        "",
+        f"Fit                {'PASSED' if fit['passed'] else 'FAILED'}: structure loss {fit['structure_loss']:.6f}, to be at most {fit['structure_loss_at_most']}",
+    ]
+    return "\n".join(lines) + "\n"

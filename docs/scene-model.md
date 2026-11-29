@@ -1,0 +1,104 @@
+# The scene model: what it is given, what it predicts, what it is trained against
+
+Written 2026-11-28 with issue #15. The code is `src/core_ultra/scene_model.py` (the network and the encoding), `src/core_ultra/structure_loss.py` (the loss) and `src/core_ultra/training.py` (`train`). A test fails when a field listed here is not the one the code has.
+
+The three lists below are kept apart on purpose. A value in the first is supplied; nobody may count it as learned. A value in the second is what the network writes. The third is only ever read by the loss.
+
+## 1. Inputs
+
+Everything here comes from the model inputs of one frame (`core_ultra.model_inputs`) and from nothing else. `scene_model.encode_inputs` takes model inputs and refuses anything that is not.
+
+| Input | Tensor | How it is read |
+| --- | --- | --- |
+| Which bound positions are in use | `bound_mask` | 32 positions; a frame uses as many as it has bound elements |
+| Identity | `identity` | The kind of element the identity names: one of the adapter's fourteen (`documents.create`, `toolbar.save`, … and `document` for every row `document:<id>`). A row's number is not read |
+| Reading order | the position itself | A bound element sits at its place in the adapter's reading order, and each place has a learned embedding |
+| Role | `role` | One of the adapter's seven roles |
+| Action binding kind | `binding` | The command the binding names, or none. The binding's arguments are not read |
+| Current state | `state` | default, hover, pressed, focused or disabled |
+| Text length and measured width | `text` | Characters divided by 64; width at the reference type size divided by 512 |
+| Semantic relationships | `relationships` | Up to four for an element. Each is a relation and its target: a part of the workspace, or the position of another bound element of the frame |
+| Viewport size | `viewport` | Width and height divided by 1024 |
+| Design condition | `factors` | One value for each design factor the layout declares, as a declared value and never as a family's name |
+| Visual preset | `preset.colours`, `preset.type`, `preset.spacing`, `preset.dimensions`, `preset.borders`, `preset.radii`, `preset.elevation`, `preset.density`, `preset.opacity` | Token values, group by group, never the preset's name. A colour as its four channels; a type token as size divided by 32 and weight divided by 1000; any other token as log(1 + value) / log(1025) |
+
+The text itself is not an input: the network is told how long a text is and how wide, never what it says.
+
+The vocabulary is fixed when the model is built and stored in the checkpoint's manifest: the adapter's identities, roles, commands, states, relations and workspace parts; the layout configuration's factors and their declared values; the design source's token names. A value outside it is refused. Nothing is mapped to "unknown".
+
+**Never inputs:** the true scene, any drawn image, masks, validation results, a layout family's name, a visual preset's name, seeds and all diagnostic metadata. `train` reads two fields of a dataset record, `inputs` and `target`, and encodes each on its own.
+
+## 2. Predicted
+
+One forward pass writes all of it (`SceneModel.forward`). The sequence is the viewport, one token for each design factor, one for each token group of the visual preset, the 32 bound positions and 16 learned queries, one for each structural slot. A transformer encoder reads the whole sequence at once; no token attends to an unused bound position.
+
+| Predicted | Output | For |
+| --- | --- | --- |
+| Box | `bound_box` | each bound element: x, y, width, height as shares of the viewport |
+| Style values | `bound_style` | each bound element: fill, text colour and border colour (four channels each), border width, corner radius, elevation, opacity, type size, type weight |
+| Parent | `bound_parent` | each bound element: a score for each of the 16 structural slots |
+| Presence | `slot_presence` | each structural slot: a score whose sigmoid is the probability that the slot holds a structural element |
+| Type | `slot_type` | each structural slot: surface, panel, container or divider |
+| Parent | `slot_parent` | each structural slot: a score for each of the 16 slots and, last, for none (the root) |
+| Box | `slot_box` | each structural slot |
+| Style values | `slot_style` | each structural slot |
+
+**Not predicted:** text and action bindings. The output has no field for them; they pass from the adapter to the scene unchanged. Identity, role and state are inputs and are not written back either.
+
+Numbers are written in normalised units and are not clamped. A style number is divided by its scale so that every field lies in a comparable range:
+
+| Field | Divided by |
+| --- | --- |
+| x, width | viewport width |
+| y, height | viewport height |
+| colour channels, opacity | 1 |
+| border width | 8 |
+| corner radius, elevation, type size | 32 |
+| type weight | 1000 |
+
+Turning an output into a scene, validating it and drawing it is D, Neural Scene, which is issue #16. Nothing in issue #15 draws a predicted scene.
+
+## 3. Targets
+
+The generator's true scene for the same inputs, read by `scene_model.encode_target` from a record's `target` field: `bound_mask`, `bound_box`, `bound_style`, `bound_parent`, `structural_mask`, `structural_type`, `structural_parent`, `structural_box`, `structural_style`. The forward pass is never given them. Only the structure loss reads them.
+
+## Correspondence
+
+Which output is compared with which target is fixed, and is the same in training and in measurement.
+
+- **Bound elements match by identity.** Output position *i* belongs to the bound element at position *i* of the model inputs. Its target is the scene element that carries the same identity, wherever the scene lists it. A scene that does not hold each supplied bound element exactly once is refused before training.
+- **Structural slots match targets by a minimum-cost assignment, computed for each example.** A scene lists its structural elements in some order, and that order means nothing; neither does a slot's number. For each example the loss gives every structural element of the target one slot, no slot twice, choosing the assignment for which the presence, type, box and style terms are smallest. It is exact (the Hungarian method). Listing the same structural elements in another order costs nothing: the loss is the same number.
+- **A parent's target follows the assignment.** A parent is named by slot. Once the target's structural elements have their slots, the target parent of an element is the slot its true parent was given, or "none" for the root. The two parent terms are not part of the assignment's cost, because they depend on the assignment itself.
+- **No gradient passes through the assignment.** It is a discrete choice, computed on the CPU from values detached from the graph.
+
+## Structure loss
+
+The weighted sum of eight terms. Each is a mean over the batch of what it is counted over, so padding adds nothing: an unused bound position is in no term, and a slot that holds nothing is only in `slot_presence`, as "absent".
+
+| Term | Compares | Kind | Counted over |
+| --- | --- | --- | --- |
+| `bound_box` | box | mean absolute difference | supplied bound elements |
+| `bound_style` | style values | mean absolute difference | supplied bound elements |
+| `bound_parent` | parent slot | classification | supplied bound elements |
+| `slot_presence` | present or absent | classification | every slot |
+| `slot_type` | type | classification | structural elements of the target |
+| `slot_parent` | parent slot, or none | classification | structural elements of the target |
+| `slot_box` | box | mean absolute difference | structural elements of the target |
+| `slot_style` | style values | mean absolute difference | structural elements of the target |
+
+There is no render loss here. It is issue #18, and it is logged separately when it exists.
+
+## Training evidence
+
+`uv run core-ultra train --config configs/train/tiny-fit-v1.json --data <dataset folder>` starts from new weights and writes:
+
+| File | In git | Holds |
+| --- | --- | --- |
+| `records/training/<run>.json` | yes | The run's record: configuration, machine, dataset, timing, and what the checkpoint measured when read back from disk |
+| `records/training/<run>.loss.jsonl` | yes | The loss log: one line for each step with `step`, `loss`, `gradient_norm`, `structure_loss`, `terms`, `learning_rate` |
+| `artifacts/checkpoints/<run>/manifest.json` | yes | The checkpoint's SHA-256, the architecture, the input vocabulary and the dataset it was fitted to |
+| `artifacts/checkpoints/<run>/checkpoint.pt` | no | The weights |
+
+`training.load_checkpoint` builds the model from the manifest and refuses weights whose hash is not the manifest's.
+
+A run always starts from new weights. There is no option to start from a checkpoint. A checkpoint fitted to the tiny dataset has seen `top-bar-list-left` in `calm-blue`, which the full dataset holds out as a pair, so a run on the full dataset (issue #20) must not start from it.

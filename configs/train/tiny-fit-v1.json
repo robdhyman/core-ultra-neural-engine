@@ -1,0 +1,36 @@
+{
+  "kind": "training-config",
+  "name": "tiny-fit",
+  "version": 1,
+  "note": "The tiny-set fit of issue #15: the scene model at its measured starting size, started from new weights and taught to reproduce the tiny dataset with the structure loss alone. It proves that inputs and targets line up and that gradients reach every output; it says nothing about designs the model has not seen. Every step reads all 82 records. `fit.structure_loss_at_most` was written before anything was trained and is what 'close to zero' means here: the eight terms start near 10.4 together. The number of steps was set after two trials whose records were not kept, 3000 steps and then 8000; the milestone record gives both results. A checkpoint of this run has seen `top-bar-list-left` in `calm-blue`, a pair the full dataset holds out, so no run on the full dataset may start from it. A changed run is a new version of this file, never an edit to this one once its run is committed.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 15,
+  "device": "mps",
+  "steps": 8000,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 0.01
+  }
+}
