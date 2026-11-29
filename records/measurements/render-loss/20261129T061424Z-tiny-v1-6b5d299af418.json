@@ -1,0 +1,102 @@
+{
+  "kind": "render-loss-measurement",
+  "schema_version": 1,
+  "created_at": "2026-11-29T06:14:24Z",
+  "by": ".scratch/render-loss/by-hand/measure-checkpoints.py, run by hand; nothing was trained",
+  "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+  "torch": "2.15.0",
+  "device": "mps",
+  "dataset": {
+    "name": "tiny",
+    "version": 1,
+    "configuration": {
+      "file": "configs/data/tiny-v1.json",
+      "sha256": "77ec9410786da71c8018f516f8db1a658948e9211f32567e62f4a73a8c237a40"
+    },
+    "generator": {
+      "name": "core-ultra data generate",
+      "version": 4
+    },
+    "manifest_sha256": "bc9a6e8e0b5f4bd3b8710055860f6c46b23a7c9b023450ded49f99cc3a9c3335",
+    "records": 82,
+    "inputs_and_targets_sha256": "9a8b5e3cad37841656f4eab3b6adb4782997e2163a74b7dbe7e2525b088b2515",
+    "layout": {
+      "name": "core-ultra-layout-v1",
+      "version": 1,
+      "file": "configs/layout/v1.json",
+      "sha256": "c3aa94840e2baa76bef2885a8a3c17332e7757d495aa5330d5b18fcdf80ada7c",
+      "origin": "original; written for this project"
+    },
+    "design": {
+      "name": "core-ultra-design-v1",
+      "version": 1,
+      "file": "configs/design/v1.json",
+      "sha256": "161f52ecc0f49022a56e07dbcc88ddc62b4289aad8027d60243aee28e8915004",
+      "origin": "original; written for this project"
+    },
+    "fields_read": [
+      "inputs",
+      "target"
+    ]
+  },
+  "renderer_check": {
+    "record": "records/renderer/20261129T024032Z-stage-2-6b5d299af418.json",
+    "sha256": "4f3f1d072a15fa8dec7d1f82ba553d681cb6a785dcbcee9773a22f58eb7b1106",
+    "created_at": "2026-11-29T02:40:32Z",
+    "training_renderer_stage": 2,
+    "configuration": {
+      "name": "renderer-check",
+      "version": 3,
+      "sha256": "33d1c33aed22170a214f7be52b4168ca2e85423d748e522cc329fcddce54f5b8"
+    },
+    "scales_checked": [
+      1,
+      2
+    ],
+    "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+    "verified": [
+      "rounded rectangle with fill and opacity",
+      "border",
+      "text"
+    ],
+    "not_drawn": [
+      "shadow"
+    ]
+  },
+  "scale": 1.0,
+  "measured_as": "training.measure_fit: the model in evaluation mode, the structure loss over all the records as one batch, the render loss of every record under that assignment, its mean over the records",
+  "models": [
+    {
+      "model": "new weights of seed 15, the scene model of configs/scene-model/v1.json",
+      "structure_loss": 10.42681884765625,
+      "render_loss": 0.7927960767978575,
+      "render": {
+        "of": "every record, each drawn alone at the run's scale; the mean over the records",
+        "records": 82,
+        "least": 0.41273975372314453,
+        "median": 0.8701294660568237,
+        "largest": 0.926272451877594,
+        "largest_at": "revise-and-undo-0.001"
+      },
+      "every_choice_right": false
+    },
+    {
+      "model": "the checkpoint of run 20261129T043403Z-tiny-fit-v1-6b5d299af418",
+      "checkpoint_sha256": "6790f213386fb7dca3059c1d5f9b6ba28c29b0543a58c245beea9a9675d94340",
+      "losses_trained_on": [
+        "structure"
+      ],
+      "structure_loss": 0.0011192699894309044,
+      "render_loss": 0.013550902455590846,
+      "render": {
+        "of": "every record, each drawn alone at the run's scale; the mean over the records",
+        "records": 82,
+        "least": 0.0039289905689656734,
+        "median": 0.010210143867880106,
+        "largest": 0.037057843059301376,
+        "largest_at": "find-and-sort-0.018"
+      },
+      "every_choice_right": true
+    }
+  ]
+}

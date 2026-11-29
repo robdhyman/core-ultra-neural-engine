@@ -1,0 +1,49 @@
+{
+  "kind": "training-config",
+  "name": "tiny-render-probe",
+  "version": 2,
+  "note": "Issue #18, second round: tiny-render-probe-v1 with the renderer check of stage 3 of the training renderer, and nothing else changed. Stage 3 landed on `main` while tiny-render-fit-v1 was training; it draws shadows, and since then the render loss draws each element's shadow from its elevation, on both sides. Written before anything was trained through a shadow. As in the first round: 300 steps, the render loss computed and logged at every step with a render weight of zero and never trained on, to be read against a second run of tiny-structure-probe-v1 made straight before it. Its record gives the time of a step and the peak memory with shadows drawn; its loss log gives the render weight of tiny-render-fit-v2 by the rule of records/milestones/S5.md: the power of ten nearest the median, over steps 201 to 300, of the structure loss's gradient norm divided by the render loss's. The render loss is not judged here.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 15,
+  "device": "mps",
+  "steps": 300,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    },
+    "weights": {
+      "structure": 1.0,
+      "render": 0.0
+    },
+    "render": {
+      "renderer_check": {
+        "record": "records/renderer/20261129T063335Z-stage-3-6b5d299af418.json",
+        "sha256": "059b44f71a7823e2a92bbf68cc8664baa58247174912f97a9e8a3a4ef4ff56b2"
+      },
+      "scale": 1.0,
+      "records_per_step": 2,
+      "ramp_steps": 0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  }
+}

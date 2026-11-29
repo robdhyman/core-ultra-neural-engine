@@ -1,0 +1,50 @@
+{
+  "kind": "training-config",
+  "name": "tiny-render-fit",
+  "version": 1,
+  "note": "Issue #18, the structure-plus-render arm on the tiny dataset: tiny-fit-v1 with a render loss added and nothing else changed, so that its result reads against that run's (structure loss 0.001119 after 8000 steps, 28 minutes). The same scene model, dataset, seed, steps, optimiser, schedule and 82 records a step. What the run is judged by was written in records/milestones/S5.md and committed before anything was trained. `fit.structure_loss_at_most` is tiny-fit-v1's. `fit.render_loss_at_most` is a tenth of the render loss of the same scene model at new weights of seed 15, 0.792796, measured on all 82 records at scale 1 by a script that trains nothing (records/measurements/render-loss/); it says that the arm trains and not that the render loss earned anything. `loss.weights.render` is the power of ten nearest 0.1493, the median over steps 201 to 300 of tiny-render-probe-v1's log of the structure loss's gradient norm (median 6.13) divided by the render loss's (median 32.39): the rule of S5.md. It ramps up from zero over the first quarter of the run. Scale 1 is the smaller of the two scales the renderer check ran at, and 2 of the 82 records are drawn a step because a picture costs about 0.36 s (the probe); each record is drawn about 195 times. A checkpoint of this run has seen `top-bar-list-left` in `calm-blue`, a pair the full dataset holds out, so no run on the full dataset may start from it. A changed run is a new version of this file, never an edit to this one once its run is committed.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 15,
+  "device": "mps",
+  "steps": 8000,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    },
+    "weights": {
+      "structure": 1.0,
+      "render": 0.1
+    },
+    "render": {
+      "renderer_check": {
+        "record": "records/renderer/20261129T024032Z-stage-2-6b5d299af418.json",
+        "sha256": "4f3f1d072a15fa8dec7d1f82ba553d681cb6a785dcbcee9773a22f58eb7b1106"
+      },
+      "scale": 1.0,
+      "records_per_step": 2,
+      "ramp_steps": 2000
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 0.01,
+    "render_loss_at_most": 0.07928
+  }
+}

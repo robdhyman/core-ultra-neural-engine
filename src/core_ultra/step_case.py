@@ -173,6 +173,12 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def process_memory() -> dict[str, int | None]:
+    """This process's physical footprint and its lifetime peak, as every
+    measurement of memory in this repository reads them."""
+    return _process_memory()
+
+
 def _process_memory() -> dict[str, int | None]:
     """This process's physical footprint and its lifetime peak, from the kernel.
 

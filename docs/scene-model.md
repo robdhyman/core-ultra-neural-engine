@@ -86,7 +86,50 @@ The weighted sum of eight terms. Each is a mean over the batch of what it is cou
 | `slot_box` | box | mean absolute difference | structural elements of the target |
 | `slot_style` | style values | mean absolute difference | structural elements of the target |
 
-There is no render loss here. It is issue #18, and it is logged separately when it exists.
+The structure loss never draws anything. A run that also has a render loss logs it apart, with a gradient norm of its own.
+
+## Render loss
+
+Since issue #18 the same model can be trained on both losses. A training configuration whose `loss` holds `structure` alone trains on the structure loss, as above. One that also holds `weights` and `render` trains on
+
+`L_total = w_structure * L_structure + w_render * L_render`
+
+The code is `core_ultra.render_loss`. `GLOSSARY.md` defines the terms.
+
+**What it compares.** Two images of one frame, both drawn by the training renderer: its image of the predicted scene and its image of the true scene. The runtime renderer draws neither, so a difference between the two renderers cannot reach a gradient. The loss is a per-pixel L1 in premultiplied RGBA: for each pixel, the mean over the four channels of the absolute difference, times that pixel's weight, summed. It is 0 for a prediction that is the target and at most 1.
+
+**How pixels are weighted.** By element region. A frame's regions are its viewport and the box of each element of the true scene. Every region weighs the same, and a region's weight is spread evenly over its own pixels. The loss is therefore the mean, over the regions, of the mean absolute difference inside each: a button is one region and the window's background is one region, however many pixels either has. A pixel under several regions carries the weight of each. In the tiny dataset a record has 15 to 19 regions, and its heaviest pixel weighs 536 to 744 times its lightest, which is a pixel of bare background. The weights come from the true scene and carry no gradient.
+
+**What is drawn for a prediction.** Only numbers are the model's; the picture's discrete structure is the true scene's.
+
+| What | Where it comes from | Gradient from the picture |
+| --- | --- | --- |
+| Which elements are drawn, and in which order | The true scene's tree: a parent before its children, siblings as listed. Never a sort of predicted values | None |
+| A bound element's box and style values | The model's output at that element's position: `bound_box`, `bound_style` | Yes |
+| A structural element's box and style values | The slot the structure loss's minimum-cost assignment gave it: `slot_box`, `slot_style` | Yes; none through the assignment |
+| Whether a structural element is there | `slot_presence`, as an opacity multiplier (below) | Yes |
+| A text's string | What the application supplied | None |
+| A text's font weight | The true scene's type weight, which picks one of nine drawings of the text | None |
+| An element's shadow | The shadow its elevation casts, by the training renderer's `shadow_of`: the predicted elevation for the predicted scene, the true one for the true scene. Below 1 unit of elevation it fades in (below) | Yes, above zero; none at or below zero |
+| Type and parent | Not read: `bound_parent`, `slot_type` and `slot_parent` are trained by the structure loss only | None |
+
+**Presence is an opacity multiplier. This is a relaxation.** A scene holds a structural element or it does not. In the picture, a slot's presence probability (the sigmoid of its score) multiplies the opacity of what the slot draws, so a half-present element is drawn half transparent and the picture can say which way presence should move. A slot that no structural element was given is drawn too, after everything else, in the order of the slots, with its presence probability as its opacity multiplier: if it shows, the picture pushes its presence down. Such a slot is left out when its presence probability is below 1/510, where it cannot change any pixel by half a level of 255.
+
+**Other relaxations and limits.**
+
+- Colour channels and opacity are kept in 0 to 1 for drawing. A value the model writes outside that range is drawn at the bound and gets no gradient from the picture. Near new weights this can leave the render loss with no gradient at all for a frame. The structure loss brings such values back, which is one reason the render weight can ramp up from zero.
+- The training renderer's limits hold (`training_renderer.LIMITS`). An element is pulled toward its target only from pixels where the two images differ; a text along its line only from about a stroke's width. The structure loss places things; the render loss can only refine what is nearly in place.
+- **A shadow fades in. This is a relaxation.** Both renderers draw a shadow at its full alpha, 0.24, for any elevation above zero, so a scene's picture jumps at zero: an elevation of 0.005 units puts a black copy of the element's shape under it. A fitted scene model writes such elevations for about half the elements whose true elevation is zero. In the render loss a shadow's alpha is multiplied by its elevation over 1 unit, at most 1 (`render_loss.SHADOW_FULL_FROM`), so that an elevation a hair above zero draws next to nothing and the picture pushes it down. From 1 unit up the shadow is the training renderer's own. No visual preset has an elevation between zero and 2, so no true scene's picture changes; a true scene with an elevation between zero and 1 unit is refused. What draws a predicted scene elsewhere, the runtime renderer in D, Neural Scene and in `evaluate`, has no such fade.
+- An elevation at or below zero casts no shadow and gets no gradient from the picture: nothing in the picture says a shadow should appear. The structure loss has to lift the element first.
+- A shadow falls outside its element's box and has no region of its own. Its pixels weigh what the regions under them weigh, the parent's and the viewport's, so a wrong shadow costs little beside a wrong fill.
+- The training renderer is at its last stage, 3, and draws everything the scene schema has a value for. The run of issue #18 that was written down first, `tiny-render-fit-v1`, trained through stage 2, before shadows were drawn; `records/milestones/S5.md` says which run is which.
+- The type weight gets no gradient from the picture.
+
+**Only a checked renderer.** `loss.render.renderer_check` names a `renderer check` record by path and hash. Before a step is taken, `train` refuses the run unless that record is a passed check of the stage of the training renderer that is loaded, with every cell of the rounded rectangle, the border, text and the shadow verified, run at the scale the configuration asks for. The committed check ran at scales 1 and 2.
+
+**The render weight ramps up from zero.** `loss.render.ramp_steps` raises it in a straight line from zero at step 1 to `loss.weights.render` at step `ramp_steps + 1`. With 0 it is the full weight from the first step.
+
+**What a step costs.** The structure loss is taken on every record of a step. The render loss is taken on `loss.render.records_per_step` of them, each drawn alone: drawn, compared, and taken back to the model's output before the next is drawn, so that only one picture's graph is held at a time. The gradients of the two losses are taken apart, so that each has a norm of its own in the loss log: one backward pass through the model for the structure loss and one more for the render loss.
 
 ## Training evidence
 
@@ -94,8 +137,8 @@ There is no render loss here. It is issue #18, and it is logged separately when 
 
 | File | In git | Holds |
 | --- | --- | --- |
-| `records/training/<run>.json` | yes | The run's record: configuration, machine, dataset, timing, and what the checkpoint measured when read back from disk |
-| `records/training/<run>.loss.jsonl` | yes | The loss log: one line for each step with `step`, `loss`, `gradient_norm`, `structure_loss`, `terms`, `learning_rate` |
+| `records/training/<run>.json` | yes | The run's record: configuration, machine, dataset, the time of a step and the peak memory, and what the checkpoint measured when read back from disk |
+| `records/training/<run>.loss.jsonl` | yes | The loss log: one line for each step with `step`, `loss`, `gradient_norm`, `structure_loss`, `terms`, `learning_rate`. With a render loss also `render_loss`, `render_weight`, `structure_gradient_norm`, `render_gradient_norm` (each loss's own gradient, before its weight), `rendered` and `elements_drawn` |
 | `artifacts/checkpoints/<run>/manifest.json` | yes | The checkpoint's SHA-256, the architecture, the input vocabulary and the dataset it was fitted to |
 | `artifacts/checkpoints/<run>/checkpoint.pt` | no | The weights |
 
