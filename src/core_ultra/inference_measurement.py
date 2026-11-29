@@ -19,7 +19,10 @@ What is timed:
   the runtime renderer keeps a shaped text, so the frame for a state drawn
   before is the cheaper one. The very first frame of the process is given on
   its own. A frame whose scene is refused ends at the refusal and draws
-  nothing, so refused frames are summarised apart too.
+  nothing, so refused frames are summarised apart too, and so are frames for
+  a state the scene model could not be asked for.
+- **How far values were projected**, by kind, beside the count of scenes
+  valid as written: projection has no limit on distance.
 - **Loading** the checkpoint into a scene session, once.
 - **The phases of a frame**, in passes of their own: `PHASES_DEFINITION`.
 - **The forward pass alone** on each device the configuration names, a batch
@@ -67,15 +70,19 @@ FRAME_DEFINITION = (
     "bounds projected, the scene validated, and the image drawn by the runtime renderer at the "
     "configuration's scale. Wall-clock seconds. `first_time` is each state's first frame in the process, the "
     "process's very first frame left out and given on its own; `again` is the same states asked for again in "
-    "the passes after. Frames whose scene was refused draw nothing and are summarised apart."
+    "the passes after. Frames whose scene was refused draw nothing and are summarised apart, and so are "
+    "frames for a state the scene model could not be asked for, which end before a scene is written."
 )
 PHASES_DEFINITION = (
     "Extra passes over the same states that call the same functions in the same order with the clock read "
     "between them: inputs (bound elements, model inputs, encoding), forward (one pass, batch of one, CPU), "
     "read (the output as scene JSON), validate (projection and scene validation) and draw (the runtime "
     "renderer). They run after the frames, so every state has been drawn before, and "
-    "`scenes_are_the_frames` says that what they wrote for each state is the scene a frame wrote for it. "
-    "They are never part of the frame time, and a scene that is refused is not drawn."
+    "`scenes_are_the_frames` says that what they write for each state is what a frame writes for it, a valid "
+    "scene or the same refusal, compared for `scenes_compared` states in a pass of its own with no clock "
+    "running. Nothing but a phase's own work lies between two readings of the clock. They are never part "
+    "of the frame time, a scene that is refused is not drawn, and a state the scene model cannot be asked "
+    "for has no phases."
 )
 FORWARD_DEFINITION = (
     "The forward pass alone for a batch of one, inputs already on the device, the clock stopped when the "
@@ -222,23 +229,28 @@ def measure(config: dict[str, Any], checkpoint: str | Path, doctor_report: dict[
     first_frame, rest = samples[0], samples[1:]
 
     def summarised(chosen: list[dict[str, Any]]) -> dict[str, Any] | None:
-        valid = [sample["seconds"] for sample in chosen if sample["valid"]]
+        valid = [sample["seconds"] for sample in chosen if sample["outcome"] == "valid"]
         return {"frames": len(valid), **_summary(valid)} if valid else None
+
+    def seconds_of(outcome: str) -> dict[str, Any] | None:
+        chosen = [sample["seconds"] for sample in samples if sample["outcome"] == outcome]
+        return _summary(chosen) if chosen else None
 
     first_time = summarised([sample for sample in rest if sample["pass"] == 0])
     again_samples = [sample for sample in rest if sample["pass"] > 0]
     again = summarised(again_samples)
     by_viewport = {}
-    for viewport in sorted({tuple(sample["viewport"]) for sample in again_samples if sample["valid"]}):
+    for viewport in sorted({tuple(sample["viewport"]) for sample in again_samples if sample["outcome"] == "valid"}):
         summary = summarised([sample for sample in again_samples if tuple(sample["viewport"]) == viewport])
         del summary["samples"]
         by_viewport[f"{viewport[0]:g} by {viewport[1]:g}"] = summary
-    refused = [sample["seconds"] for sample in samples if not sample["valid"]]
+    outcomes = {outcome: sum(sample["outcome"] == outcome for sample in samples) for outcome in ("valid", "invalid", "not_asked")}
 
     phases = None
     if config["phase_passes"]:
         phases = {
             "passes": config["phase_passes"],
+            "scenes_compared": result["phase_scenes_compared"],
             "scenes_are_the_frames": result["phase_scenes_are_the_frames"],
             "seconds": {name: {"frames": len(seconds), **({key: value for key, value in _summary(seconds).items() if key != "samples"} if seconds else {})} for name, seconds in result["phase_seconds"].items()},
         }
@@ -292,12 +304,13 @@ def measure(config: dict[str, Any], checkpoint: str | Path, doctor_report: dict[
             "passes": config["passes"],
             "generator_modules_loaded": result["generator_modules_loaded"],
             "load_seconds": result["load_seconds"],
-            "first_frame": {"seconds": first_frame["seconds"], "valid": first_frame["valid"]},
-            "frames": {"asked": len(samples), "valid": len(samples) - len(refused), "invalid": len(refused)},
+            "first_frame": {"seconds": first_frame["seconds"], "valid": first_frame["outcome"] == "valid"},
+            "frames": {"asked": len(samples), **outcomes},
             "frame_seconds": {"first_time": first_time, "again": again},
             "frames_per_second_again": 1 / again["median"] if again else None,
             "frame_seconds_again_by_viewport": by_viewport,
-            "refused_seconds": _summary(refused) if refused else None,
+            "refused_seconds": seconds_of("invalid"),
+            "not_asked_seconds": seconds_of("not_asked"),
             "texts_shaped": result["texts_shaped"],
             "scenes": result["scenes"],
             "memory": result["memory"],
@@ -370,10 +383,12 @@ def to_text(record: dict[str, Any]) -> str:
     lines.append(f"  texts shaped     {measured['texts_shaped']['first_time']} in the first frames, {measured['texts_shaped']['again']} in the frames again")
     if measured["refused_seconds"] is not None:
         lines.append(f"  refused          median {1000 * measured['refused_seconds']['median']:.2f} ms over {frames['invalid']} frames whose scene was invalid; nothing was drawn")
+    if measured["not_asked_seconds"] is not None:
+        lines.append(f"  not asked        median {1000 * measured['not_asked_seconds']['median']:.2f} ms over {frames['not_asked']} frames the scene model could not be asked for; no scene was written")
     if record["phases"] is not None:
         lines.append(f"Phases             medians, from {record['phases']['passes']} passes of their own, never part of the frame time")
         for name, entry in record["phases"]["seconds"].items():
-            lines.append(f"  {name:<16} " + (f"{1000 * entry['median']:.2f} ms over {entry['frames']} frames" if entry["frames"] else "not reached: no scene was valid"))
+            lines.append(f"  {name:<16} " + (f"{1000 * entry['median']:.2f} ms over {entry['frames']} frames" if entry["frames"] else "not reached"))
     if record["forward_pass_by_device"]:
         lines.append("Forward pass alone a batch of one, the output back on the CPU")
         for row in record["forward_pass_by_device"]:
@@ -387,7 +402,12 @@ def to_text(record: dict[str, Any]) -> str:
         f"Scenes             {scenes['scenes']} asked for: {scenes['valid']} valid ({scenes['valid_as_written']} of them as written, with nothing projected), {scenes['invalid']} invalid"
         + (" (" + ", ".join(f"{code} in {count}" for code, count in scenes["invalid_by_code"].items()) + ")" if scenes["invalid"] else "")
         + f"; {scenes['values_projected']} values projected into their bounds, in {scenes['scenes_with_projected_values']} scenes"
+        + (f"; {frames['not_asked']} not asked: the scene model was not built with what those states hold" if frames["not_asked"] else "")
     )
+    if scenes["projection_distances"]:
+        lines.append(f"Projected by       for each kind of value; projection has no limit on distance")
+        for entry in scenes["projection_distances"]:
+            lines.append(f"  {entry['kind']}, in {entry['unit']}: {entry['values']} moved, the largest by {entry['largest']:g}, {entry['by_more_than_one_hundredth']} by more than 0.01")
     return "\n".join(lines) + "\n"
 
 

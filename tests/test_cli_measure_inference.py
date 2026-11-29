@@ -142,6 +142,7 @@ def test_every_frame_is_a_whole_frame_through_the_scene_session_on_the_cpu(recor
     frames = measured["frames"]
     assert frames["asked"] == STATES * (1 + SMALL_CONFIG["passes"])
     assert frames["valid"] + frames["invalid"] == frames["asked"]
+    assert frames["not_asked"] == 0 and measured["not_asked_seconds"] is None
     assert frames["valid"] > 0
     # A frame's definition says what the clock covers.
     for part in ("bound elements", "model inputs", "forward pass", "projected", "validated", "runtime renderer", "first_time", "again"):
@@ -208,6 +209,40 @@ def test_the_phases_are_timed_in_passes_of_their_own(record):
     assert phases["scenes_are_the_frames"] is True
 
 
+def test_a_phase_is_a_part_of_a_frame_and_nothing_else_is_on_its_clock(record):
+    """The phases are the work of one frame, timed apart. So no phase takes as
+    long as a whole frame for a state drawn before, and together they take
+    about what such a frame takes. A check or a second frame timed inside a
+    phase by mistake breaks both. Medians of this run's own samples; nothing
+    is said about how fast the machine is."""
+    again = record["measured"]["frame_seconds"]["again"]["median"]
+    seconds = record["phases"]["seconds"]
+    for name in PHASES:
+        assert seconds[name]["median"] < again, name
+    together = sum(seconds[name]["median"] for name in PHASES)
+    assert 0.5 * again < together < 1.5 * again
+    # Reading, projecting and validating a scene is the small part of a frame.
+    assert seconds["validate"]["median"] < seconds["draw"]["median"]
+    assert seconds["validate"]["mean"] < seconds["draw"]["mean"]
+    # The comparison of the phases' scenes with the frames' is a pass of its own.
+    assert record["phases"]["scenes_compared"] == STATES
+    assert "pass of its own" in record["definitions"]["phases"]
+
+
+def test_the_distances_values_were_projected_by_are_in_the_record_by_kind(record):
+    scenes = record["measured"]["scenes"]
+    distances = scenes["projection_distances"]
+    assert distances
+    assert sum(entry["values"] for entry in distances) == scenes["values_projected"]
+    units = {entry["kind"]: entry["unit"] for entry in distances}
+    assert units["box"] == "viewport units"
+    assert units["colour channel or opacity"] == "0 to 1"
+    for entry in distances:
+        assert set(entry) == {"kind", "unit", "values", "largest", "by_more_than_one_hundredth"}
+        assert entry["largest"] > 0
+        assert 0 <= entry["by_more_than_one_hundredth"] <= entry["values"]
+
+
 def test_the_forward_pass_alone_is_timed_on_each_device_asked_for(record):
     rows = record["forward_pass_by_device"]
     assert [row["device"] for row in rows] == ["cpu", "mps"]
@@ -241,7 +276,7 @@ def test_the_record_carries_nothing_that_identifies_the_person(run):
 
 def test_the_plain_output_reports_the_measurement_and_where_it_was_saved(run, record):
     stdout = run["result"].stdout
-    for label in ("Core Ultra inference measurement", "D, Neural Scene", "Checkpoint", "Conditions", "Frame, again", "Frame, first time", "Phases", "Forward pass alone", "Peak memory", "Scenes"):
+    for label in ("Core Ultra inference measurement", "D, Neural Scene", "Checkpoint", "Conditions", "Frame, again", "Frame, first time", "Phases", "Forward pass alone", "Peak memory", "Scenes", "Projected by", "box, in viewport units"):
         assert label in stdout, label
     assert f"{1000 * record['measured']['frame_seconds']['again']['median']:.2f} ms" in stdout
     assert f"{1000 * record['measured']['frame_seconds']['first_time']['median']:.2f} ms" in stdout
@@ -262,6 +297,39 @@ def test_json_output_is_the_saved_record(folder, checkpoint, tmp_path):
     printed = json.loads(result.stdout)
     assert printed["phases"] is None
     assert printed["forward_pass_by_device"] == []
+
+
+def test_states_the_scene_model_cannot_be_asked_for_are_counted_and_do_not_stop_the_measurement(checkpoint, tmp_path):
+    """A checkpoint whose scene model was built with another design condition
+    than the dataset's: its manifest names another panel arrangement. No state
+    can be put to it. The measurement says so, state by state, and gives no
+    frame time."""
+    other = tmp_path / "checkpoint"
+    shutil.copytree(checkpoint, other)
+    manifest = json.loads((other / "manifest.json").read_text())
+    assert manifest["scene_model"]["input_vocabulary"]["factors"]["panel_arrangement"] == ["list-left"]
+    manifest["scene_model"]["input_vocabulary"]["factors"]["panel_arrangement"] = ["list-right"]
+    (other / "manifest.json").write_text(json.dumps(manifest))
+    config = write(tmp_path / "inference.json", {**SMALL_CONFIG, "passes": 1, "forward_devices": ["cpu"], "forward_passes": 1})
+    result = run_cli("measure", "inference", "--checkpoint", other, "--config", config, "--records", tmp_path / "records", "--json")
+    assert result.returncode == 0, result.stderr
+    record = json.loads(result.stdout)
+
+    measured = record["measured"]
+    assert measured["frames"] == {"asked": 2 * STATES, "valid": 0, "invalid": 0, "not_asked": 2 * STATES}
+    assert measured["scenes"]["scenes"] == 0
+    assert measured["scenes"]["not_asked"] == 2 * STATES
+    assert measured["frame_seconds"] == {"first_time": None, "again": None}
+    assert len(measured["not_asked_seconds"]["samples"]) == 2 * STATES
+    assert all(entry["frames"] == 0 for entry in record["phases"]["seconds"].values())
+    assert record["phases"]["scenes_compared"] == 0
+    (row,) = record["forward_pass_by_device"]
+    assert row["ok"] is False and "no state" in row["error"]["message"]
+
+    text = run_cli("measure", "inference", "--checkpoint", other, "--config", config, "--records", tmp_path / "again")
+    assert text.returncode == 0, text.stderr
+    assert f"{2 * STATES} not asked" in text.stdout
+    assert "no scene was valid" in text.stdout
 
 
 def test_a_checkpoint_that_is_not_the_one_its_manifest_names_is_refused_before_anything_runs(checkpoint, tmp_path, run):
@@ -342,7 +410,7 @@ def test_records_are_never_overwritten(run, record, tmp_path):
 
 # --- the committed measurement of issue #16 ----------------------------------------------
 
-COMMITTED = MEASUREMENTS / "20261129T204037Z-inference-v1-6b5d299af418.json"
+COMMITTED = MEASUREMENTS / "20261129T214211Z-inference-v1-6b5d299af418.json"
 FITTED_CHECKPOINT = REPO_ROOT / "artifacts" / "checkpoints" / "20261129T043403Z-tiny-fit-v1-6b5d299af418" / "manifest.json"
 
 
@@ -381,13 +449,24 @@ def test_the_committed_measurement_was_taken_on_ac_power_with_every_scene_valid_
     assert measured["device"] == "cpu"
     # Neither the reference layout engine nor the design source's module.
     assert measured["generator_modules_loaded"] == []
-    assert measured["frames"] == {"asked": 492, "valid": 492, "invalid": 0}
+    assert measured["frames"] == {"asked": 492, "valid": 492, "invalid": 0, "not_asked": 0}
     assert measured["scenes"]["invalid"] == 0
     # Not one scene was valid as the model wrote it: every one had values projected.
     assert measured["scenes"]["valid_as_written"] == 0
     assert measured["scenes"]["scenes_with_projected_values"] == 492
     assert measured["scenes"]["not_asked"] == 0
     assert record["phases"]["scenes_are_the_frames"] is True
+    assert record["phases"]["scenes_compared"] == STATES
+    # No phase's clock holds anything but the phase: validating is the small part of a frame.
+    validate, again = record["phases"]["seconds"]["validate"], measured["frame_seconds"]["again"]
+    assert validate["max"] < again["median"] and validate["mean"] < 2 * validate["median"]
+    # How far values were projected, each kind in its own unit. Six passes over the first sheet's 82 states.
+    distances = {entry["kind"]: entry for entry in measured["scenes"]["projection_distances"]}
+    assert (distances["box"]["unit"], distances["box"]["values"], distances["box"]["by_more_than_one_hundredth"]) == ("viewport units", 6 * 487, 6 * 422)
+    assert round(distances["box"]["largest"], 3) == 0.377
+    assert (distances["colour channel or opacity"]["values"], distances["colour channel or opacity"]["by_more_than_one_hundredth"]) == (6 * 4681, 0)
+    assert distances["border width, corner radius or elevation"]["values"] == 6 * 1265
+    assert "type weight" not in distances
     assert measured["frame_seconds"]["again"]["frames"] == 410
     assert measured["frame_seconds"]["first_time"]["frames"] == 81
     assert [row["device"] for row in record["forward_pass_by_device"]] == ["cpu", "mps"]

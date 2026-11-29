@@ -490,6 +490,74 @@ def test_projections_are_logged_and_counted_apart_from_invalid_scenes(fitted, mo
     assert len(warnings) == report.invalid
 
 
+def kind_of(field: str) -> str:
+    """The kind of a projected value, by the units its distance is in, worked
+    out here from the field's name as `core_ultra.scene.project` writes it."""
+    if field.startswith("box."):
+        return "box"
+    if field in ("style.border_width", "style.corner_radius", "style.elevation"):
+        return "border width, corner radius or elevation"
+    if field == "style.type_weight":
+        return "type weight"
+    assert field == "style.opacity" or field.split("[")[0] in ("style.fill", "style.text_colour", "style.border_colour"), field
+    return "colour channel or opacity"
+
+
+def test_a_report_says_how_far_each_kind_of_value_was_projected(moments):
+    """On a scene written by hand, so every distance is known: a box moved 3
+    viewport units, an elevation 0.5, an opacity 0.5 of 1, a colour channel
+    0.004 of 1 and a type weight 50. Kinds in different units stay apart."""
+    state, conditioning = moments["first-documents-0.000"]
+    session = SceneSession()
+    scene = json.loads(json.dumps(session.frame(state, conditioning, RenderingMode.A_REFERENCE).scene.to_json()))
+    root = scene["elements"][0]
+    assert root["parent"] is None and root["box"]["x"] == 0
+    root["box"]["x"] = -3.0
+    root["style"]["elevation"] = -0.5
+    root["style"]["opacity"] = 1.5
+    root["style"]["fill"][0] = -0.004
+    root["style"]["type_weight"] = 950.0
+    frame = session.frame_from_scene(state, conditioning, scene, project=True)
+    assert len(frame.projections) == 5
+
+    report = session.report
+    assert (report.scenes, report.valid, report.valid_as_written) == (2, 2, 1)
+    distances = {entry.kind: entry for entry in report.projection_distances}
+    assert list(distances) == ["box", "border width, corner radius or elevation", "colour channel or opacity", "type weight"]
+    assert (distances["box"].unit, distances["box"].values, distances["box"].largest, distances["box"].by_more_than_one_hundredth) == ("viewport units", 1, 3.0, 1)
+    lengths = distances["border width, corner radius or elevation"]
+    assert (lengths.unit, lengths.values, lengths.largest, lengths.by_more_than_one_hundredth) == ("viewport units", 1, 0.5, 1)
+    shares = distances["colour channel or opacity"]
+    assert (shares.unit, shares.values, shares.largest, shares.by_more_than_one_hundredth) == ("0 to 1", 2, 0.5, 1)
+    weights = distances["type weight"]
+    assert (weights.unit, weights.values, weights.largest, weights.by_more_than_one_hundredth) == ("units of type weight", 1, 50.0, 1)
+
+    summary = report.summary()
+    assert "valid as written: 1" in summary
+    assert "  box, in viewport units: 1 moved, the largest by 3, 1 by more than 0.01" in summary
+    assert "  colour channel or opacity, in 0 to 1: 2 moved, the largest by 0.5, 1 by more than 0.01" in summary
+    assert "  type weight, in units of type weight: 1 moved, the largest by 50, 1 by more than 0.01" in summary
+    # A session that projected nothing lists no distance.
+    assert SceneSession().report.projection_distances == ()
+
+
+def test_the_distances_of_d_neural_scene_are_those_of_its_logged_projections(fitted):
+    """Counted again here from every projection the session listed."""
+    report = fitted.report
+    expected: dict[str, list[float]] = {}
+    for entry in report.projected_scenes:
+        for projection in entry.projections:
+            expected.setdefault(kind_of(projection.field), []).append(abs(projection.given - projection.used))
+    assert {entry.kind for entry in report.projection_distances} == set(expected)
+    for entry in report.projection_distances:
+        moves = expected[entry.kind]
+        assert entry.values == len(moves)
+        assert entry.largest == max(moves)
+        assert entry.by_more_than_one_hundredth == sum(move > 0.01 for move in moves)
+        assert f"  {entry.kind}, in {entry.unit}: {entry.values} moved" in report.summary()
+    assert sum(entry.values for entry in report.projection_distances) == report.projections
+
+
 def test_a_condition_the_scene_model_was_not_built_with_is_refused_and_counted_apart_from_scenes(checkpoint, moments):
     """The small checkpoint knows the one design condition of layout version
     1. Another layout's condition is not turned into one it knows."""

@@ -36,9 +36,16 @@ the scene model's numbers are not clamped and a fitted one writes an opacity
 of 1.0002 where it means 1. `frame_from_scene(..., project=True)` asks for it
 by name for a scene written elsewhere. A, Reference is never projected.
 
+Projection has no limit on distance: a value is moved onto its bound however
+far away it was written. So the report says how far: `valid_as_written`
+counts the scenes that needed no projection, and `projection_distances` gives,
+for each kind of value, the largest move and how many values were moved by
+more than 0.01 of that kind's unit. Whether a limit should make a scene
+invalid is to be decided once `evaluate` has numbers from held-out data.
+
 The session keeps count. `session.report` says how many candidate scenes it
-has seen, which were invalid and why, which values were projected, and how
-many scenes were valid as written, with nothing projected. Invalid
+has seen, which were invalid and why, which values were projected and how
+far, and how many scenes were valid as written, with nothing projected. Invalid
 scenes and projected values are counted apart: a projected scene that then
 validates is not an invalid one. Both are also sent to the
 `core_ultra.scene_session` logger, an invalid scene as a warning and a
@@ -50,7 +57,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
@@ -73,16 +80,27 @@ __all__ = [
     "Problem",
     "ProjectedScene",
     "Projection",
+    "ProjectionDistance",
     "RenderingMode",
     "Scene",
     "SceneInvalid",
     "SceneSession",
     "SessionReport",
     "TextNotDrawable",
+    "projection_distances",
 ]
 
 _log = logging.getLogger(__name__)
 SUPPLIED = "supplied scene"
+# The kinds of value projection moves, each with the unit a distance is in.
+PROJECTION_KINDS = (
+    ("box", "viewport units"),
+    ("border width, corner radius or elevation", "viewport units"),
+    ("colour channel or opacity", "0 to 1"),
+    ("type weight", "units of type weight"),
+)
+# A projection further than this, in its kind's unit, is counted as well as listed.
+NOTABLE_PROJECTION = 0.01
 
 
 class RenderingMode(Enum):
@@ -167,6 +185,53 @@ class ProjectedScene:
 
 
 @dataclass(frozen=True)
+class ProjectionDistance:
+    """How far projection moved the values of one kind, over the scenes of a
+    report. Kinds are kept apart because a distance means something else in
+    each: `unit` says what it is measured in. `largest` is the largest move
+    and `by_more_than_one_hundredth` the number of values moved further than
+    `NOTABLE_PROJECTION` of that unit."""
+
+    kind: str
+    unit: str
+    values: int
+    largest: float
+    by_more_than_one_hundredth: int
+
+    def to_json(self) -> dict[str, Any]:
+        return {"kind": self.kind, "unit": self.unit, "values": self.values, "largest": self.largest, "by_more_than_one_hundredth": self.by_more_than_one_hundredth}
+
+    def __str__(self) -> str:
+        return f"{self.kind}, in {self.unit}: {self.values} moved, the largest by {self.largest:g}, {self.by_more_than_one_hundredth} by more than {NOTABLE_PROJECTION:g}"
+
+
+def projection_distances(projections: Iterable[Projection]) -> tuple[ProjectionDistance, ...]:
+    """These projections' distances, for each kind of value that was moved,
+    in the order of `PROJECTION_KINDS`. Projection has no limit on distance,
+    so this is where a value moved a long way shows."""
+    moves: dict[str, list[float]] = {}
+    for projection in projections:
+        moves.setdefault(_projection_kind(projection.field), []).append(abs(projection.given - projection.used))
+    return tuple(
+        ProjectionDistance(kind, unit, len(moves[kind]), max(moves[kind]), sum(move > NOTABLE_PROJECTION for move in moves[kind]))
+        for kind, unit in PROJECTION_KINDS
+        if kind in moves
+    )
+
+
+def _projection_kind(field: str) -> str:
+    """The kind of the value a projection names, as `core_ultra.scene.project`
+    names it: `box.x`, `style.opacity`, `style.fill[1]`."""
+    if field.startswith("box."):
+        return "box"
+    if field in ("style.border_width", "style.corner_radius", "style.elevation"):
+        return "border width, corner radius or elevation"
+    if field == "style.type_weight":
+        return "type weight"
+    return "colour channel or opacity"
+
+
+@dataclass(frozen=True)
 class NotAsked:
     """A state for which the scene model could not be asked for a scene: a
     value outside the vocabulary it was built with, or more bound elements
@@ -214,6 +279,11 @@ class SessionReport:
     def projections_by_field(self) -> Mapping[str, int]:
         return dict(Counter(p.field for entry in self.projected_scenes for p in entry.projections))
 
+    @property
+    def projection_distances(self) -> tuple[ProjectionDistance, ...]:
+        """How far values were projected, for each kind that was."""
+        return projection_distances(p for entry in self.projected_scenes for p in entry.projections)
+
     def summary(self) -> str:
         lines = [
             f"scenes: {self.scenes}",
@@ -225,6 +295,9 @@ class SessionReport:
             f"values projected: {self.projections}",
             *[f"  {name}: {count}" for name, count in sorted(self.projections_by_field.items())],
         ]
+        if self.projection_distances:
+            lines.append("distance projected, for each kind of value:")
+            lines.extend(f"  {entry}" for entry in self.projection_distances)
         if self.not_asked:
             lines.append(f"states the scene model could not be asked for: {len(self.not_asked)}")
         return "\n".join(lines)

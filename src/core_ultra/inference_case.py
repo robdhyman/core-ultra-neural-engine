@@ -38,7 +38,8 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
 
     from core_ultra import documents_adapter, layout_family, neural_scene, runtime_renderer, scene_model, scripted_session, typography
     from core_ultra import scene as scene_schema
-    from core_ultra.scene_session import Conditioning, RenderingMode, SceneInvalid, SceneSession
+    from core_ultra.scene_model import NotEncodable
+    from core_ultra.scene_session import Conditioning, RenderingMode, SceneInvalid, SceneSession, projection_distances
 
     layout = layout_family.load(case["layout"])
     scale = case["scale"]
@@ -53,14 +54,18 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         for moment in scripted_session.run(planned["script"], content, random.Random(planned["seed"])):
             states.append((moment.state, conditioning))
 
-    def frame(state: Any, conditioning: Any) -> tuple[float, bool]:
+    def frame(state: Any, conditioning: Any) -> tuple[float, str]:
+        """One frame's seconds and how it ended: with a valid scene drawn, an
+        invalid one refused, or the scene model not asked at all."""
         started = time.perf_counter()
         try:
             session.frame(state, conditioning, RenderingMode.D_NEURAL_SCENE, scale=scale)
-            valid = True
+            outcome = "valid"
         except SceneInvalid:
-            valid = False
-        return time.perf_counter() - started, valid
+            outcome = "invalid"
+        except NotEncodable:
+            outcome = "not_asked"
+        return time.perf_counter() - started, outcome
 
     (frame_device,) = {parameter.device.type for parameter in session.scene_writer.model.parameters()}
     # The first pass meets every state for the first time in this process; the
@@ -70,8 +75,8 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
     samples = []
     for number in range(1 + case["passes"]):
         for state, conditioning in states:
-            seconds, valid = frame(state, conditioning)
-            samples.append({"seconds": seconds, "valid": valid, "viewport": list(conditioning.viewport), "pass": number})
+            seconds, outcome = frame(state, conditioning)
+            samples.append({"seconds": seconds, "outcome": outcome, "viewport": list(conditioning.viewport), "pass": number})
         if number == 0:
             shaped_first = typography.shape.cache_info().misses
     after = session.report
@@ -93,19 +98,51 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         "invalid_by_code": dict(sorted(codes.items())),
         "scenes_with_projected_values": len(projected),
         "values_projected": sum(len(entry.projections) for entry in projected),
+        # Projection has no limit on distance, so how far is part of the count.
+        "projection_distances": [entry.to_json() for entry in projection_distances(p for entry in projected for p in entry.projections)],
         "not_asked": len(after.not_asked) - len(before.not_asked),
     }
 
-    # The phases of a frame, by the same functions in the same order, on the
-    # session's own scene model. The clock is read between them, so these
-    # passes are never frame times.
     writer = session.scene_writer
-    scenes_are_the_frames = True
-    phase_samples: dict[str, list[float]] = {phase: [] for phase in PHASES}
+
+    def written(state: Any, conditioning: Any) -> tuple[Any, Any, Any]:
+        """The scene writer's own steps for one state: the bound elements, the
+        encoded model inputs and the candidate scene."""
+        bound = documents_adapter.describe(state)
+        tokens = neural_scene.preset_tokens(conditioning.visual_preset)
+        encoded = writer.encode(bound, conditioning.viewport, layout.condition(conditioning.design_condition).to_json(), tokens)
+        return bound, encoded, neural_scene.scene_from_output(writer.forward(encoded), bound, conditioning.viewport)
+
+    def outcome_of(make: Any) -> tuple[str, Any]:
+        try:
+            return "valid", make().to_json()
+        except SceneInvalid as refused:
+            return "invalid", [str(problem) for problem in refused.problems]
+
+    # A pass of its own, with no clock running: for every state the scene
+    # model can be asked for, what the phases below will write is compared
+    # with what a frame writes, a valid scene or the same refusal. Were they
+    # to differ, the phases would not be the phases of a frame.
+    askable = []
     encoded_states = []
-    for index in range(max(case["phase_passes"], 1)):
-        timed = index < case["phase_passes"]
-        for state, conditioning in states:
+    scenes_are_the_frames = True
+    for state, conditioning in states:
+        try:
+            bound, encoded, candidate = written(state, conditioning)
+        except NotEncodable:
+            continue
+        askable.append((state, conditioning))
+        encoded_states.append(encoded)
+        whole = outcome_of(lambda: session.frame(state, conditioning, RenderingMode.D_NEURAL_SCENE, scale=scale).scene)
+        alone = outcome_of(lambda: scene_schema.validate(scene_schema.project(candidate, conditioning.viewport)[0], bound, conditioning.viewport))
+        scenes_are_the_frames &= whole == alone
+
+    # The phases of a frame, by the same functions in the same order, on the
+    # session's own scene model. Nothing but a phase's own work lies between
+    # two readings of the clock, and these passes are never frame times.
+    phase_samples: dict[str, list[float]] = {phase: [] for phase in PHASES}
+    for _ in range(case["phase_passes"]):
+        for state, conditioning in askable:
             marks = [time.perf_counter()]
             bound = documents_adapter.describe(state)
             tokens = neural_scene.preset_tokens(conditioning.visual_preset)
@@ -115,18 +152,6 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
             marks.append(time.perf_counter())
             candidate = neural_scene.scene_from_output(output, bound, conditioning.viewport)
             marks.append(time.perf_counter())
-            if index == 0:
-                encoded_states.append(encoded)
-                # Outside the clock: what these phases write is what a frame
-                # writes for the same state, or they are not its phases.
-                try:
-                    whole = session.frame(state, conditioning, RenderingMode.D_NEURAL_SCENE, scale=scale).scene.to_json()
-                    alone = scene_schema.validate(scene_schema.project(candidate, conditioning.viewport)[0], bound, conditioning.viewport).to_json()
-                    scenes_are_the_frames &= whole == alone
-                except SceneInvalid:
-                    pass
-            if not timed:
-                continue
             try:
                 candidate, _ = scene_schema.project(candidate, conditioning.viewport)
                 scene = scene_schema.validate(candidate, bound, conditioning.viewport)
@@ -143,6 +168,8 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
     for name in case["forward_devices"]:
         row: dict[str, Any] = {"device": name, "batch_size": 1, "passes": case["forward_passes"]}
         try:
+            if not encoded_states:
+                raise RuntimeError("no state could be encoded for this scene model, so there is no forward pass to time")
             device = torch.device(name)
             on_mps = device.type == "mps"
             model = writer.model.to(device)
@@ -181,6 +208,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         "texts_shaped": {"first_time": shaped_first - shaped_before, "again": shaped_after - shaped_first},
         "scenes": scenes,
         "phase_seconds": phase_samples,
+        "phase_scenes_compared": len(askable),
         "phase_scenes_are_the_frames": scenes_are_the_frames,
         "forward": forward,
         # The teacher and the modules that hold it, had this process loaded any.

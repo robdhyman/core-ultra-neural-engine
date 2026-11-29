@@ -157,7 +157,7 @@ The weights a training run leaves, with a manifest that gives their hash, the sc
 _Avoid_: Model file, snapshot, weights alone
 
 **Projection**:
-Moving a number of a candidate scene that lies outside its allowed bounds onto the nearest bound, before scene validation. Every projected value is logged and counted, apart from invalid scenes. A value with no nearest bound (a box without area, a number that is not finite) is never projected, and nothing about the tree or the bound elements is. D, Neural Scene is always projected; A, Reference never.
+Moving a number of a candidate scene that lies outside its allowed bounds onto the nearest bound, before scene validation. Every projected value is logged and counted, apart from invalid scenes. A value with no nearest bound (a box without area, a number that is not finite) is never projected, and nothing about the tree or the bound elements is. D, Neural Scene is always projected; A, Reference never. There is no limit on how far a value is moved, so the distances are reported with the count.
 _Avoid_: Repair, clamp, fix-up, correction
 
 **Inference latency**:
