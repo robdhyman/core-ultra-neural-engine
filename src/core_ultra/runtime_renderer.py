@@ -14,7 +14,8 @@ What is drawn, per element, in the scene's drawing order:
 - the box as a rounded rectangle, filled with `fill`;
 - a border in `border_colour`: what lies between the outline and the outline
   of the box `border_width` in from every side, whose corner radius is smaller
-  by `border_width` and never less than zero;
+  by `border_width` and never less than zero. The border's cover of a pixel
+  is the outline's less the inner outline's, however thin the border;
 - for a bound element with text, the text as filled glyph outlines in
   `text_colour`, at `type_size` and `type_weight`, placed by `text_lines`.
 
@@ -236,6 +237,13 @@ def _draw_element(painter: QPainter, element: Element) -> None:
         # out of it, a path being filled where a point is inside an odd number
         # of its outlines. The border lies wholly inside the shape that is
         # hit, and its outer edge is the fill's own at every corner radius.
+        #
+        # The inner outline is wound the other way from the outer. Measured
+        # in issue #40: Qt applies the odd-number rule to a pixel's summed
+        # cover, not to its parts. Wound the same way, a pixel both outlines
+        # cross got their covers added and folded back at 1, where the border
+        # covers one less the other. Wound opposite ways the sum is that
+        # difference, however thin the border.
         border = style.border_width
         ring = outline_of(element)
         ring.addPath(
@@ -245,7 +253,7 @@ def _draw_element(painter: QPainter, element: Element) -> None:
                 element.width - 2 * border,
                 element.height - 2 * border,
                 max(style.corner_radius - border, 0.0),
-            )
+            ).toReversed()
         )
         painter.fillPath(ring, _colour(style.border_colour))
 
