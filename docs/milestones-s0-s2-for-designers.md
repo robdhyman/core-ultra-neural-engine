@@ -467,7 +467,7 @@ The 20 broken-on-purpose examples are in none of the five parts.
 - **Ten window sizes** in place of five. The five new ones lie between the pilot's, in the same three proportions.
 - **Nothing was thrown out.** Four sessions could not be run: in the arrangement with the list as a grid across the top, a title of three or four words is wider than a cell at every window size.
 
-The size was not picked as a round number. It follows from running each kind of session once in each pairing. Half as many runs would leave each kind of session out of half the pairings; twice as many would pass the spec's upper limit. Time and disk do not limit it: the whole dataset generates in about five minutes and takes 960 MiB.
+The size was not picked as a round number. It follows from running each kind of session once in each pairing. Half as many runs would leave each kind of session out of half the pairings; twice as many would pass the spec's upper limit. Time and disk do not limit it: the whole dataset generates in about five and a half minutes and takes 961 MiB.
 
 ### How it was checked
 

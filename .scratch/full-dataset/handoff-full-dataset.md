@@ -4,7 +4,7 @@ Written 2026-11-28 for Rob. The full account is in [records/milestones/S2.md](..
 
 ## What exists now
 
-- **The full dataset**: 12,600 examples from 540 simulated sessions, 960 MiB, on this Mac under `artifacts/datasets/full-v1/` in the worktree the work was done in. Nothing was rejected and nothing is missing from what the configuration promised. Its manifest is in git.
+- **The full dataset**: 12,600 examples from 540 simulated sessions, 961 MiB, on this Mac under `artifacts/datasets/full-v1/` in the worktree the work was done in. Nothing was rejected and nothing is missing from what the configuration promised. Its manifest is in git.
 - **The split rules**, `configs/splits/v1.json`, frozen. The dataset's manifest carries their fingerprint, and a test fails if the file is ever edited.
 - **Five parts.** Every example is in exactly one:
 
@@ -42,7 +42,7 @@ Each has its reason in the record. Overruling any of the first four means new sp
 - `validation` and `test` are small, 5% and 7% of the data, and uneven: a result broken down by layout family there rests on four to eight sessions.
 - One held-out pairing, `top-bar-list-left` in `calm-blue`, is also in the tiny dataset that the first network is fitted to (#15). A full training run has to start from new weights, or that pairing is not unseen.
 - Lists are still mostly short: 57% of the examples show two rows or fewer.
-- No test generates the full dataset, because it takes five minutes. `data check` was run on it by hand and passes.
+- No test generates the full dataset, because it takes over five minutes. `data check` was run on it by hand and passes.
 
 ## To have the dataset in another checkout
 
@@ -56,7 +56,7 @@ uv run core-ultra data generate --config configs/data/full-v1.json
 uv run core-ultra data check artifacts/datasets/full-v1
 ```
 
-The first takes about five minutes and must print the manifest hash the pull request states. The second takes about as long again and proves that nothing related is divided between two parts.
+The first takes about five and a half minutes and must print the manifest hash the pull request states. The second takes about seven and proves that nothing related is divided between two parts.
 
 ## Next
 
