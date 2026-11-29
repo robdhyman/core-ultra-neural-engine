@@ -483,7 +483,7 @@ The size was not picked as a round number. It follows from running each kind of 
 - **`validation` and `test` are small**, 5% and 7%, and uneven: which window size each pairing gives up was drawn by a fixed rule, not balanced.
 - **Lists are still mostly short.** 57% of the examples show two rows or fewer, because every session builds its list one document at a time.
 - **Five of the ten window sizes were not in the gallery Rob judged.** They are drawn by the same code under the same checks.
-- **A known drawing fault is in the pictures.** A border about one pixel wide is drawn slightly too heavy at rounded corners (issue #40). What the network learns from is the scene data, which is not affected.
+- **The pictures are drawn once more.** Two small drawing faults were found while this was built: a border about one pixel wide is drawn slightly too heavy at rounded corners, and the edges of text are not exact (issues #40 and #41). Rob decided both are fixed first, so the full dataset is generated again after that. The rules and the five parts stay as they are.
 - **Whether 5,576 learning examples are enough is not known** until the first full training run.
 
 ## Where a designer's eye is needed

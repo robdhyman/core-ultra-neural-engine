@@ -118,7 +118,7 @@ GENERATOR_NAME = "core-ultra data generate"
 # runtime renderer as issue #37 left it, with a corner's arc as chords and a
 # border as what lies between two outlines, so every image differs and every
 # record hash with it. Model inputs and targets do not.
-# Splits (issue #11) are written by version 3 too: what they add to a manifest
+# Splits (issue #11) did not need a new version: what they add to a manifest
 # is added only when the configuration names split rules, so every dataset
 # without them keeps its bytes.
 GENERATOR_VERSION = 3

@@ -6,18 +6,18 @@ This roadmap gives order, not dates. The spec makes no time estimate that is not
 
 ## Where things stand
 
-The spec has six milestones and 23 work issues, and three issues were added: #32 on 2026-11-26, #37 on 2026-11-27 and #40 on 2026-11-28, which is not yet triaged. It ends in one document: a report on whether teaching the network with pictures as well as with scene data makes it better on layouts it has never seen.
+The spec has six milestones and 23 work issues, and four issues were added: #32 on 2026-11-26, #37 on 2026-11-27, and #40 and #41 on 2026-11-28. It ends in one document: a report on whether teaching the network with pictures as well as with scene data makes it better on layouts it has never seen.
 
 | Milestone | What it delivers | Issues | Status |
 | --- | --- | --- | --- |
 | S0, environment and measurement | Proof that this Mac can train the planned network | #2, #3 | **Done** |
 | S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37 | **Done** |
-| S2, generator and pilot | Design system, training data, a pilot gallery, the full dataset | #6 to #11, #32 | **Done** |
+| S2, generator and pilot | Design system, training data, a pilot gallery, the full dataset | #6 to #11, #32 | **Done**, but for the final generation of the full dataset, which waits on #40 and #41 |
 | S3, training renderer | A second renderer the network can learn through | #12 to #14 | **Started.** 1 of 3 done. #13 can start now |
 | S4, structure-only baseline | The first trained network, and the baseline result | #15 to #17, #19, #20 | Not started. #15 can start now |
 | S5, comparison | The second training method, the hand-written test set, the report | #18, #21 to #24 | Not started. #22 can start now |
 
-Counted by issue: 13 done, 12 not started, and #40 waiting to be triaged. No network has been trained yet.
+Counted by issue: 13 done, 12 not started, and #40 and #41 being fixed. No network has been trained yet.
 
 ## The map
 
@@ -114,7 +114,7 @@ The data side is finished: the full dataset exists and its split rules are froze
 1. **#15, the scene model fits a tiny set.** Ready now, and the head of the longest chain. The first network, taught to reproduce the tiny dataset that #7 left.
 2. **#13, training renderer stage 2: borders and text.** Ready now.
 3. **#22, the hand-authored evaluation set.** Ready now.
-4. **#40, a border about a pixel wide is drawn too full.** Found by #13 on 2026-11-28 and not yet triaged. A fix changes the reference images of every dataset, the full one included, and no model input, target or split. Whether and when to fix it is Rob's decision.
+4. **#40 and #41, two faults in the runtime renderer's drawing**: a border about a pixel wide is drawn too full, and text is not drawn to its exact cover. Found by #13 on 2026-11-28. Rob decided the same day that both are fixed in one pull request before the full dataset is frozen. The full dataset is generated once more when that has merged; its rules, its configuration and its splits do not wait.
 
 #20, the first full training run, has the dataset it needs. It now waits on #19 alone, and through it on #15, #16 and #17.
 
@@ -130,7 +130,7 @@ The data side is finished: the full dataset exists and its split rules are froze
 | --- | --- | --- |
 | #10 | Do the pilot examples look coherent enough to scale? **Decided: go, on 2026-11-27.** | Nothing now |
 | #23 | Is the hand-authored evaluation set acceptable? | #24 (the comparison report) |
-| #40 | Is the thin-border fault fixed, and when? | Nothing. A fix writes the datasets' manifests again, as #37 did |
+| #40, #41 | Are the thin-border and text faults fixed, and when? **Decided on 2026-11-28: now, before the full dataset is frozen.** | The final generation of the full dataset |
 
 ## The longest chains
 
@@ -168,7 +168,7 @@ These come from the S1 and S2 records and are not yet assigned beyond what is no
 - **Settings are chosen on designs like the trained ones.** No unseen family or pairing is in `validation`. The held-out parts are for measuring a result, and the report has to say how often they were opened.
 - **A coverage gap does not fail the generator.** It is recorded and printed, and the gallery names every declared value no example shows. The pilot has none.
 - **Lists are still mostly short.** The full dataset has lists of up to twelve documents in every family, but 57% of its examples show two rows or fewer, because a session builds its list one document at a time.
-- **A fix for #40 writes the full dataset's manifest again.** Its reference images carry the thin-border fault. No model input, target or split would change.
+- **The full dataset is generated once more, after #40 and #41.** The generation in git was made before their fix and is not the final one.
 - **The stress-test set's expected reasons belong to one seed.** Another seed writes other titles, and a case can then be rejected for one reason more or fewer, which stops the run until the case is restated.
 - **The network is told a text's width at one font weight.** Text drawn at another weight is not exactly that width scaled, so a small error in such widths is built in.
 - **Whether each preset, and each pairing of preset and layout family, looks intentional** is judged at #10, in the pilot gallery.

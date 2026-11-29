@@ -18,14 +18,13 @@ Written 2026-11-28 for Rob. The full account is in [records/milestones/S2.md](..
 
 - **A picture**: [long-lists.png](long-lists.png), the twelve-document list in each of the eight layout families, across the four presets and six of the ten window sizes. It is the one thing in the full dataset that the pilot gallery could not show you.
 
-## One decision that is yours
+## This generation is not the final one
 
-**Issue #40** (found by the session on #13, not yet triaged): the runtime renderer draws a border about one pixel wide slightly too heavy at rounded corners. Fixing it changes the pictures of every dataset, this one included. It changes no model input, no target and no split.
+You decided on 2026-11-28, in the form from the session on #13, that the two drawing faults it found (#40, thin borders; #41, text) are fixed in one pull request before the full dataset is frozen, and that #11 holds its final generation until that merges. I learned of it after this dataset was generated.
 
-- If it is fixed **after** this is merged, the full dataset's manifest is written again once (about five minutes), as the pilot's was after #37. Nothing has to be retrained for it, because training reads the scene data and not the stored pictures.
-- If it is fixed **before**, this pull request waits for it and the dataset is generated once, on the fixed renderer.
+So pull request #42 is a **draft**. Everything in it that you would review stands: the rules, the configuration, the code, the tests, and the decisions below. What will change is the pictures, and with them the manifest's hash and possibly a few counts.
 
-Either order works. The question was put to you as a form when this note was sent.
+When the pull request for #40 and #41 has merged, the remaining step is mechanical and takes about twenty minutes of machine time: put this branch on top of `main`, generate the dataset again, run `data check` and the tests, bring the figures in the record up to date, and mark #42 ready. Tell this session to go ahead, or any session: the commands are at the end of this note.
 
 ## Decisions I made that you may want to overrule
 
@@ -63,4 +62,4 @@ The first takes about five minutes and must print the manifest hash the pull req
 
 ## Next
 
-Issue #15, the first network on the tiny dataset. The first full training run (#20) has its data and waits on #15, #16, #17 and #19.
+First the final generation, once #40 and #41 have merged. Then issue #15, the first network on the tiny dataset. The first full training run (#20) has its data and waits on #15, #16, #17 and #19.
