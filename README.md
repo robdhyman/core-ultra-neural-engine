@@ -189,7 +189,14 @@ It writes `records/renderer/<time>-stage-<n>-<environment id>.json` and the doct
 uv run core-ultra train --config configs/train/tiny-fit-v1.json --data artifacts/datasets/tiny-v1-generator-4
 ```
 
-`train` starts the scene model from new weights, at the size its scene-model configuration gives, and teaches it every record of a written dataset with the structure loss alone. No image is drawn. See [Scene model](#scene-model).
+`train` starts the scene model from new weights, at the size its scene-model configuration gives, and teaches it every record of a written dataset. There are two arms and one code, and the configuration alone says which runs. See [Scene model](#scene-model).
+
+- **Structure only.** A configuration whose `loss` holds `structure` alone, such as `configs/train/tiny-fit-v1.json`. No image is drawn and the training renderer is not loaded.
+- **Structure plus render.** A configuration whose `loss` also holds `weights` and `render`, such as `configs/train/tiny-render-fit-v1.json`. The loss is `w_structure * L_structure + w_render * L_render`. The render loss draws the predicted scene and the true scene with the training renderer and compares the two images pixel by pixel, each pixel weighted by element region. The configuration names a `renderer check` record by hash, and the run is refused before its first step unless that check passed for the training renderer's stage as it is now, at the scale asked for. The render weight can ramp up from zero (`ramp_steps`). [docs/scene-model.md](docs/scene-model.md#render-loss) says what is drawn and what is relaxed.
+
+```bash
+uv run core-ultra train --config configs/train/tiny-render-fit-v1.json --data artifacts/datasets/tiny-v1-generator-4
+```
 
 | Option | Effect |
 | --- | --- |
@@ -199,9 +206,9 @@ uv run core-ultra train --config configs/train/tiny-fit-v1.json --data artifacts
 | `--checkpoints DIR` | Folder the checkpoint is written under. Default: `artifacts/checkpoints`. |
 | `--json` | Print the record as JSON instead of text. |
 
-It writes four files and never overwrites one: the run's record `records/training/<run>.json`, the loss log `records/training/<run>.loss.jsonl` with one line for each step (`step`, `loss`, `gradient_norm`, `structure_loss`, `terms`, `learning_rate`), the weights `artifacts/checkpoints/<run>/checkpoint.pt`, which stay on this machine, and their manifest `artifacts/checkpoints/<run>/manifest.json`, which is for git. It also saves the doctor record the run is tied to.
+It writes four files and never overwrites one: the run's record `records/training/<run>.json`, the loss log `records/training/<run>.loss.jsonl` with one line for each step (`step`, `loss`, `gradient_norm`, `structure_loss`, `terms`, `learning_rate`; with a render loss also `render_loss`, `render_weight` and each loss's own gradient norm), the weights `artifacts/checkpoints/<run>/checkpoint.pt`, which stay on this machine, and their manifest `artifacts/checkpoints/<run>/manifest.json`, which is for git. It also saves the doctor record the run is tied to.
 
-After the last step the checkpoint is read back from disk, refused if its hash is not its manifest's, and measured on the records it was trained on; that measurement is `fit` in the record. The command exits 0 when the reloaded checkpoint's structure loss is at or below the configuration's `fit.structure_loss_at_most`, 1 when it is above, with everything still written, and 2 when the configuration or the dataset cannot be used.
+After the last step the checkpoint is read back from disk, refused if its hash is not its manifest's, and measured on the records it was trained on; that measurement is `fit` in the record. The record also holds the median time of a step and the peak memory of the process and of the Apple GPU during the steps. The command exits 0 when the reloaded checkpoint's structure loss is at or below the configuration's `fit.structure_loss_at_most` and, where the configuration gives `fit.render_loss_at_most`, its render loss is at or below that; 1 when either is above, with everything still written; and 2 when the configuration, the dataset or the renderer check cannot be used.
 
 Before a record is read, its file is checked against the dataset's manifest by hash. A dataset whose manifest has splits is refused: training on one part of a dataset is issue #20's. There is no option to start from a checkpoint.
 

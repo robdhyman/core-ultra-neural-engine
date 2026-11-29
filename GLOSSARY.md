@@ -39,8 +39,16 @@ The table that says, for each primitive of the scene schema, whether the trainin
 _Avoid_: Feature list, coverage table
 
 **Render loss**:
-The per-pixel difference between the training renderer's image of a predicted scene and its image of the true scene. Both sides are drawn by the training renderer, never one by the runtime renderer.
+The per-pixel difference between the training renderer's image of a predicted scene and its image of the true scene, each pixel weighted by element region. Both sides are drawn by the training renderer, never one by the runtime renderer.
 _Avoid_: Image loss, pixel loss, visual loss
+
+**Element region**:
+The viewport, or the box of one element of the true scene, as a part of an image that weighs the same in the render loss as every other such part, whatever its size.
+_Avoid_: Mask, patch, crop, area
+
+**Presence relaxation**:
+Drawing a structural slot at an opacity multiplied by its presence probability, so that the render loss can move presence. A scene holds a structural element or does not; only the training picture has half-present ones.
+_Avoid_: Soft presence, soft mask, alpha trick
 
 **Runtime renderer**:
 The deterministic renderer that draws a scene as vectors in the running app. Visual results are always measured with it.
@@ -141,7 +149,7 @@ A training run that teaches the scene model to reproduce the tiny dataset it is 
 _Avoid_: Overfit test, sanity run, smoke test
 
 **Loss log**:
-The file a training run writes with one line for each step: the step, the loss, each loss apart with its terms, and the gradient norm. It is committed; it is the evidence that the run happened.
+The file a training run writes with one line for each step: the step, the loss, each loss apart with its terms, and the gradient norm, with each loss's own gradient norm when there are two. It is committed; it is the evidence that the run happened.
 _Avoid_: Training curve, metrics file, history
 
 **Checkpoint**:

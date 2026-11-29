@@ -585,3 +585,161 @@ def test_the_render_loss_is_a_weighted_per_pixel_l1(examples, renderer):
     assert float(renderer.compare(0, picture)) == 0.0
     # An image wrong by one whole level everywhere costs one: the weights sum to one.
     assert float(renderer.compare(0, picture + 1.0)) == pytest.approx(1.0, rel=1e-4)
+
+
+# --- the committed evidence ------------------------------------------------------------------
+
+RUNS = REPO_ROOT / "records" / "training"
+CHECKPOINTS = REPO_ROOT / "artifacts" / "checkpoints"
+MEASUREMENTS = REPO_ROOT / "records" / "measurements" / "render-loss"
+RENDER_FIT = REPO_ROOT / "configs" / "train" / "tiny-render-fit-v1.json"
+RENDER_PROBE = REPO_ROOT / "configs" / "train" / "tiny-render-probe-v1.json"
+STRUCTURE_PROBE = REPO_ROOT / "configs" / "train" / "tiny-structure-probe-v1.json"
+
+
+def committed_run(name: str) -> dict:
+    (path,) = sorted(RUNS.glob(f"*-{name}-v1-*.json"))
+    return json.loads(path.read_text())
+
+
+def committed_log(record: dict) -> list[dict]:
+    path = REPO_ROOT / "records" / record["loss_log"]["file"]
+    assert sha256(path.read_bytes()) == record["loss_log"]["sha256"]
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+@pytest.fixture(scope="module")
+def fitted() -> dict:
+    return committed_run("tiny-render-fit")
+
+
+@pytest.fixture(scope="module")
+def measured() -> dict:
+    (path,) = sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))
+    return json.loads(path.read_text())
+
+
+def test_the_committed_render_fit_is_the_tiny_fit_with_a_render_loss_added_and_nothing_else_changed():
+    ours, theirs = json.loads(RENDER_FIT.read_text()), json.loads(TINY_FIT.read_text())
+    assert set(ours["loss"]) == {"structure", "weights", "render"} and ours["loss"]["weights"]["structure"] == 1.0
+    assert set(ours["fit"]) == {"structure_loss_at_most", "render_loss_at_most"}
+    same = lambda config: {key: value for key, value in config.items() if key not in ("name", "note", "loss", "fit")}  # noqa: E731
+    assert same(ours) == same(theirs)
+    assert ours["loss"]["structure"] == theirs["loss"]["structure"]
+    assert ours["fit"]["structure_loss_at_most"] == theirs["fit"]["structure_loss_at_most"] == 0.01
+
+
+def test_the_two_committed_probes_differ_in_the_render_loss_alone():
+    render, structure = json.loads(RENDER_PROBE.read_text()), json.loads(STRUCTURE_PROBE.read_text())
+    same = lambda config: {key: value for key, value in config.items() if key not in ("name", "note", "loss")}  # noqa: E731
+    assert same(render) == same(structure)
+    assert render["loss"]["structure"] == structure["loss"]["structure"] and set(structure["loss"]) == {"structure"}
+    assert render["loss"]["weights"] == {"structure": 1.0, "render": 0.0}
+    fit = json.loads(RENDER_FIT.read_text())
+    assert {key: render["loss"]["render"][key] for key in ("renderer_check", "scale", "records_per_step")} == {
+        key: fit["loss"]["render"][key] for key in ("renderer_check", "scale", "records_per_step")
+    }
+
+
+def test_the_committed_runs_are_their_committed_configurations_on_the_apple_gpu_path(fitted):
+    for name, path in (("tiny-render-fit", RENDER_FIT), ("tiny-render-probe", RENDER_PROBE), ("tiny-structure-probe", STRUCTURE_PROBE)):
+        record = committed_run(name)
+        assert record["configuration"]["sha256"] == sha256(path.read_bytes())
+        assert record["configuration"]["contents"] == json.loads(path.read_text())
+        assert record["scene_model"]["configuration"]["sha256"] == sha256(SCENE_MODEL.read_bytes())
+        assert record["device"] == "mps" and record["started_from"] == "new weights"
+        assert record["apple_gpu_path"] == {"used": True, "cpu_fallback_allowed": False, "profiled": False}
+        assert sha256((REPO_ROOT / "records" / record["doctor"]["record"]).read_bytes()) == record["doctor"]["sha256"]
+        assert record["passed"] is True
+        assert record["dataset"] == fitted["dataset"]
+    # The same inputs and targets as issue #15's fit, hash for hash.
+    (baseline,) = sorted(RUNS.glob("*-tiny-fit-v1-*.json"))
+    assert fitted["dataset"] == json.loads(baseline.read_text())["dataset"]
+
+
+def test_the_committed_render_fit_used_a_passed_check_of_the_renderer_it_ran(fitted):
+    check = fitted["render"]["renderer_check"]
+    path = REPO_ROOT / check["record"]
+    assert sha256(path.read_bytes()) == check["sha256"]
+    stated = json.loads(path.read_text())
+    assert stated["passed"] is True and stated["training_renderer_stage"] == fitted["render"]["training_renderer_stage"]
+    assert check["same_environment_as_this_run"] is True and stated["doctor"]["environment_id"] == fitted["doctor"]["environment_id"]
+    assert fitted["render"]["scale"] in stated["config"]["scales"]
+    assert fitted["render"]["draws"] == ["rounded rectangle with fill and opacity", "border", "text"]
+
+
+def test_the_committed_render_fit_passed_what_was_written_before_it_ran(fitted, measured):
+    fit = fitted["fit"]
+    new_weights = measured["models"][0]
+    assert new_weights["model"].startswith("new weights of seed 15")
+    assert fit["structure_loss_at_most"] == 0.01 and fit["structure_loss"] <= 0.01
+    # A tenth of what new weights of the same seed measure.
+    assert fit["render_loss_at_most"] == pytest.approx(new_weights["render_loss"] / 10, rel=1e-3)
+    assert fit["render_loss_judged"] is True and fit["render_loss"] <= fit["render_loss_at_most"]
+    assert fitted["passed"] is True and fit["passed"] is True
+    assert fit["render_loss"] == pytest.approx(fit["in_memory_render_loss"], rel=1e-2)
+
+
+def test_the_committed_loss_log_holds_both_losses_and_their_gradient_norms_at_every_step(fitted):
+    log = committed_log(fitted)
+    contents = fitted["configuration"]["contents"]
+    weight, ramp = contents["loss"]["weights"]["render"], contents["loss"]["render"]["ramp_steps"]
+    assert [line["step"] for line in log] == list(range(1, fitted["steps"] + 1)) and fitted["steps"] == 8000
+    for line in log:
+        assert set(line) == set(training.LOG_FIELDS + training.RENDER_LOG_FIELDS)
+        for field in ("loss", "structure_loss", "render_loss", "gradient_norm", "structure_gradient_norm", "render_gradient_norm"):
+            assert math.isfinite(line[field]) and line[field] >= 0
+        assert line["render_weight"] == pytest.approx(training.render_weight(line["step"], weight, ramp))
+        assert line["loss"] == pytest.approx(line["structure_loss"] + line["render_weight"] * line["render_loss"], rel=1e-4, abs=1e-7)
+        assert len(line["rendered"]) == contents["loss"]["render"]["records_per_step"]
+    assert log[0]["render_weight"] == 0.0 and log[ramp]["render_weight"] == weight == log[-1]["render_weight"]
+    assert log[-1]["structure_loss"] < log[0]["structure_loss"] / 100 and log[-1]["render_loss"] < log[0]["render_loss"] / 10
+
+
+def test_the_render_weight_is_the_one_the_rule_gives_from_the_probes_log():
+    """The power of ten nearest the median, over steps 201 to 300 of the
+    probe, of the structure loss's gradient norm over the render loss's."""
+    log = committed_log(committed_run("tiny-render-probe"))
+    ratios = sorted(line["structure_gradient_norm"] / line["render_gradient_norm"] for line in log if 201 <= line["step"] <= 300 and line["render_gradient_norm"] > 0)
+    assert len(ratios) > 90
+    median = (ratios[len(ratios) // 2] + ratios[(len(ratios) - 1) // 2]) / 2
+    assert json.loads(RENDER_FIT.read_text())["loss"]["weights"]["render"] == 10.0 ** round(math.log10(median))
+    # With a weight of zero the render loss was logged and never trained on.
+    assert all(line["render_weight"] == 0.0 and line["loss"] == line["structure_loss"] for line in log)
+
+
+def test_the_committed_runs_hold_the_cost_of_a_step_for_both_arms():
+    render, structure = committed_run("tiny-render-probe"), committed_run("tiny-structure-probe")
+    for record in (render, structure, committed_run("tiny-render-fit")):
+        assert record["timing"]["median_step_seconds"] > 0
+        assert record["memory"]["process_peak_footprint_bytes"] > 0 and record["memory"]["apple_gpu_peak_driver_allocated_bytes"] > 0
+        assert record["conditions"]["power_source"] is not None
+    assert render["timing"]["median_step_seconds"] > structure["timing"]["median_step_seconds"]
+    assert render["memory"]["process_peak_footprint_bytes"] > structure["memory"]["process_peak_footprint_bytes"]
+    assert set(render["timing"]["median_phase_seconds"]) == set(training.RENDER_PHASES)
+
+
+def test_the_structure_only_checkpoint_was_measured_on_the_same_render_loss(measured, fitted):
+    (baseline,) = sorted(RUNS.glob("*-tiny-fit-v1-*.json"))
+    theirs = measured["models"][1]
+    assert theirs["checkpoint_sha256"] == json.loads(baseline.read_text())["checkpoint"]["sha256"]
+    assert theirs["losses_trained_on"] == ["structure"]
+    assert measured["scale"] == fitted["render"]["scale"] and measured["renderer_check"]["sha256"] == fitted["render"]["renderer_check"]["sha256"]
+    assert measured["dataset"] == fitted["dataset"]
+
+
+def test_the_committed_checkpoint_manifest_is_the_one_the_record_names_and_git_ignores_the_weights(fitted):
+    path = CHECKPOINTS / fitted["checkpoint"]["folder"] / "manifest.json"
+    assert sha256(path.read_bytes()) == fitted["checkpoint"]["manifest_sha256"]
+    manifest = json.loads(path.read_text())
+    assert manifest["checkpoint"]["sha256"] == fitted["checkpoint"]["sha256"]
+    assert manifest["training"]["losses"] == ["structure", "render"] and manifest["training"]["started_from"] == "new weights"
+    weights = path.parent / manifest["checkpoint"]["file"]
+    if weights.exists():  # The weights stay on the machine that trained them.
+        assert sha256(weights.read_bytes()) == manifest["checkpoint"]["sha256"]
+
+    def ignored(where: str) -> bool:
+        return subprocess.run(["git", "check-ignore", "-q", where], cwd=REPO_ROOT).returncode == 0
+
+    assert ignored(f"artifacts/checkpoints/{fitted['checkpoint']['folder']}/checkpoint.pt")
+    assert not ignored(f"artifacts/checkpoints/{fitted['checkpoint']['folder']}/manifest.json")
