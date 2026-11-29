@@ -1,7 +1,7 @@
 """The training renderer: a scene's numbers as tensors, drawn so that gradients reach them.
 
-It is PyTorch and nothing else, and it is built in stages. This is stage 2,
-so far: the rounded rectangle with fill and opacity, and the border. `SUPPORT`
+Drawing is PyTorch and nothing else, and it is built in stages. This is stage
+2: the rounded rectangle with fill and opacity, the border, and text. `SUPPORT`
 says, for every primitive of the scene schema, whether it is drawn and which
 attributes receive gradients; `core-ultra renderer check` verifies each of
 those cells and writes the support matrix. A stage is used in training only
@@ -13,13 +13,41 @@ What is drawn, per element, in the order the elements are given:
 - a border in `border_colour`: what lies between the box's outline and the
   outline of the box `border_width` in from every side, whose corner radius
   is smaller by `border_width` and never less than zero. It is the ring the
-  runtime renderer fills, not a stroke.
+  runtime renderer fills, not a stroke;
+- the element's text, in `text_colour` at `type_size`, from a mask (below).
 
-`opacity` multiplies the alpha of the element's own fill and border.
+`opacity` multiplies the alpha of the element's own fill, border and text.
 
-Text and shadows are not drawn (`NOT_DRAWN`). An image from this renderer is
-therefore the runtime renderer's image only for a scene without them, and
+Shadows are not drawn (`NOT_DRAWN`). An image from this renderer is therefore
+the runtime renderer's image only for a scene without them, and
 `renderer check` measures how closely.
+
+Text. The strings are supplied, never predicted, and nothing about which
+glyphs are drawn or where they sit in their line carries a gradient. A text
+is made once into a mask, by `text_of`, and the mask is kept:
+
+- the string is shaped by `typography.shape`, as the runtime renderer shapes
+  it: one font, Inter, at the nearest of its nine weights, at one reference
+  size, with no hinting, so that a line at any type size is that line scaled;
+- a text area's text is one line for each line feed, `LINE_PITCH` line
+  heights apart; any other text is one line. Nothing is wrapped, elided or
+  clipped;
+- the glyphs' outlines, their curves cut into chords no further than
+  `MASK_FLATNESS` of a reference unit from the curve and their overlaps
+  taken out, are filled by Qt's painter into an image of `mask_size` texels
+  to the em. A texel holds, in 8 bits, the share of it the glyphs cover.
+
+`draw` reads the mask as a surface that runs straight between the centres of
+neighbouring texels, and a pixel's cover is the mean of that surface over the
+pixel: exact for the surface, at any type size and any scale, and smooth in
+where the text is and how large. Where a text sits in its element's box is
+the runtime renderer's rule, written again here: a text area's text starts
+half a line height in from the top and left edges; a button's line is centred
+in the box; any other line is centred vertically and starts as far from the
+left edge as it is from the top. Gradients therefore reach the element's `x`
+and `y`, the `height` of an element whose line is centred on it, the `width`
+of a button, the `type_size`, the `text_colour` and the `opacity`. The type
+weight chooses a mask and receives none: it is font choice.
 
 Drawing order. Elements are composited one over the other in the order they
 are given, which `elements_of` takes from the scene's tree: a parent before
@@ -55,12 +83,14 @@ half the box's shorter side, as scene validation bounds it, and past that
 bound it receives no gradient. A box with a width or height at or below zero
 draws nothing. A border width is used from zero up: below zero it draws
 nothing and receives no gradient, and from half the box's shorter side up the
-border fills the whole outline. Colour channels and opacity are used as given;
-the caller keeps them in 0 to 1. `LIMITS` lists what a caller must know.
+border fills the whole outline. A type size at or below zero draws no text.
+Colour channels and opacity are used as given; the caller keeps them in 0 to
+1. `LIMITS` lists what a caller must know.
 """
 
 from __future__ import annotations
 
+import functools
 import math
 from dataclasses import dataclass
 
@@ -71,6 +101,17 @@ from torch import Tensor
 from core_ultra.scene import Scene
 
 STAGE = 2
+# Texels to the em in a text's mask, unless a caller asks for another.
+MASK_SIZE = 128
+# How far, in reference units (hundredths of an em), a chord may be from the
+# glyph's curve it stands for.
+MASK_FLATNESS = 1 / 64
+# Line heights from one line of a text area to the next: the runtime renderer's.
+LINE_PITCH = 1.25
+# The size `typography` shapes at: a reference unit is a hundredth of an em.
+_REFERENCE_SIZE = 100.0
+# The three rules that place a text in its element's box, by role.
+_TEXT_AREA, _BUTTON, _OTHER = 0, 1, 2
 
 # The starting support matrix (spec, "Training renderer"). `gradients` lists
 # the attributes gradients reach; `not_differentiable` those they never will.
@@ -94,9 +135,11 @@ SUPPORT: tuple[dict[str, object], ...] = (
     {
         "primitive": "text",
         "stage": 2,
-        "drawn": False,
-        "gradients": (),
-        "not_differentiable": ("font choice", "shaping", "line wrapping"),
+        "drawn": True,
+        # Position is the element's x and y; its width and height move a text
+        # that is centred on them. Type size is here because its check passes.
+        "gradients": ("x", "y", "width", "height", "text_colour", "opacity", "type_size"),
+        "not_differentiable": ("font choice", "shaping", "line wrapping", "drawing order"),
     },
     {
         "primitive": "shadow",
@@ -124,9 +167,61 @@ LIMITS = (
     "there on; a prediction is kept inside the two bounds to be learned.",
     "A border's corner changes formula where the border width equals the corner radius: the inner outline's "
     "corner is square from there on, and the gradient in either number is one-sided at that point.",
+    "Text is the supplied strings in one font, Inter, at the nearest of nine weights. Which glyphs are drawn, "
+    "where they sit in their line, and the type weight receive no gradient: font choice and shaping are not "
+    "differentiable, and a weight picks one of nine masks.",
+    "Nothing is wrapped, elided or clipped: a text area's text is one line for each line feed and any other text "
+    "is one line, whatever the box's size. Line wrapping is not differentiable because there is none.",
+    "A text's mask holds a fixed number of texels to the em (`MASK_SIZE` unless asked otherwise), 8 bits each, and "
+    "is read as a surface that runs straight between texels, which softens an edge by about a texel: text is a "
+    "little softer than exact cover at every size, and more the fewer texels there are to a pixel.",
+    "A text's position receives a gradient only from pixels where its ink and its target's differ. Along its "
+    "line that points at the target only within about a stroke's width of it, and further off it is the "
+    "gradient of whichever strokes happen to overlap; across its line it points at the target for as long as "
+    "the two lines overlap.",
+    "Where a text sits in its box is the runtime renderer's rule: gradients reach the box's x and y, its height "
+    "where the line is centred on it, and its width for a button only. A line that starts at the left edge of a "
+    "box shorter than a line is high stays at that edge, and its x changes formula there.",
+    "A type size at or below zero draws no text and receives no gradient.",
+    "A character the font has no glyph for cannot be made into a mask: `text_of` raises `typography.TextNotDrawable`.",
+    "A text costs, for each draw, its mask's texels times the image's height and its mask's columns times the "
+    "image's pixels, and a batch holds every mask of every scene in it. Like every element it is drawn over the "
+    "whole image.",
+    "Every element pays for a border and every element with text for its text, whatever their values: a border "
+    "of no width costs what a border costs.",
     "Colour channels and opacity are used as given, in or out of 0 to 1.",
     "Drawing order is the order the elements are given in and receives no gradient.",
 )
+
+
+@dataclass(frozen=True)
+class Text:
+    """One element's supplied text, as `text_of` makes it.
+
+    With any leading batch dimensions, which `draw` meets with the batch
+    dimensions of the element's numbers:
+
+    - `mask`: (..., rows, columns), the share of each texel the glyphs cover,
+      0 to 1, the texels on its four edges empty;
+    - `origin`: (..., 2), the x and y of the mask's top left corner from the
+      top left corner of the text's first line, in reference units;
+    - `advance`: (...), the width of the line in reference units, which
+      centres a button's text;
+    - `line_height`: (...), ascent plus descent in reference units;
+    - `placement`: (..., 3), a one in the place of the rule that places the
+      text: a text area's, a button's, any other's;
+    - `texel`: the side of a texel in reference units.
+
+    A reference unit is a hundredth of an em. None of these receives a
+    gradient: they are the supplied string and the font.
+    """
+
+    mask: Tensor
+    origin: Tensor
+    advance: Tensor
+    line_height: Tensor
+    placement: Tensor
+    texel: float
 
 
 @dataclass(frozen=True)
@@ -141,10 +236,15 @@ class Elements:
     - `corner_radius`: (..., N), in viewport units;
     - `opacity`: (..., N), in 0 to 1;
     - `border_colour`: (..., N, 4), as `fill`;
-    - `border_width`: (..., N), in viewport units.
+    - `border_width`: (..., N), in viewport units;
+    - `text_colour`: (..., N, 4), as `fill`;
+    - `type_size`: (..., N), in viewport units to the em;
+    - `text`: N entries, each element's `Text` or None for an element
+      without text.
 
     The border's two are given together or not at all; without them no
-    element has a border.
+    element has a border. The text's three likewise; without them no element
+    has text.
     """
 
     box: Tensor
@@ -153,10 +253,14 @@ class Elements:
     opacity: Tensor
     border_colour: Tensor | None = None
     border_width: Tensor | None = None
+    text_colour: Tensor | None = None
+    type_size: Tensor | None = None
+    text: tuple[Text | None, ...] | None = None
 
 
-def elements_of(scene: Scene, dtype: torch.dtype = torch.float32, device: torch.device | str = "cpu") -> Elements:
-    """A validated scene's elements as tensors, in the scene's drawing order."""
+def elements_of(scene: Scene, dtype: torch.dtype = torch.float32, device: torch.device | str = "cpu", mask_size: int = MASK_SIZE) -> Elements:
+    """A validated scene's elements as tensors, in the scene's drawing order,
+    each bound element's text as a mask of `mask_size` texels to the em."""
     if not isinstance(scene, Scene):
         raise TypeError("elements_of reads a validated Scene; pass the candidate through scene.validate")
 
@@ -171,7 +275,132 @@ def elements_of(scene: Scene, dtype: torch.dtype = torch.float32, device: torch.
         opacity=tensor([element.style.opacity for element in elements]),
         border_colour=tensor([list(element.style.border_colour) for element in elements]),
         border_width=tensor([element.style.border_width for element in elements]),
+        text_colour=tensor([list(element.style.text_colour) for element in elements]),
+        type_size=tensor([element.style.type_size for element in elements]),
+        text=tuple(
+            None if element.bound is None else text_of(element.bound.text, element.bound.role, element.style.type_weight, dtype, device, mask_size)
+            for element in elements
+        ),
     )
+
+
+def text_of(
+    text: str, role: str, type_weight: float, dtype: torch.dtype = torch.float32, device: torch.device | str = "cpu", mask_size: int = MASK_SIZE
+) -> Text | None:
+    """A supplied string as the mask `draw` draws, or None when it has no ink.
+
+    `role` is the bound element's, which says how the text is laid out and
+    placed in its box: a `text-area`'s is one line for each line feed, a
+    `button`'s is one centred line, any other's one line from the left.
+    `type_weight` picks the font's weight. The mask is made once for each
+    text, weight and `mask_size` and kept.
+    """
+    if not (isinstance(mask_size, int) and not isinstance(mask_size, bool) and 8 <= mask_size <= 512):
+        raise ValueError(f"mask_size is {mask_size!r}; it is a whole number of texels to the em from 8 to 512")
+    lines = tuple(text.split("\n")) if role == "text-area" else (text,)
+    made = _mask(lines, float(type_weight), mask_size)
+    if made is None:
+        return None
+    mask, origin, advance, line_height = made
+    rule = {"text-area": _TEXT_AREA, "button": _BUTTON}.get(role, _OTHER)
+
+    def tensor(values: object) -> Tensor:
+        return torch.tensor(values, dtype=dtype, device=device)
+
+    return Text(
+        mask=torch.from_numpy(mask).to(dtype).to(device) / 255,
+        origin=tensor(origin),
+        advance=tensor(advance),
+        line_height=tensor(line_height),
+        placement=tensor([float(rule == place) for place in (_TEXT_AREA, _BUTTON, _OTHER)]),
+        texel=_REFERENCE_SIZE / mask_size,
+    )
+
+
+@functools.lru_cache(maxsize=1024)
+def _mask(lines: tuple[str, ...], weight: float, mask_size: int) -> tuple[np.ndarray, tuple[float, float], float, float] | None:
+    """The lines' glyphs as cover in 8 bits, shape (rows, columns), with where
+    its top left corner is from the first line's, the first line's advance
+    and the line height, all in reference units. None when nothing has ink.
+
+    This is the only place the training renderer uses Qt, and it runs once
+    for each text: the outlines are `typography`'s, the same the runtime
+    renderer fills, given to Qt's painter as polygons that do not overlap,
+    because it fills those to within about 4 levels of 255 and a curve, or
+    two contours that cross one pixel, to no such bound (issues #37, #40
+    and #41).
+    """
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPolygonF
+
+    from core_ultra import typography
+
+    typography.ensure_gui()
+    line_height = typography.line_height(_REFERENCE_SIZE, weight)
+    outline = QPainterPath()
+    # Filled by winding, as the runtime renderer fills them: the contours of a
+    # variable font's glyphs overlap.
+    outline.setFillRule(Qt.FillRule.WindingFill)
+    for index, line in enumerate(lines):
+        for contour in _chords(typography.shape(line, weight).outline):
+            contour = contour + (0.0, index * LINE_PITCH * line_height)
+            outline.addPolygon(QPolygonF([QPointF(x, y) for x, y in contour.tolist()]))
+            outline.closeSubpath()
+    # The overlaps are taken out before Qt fills: it fills a pixel that two
+    # contours cross too full (issues #40 and #41).
+    outline = outline.simplified()
+    bounds = outline.boundingRect()
+    if outline.isEmpty() or bounds.width() <= 0 or bounds.height() <= 0:
+        return None
+
+    texel = _REFERENCE_SIZE / mask_size
+    # Whole texels around the ink, and one empty texel more on every side.
+    left, top = math.floor(bounds.left() / texel) - 1, math.floor(bounds.top() / texel) - 1
+    columns, rows = math.ceil(bounds.right() / texel) + 1 - left, math.ceil(bounds.bottom() / texel) + 1 - top
+    image = QImage(columns, rows, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(image)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.translate(-left, -top)
+        painter.scale(1 / texel, 1 / texel)
+        painter.fillPath(outline, QColor(255, 255, 255, 255))
+    finally:
+        painter.end()
+    image = image.convertToFormat(QImage.Format.Format_RGBA8888)
+    pixels = np.frombuffer(image.constBits(), dtype=np.uint8).reshape(rows, image.bytesPerLine() // 4, 4)
+    return pixels[:, :columns, 3].copy(), (left * texel, top * texel), typography.shape(lines[0], weight).advance, line_height
+
+
+def _chords(outline: object) -> list[np.ndarray]:
+    """A path of lines and cubic curves as closed polygons, shape (points, 2)
+    each: every curve cut at equal steps into chords none of which is further
+    than `MASK_FLATNESS` from it."""
+    from PySide6.QtGui import QPainterPath
+
+    move, line, curve = QPainterPath.ElementType.MoveToElement, QPainterPath.ElementType.LineToElement, QPainterPath.ElementType.CurveToElement
+    contours: list[list[tuple[float, float]]] = []
+    index, count = 0, outline.elementCount()
+    while index < count:
+        element = outline.elementAt(index)
+        point = (element.x, element.y)
+        if element.type == move:
+            contours.append([point])
+        elif element.type == line:
+            contours[-1].append(point)
+        elif element.type == curve:
+            start = np.array(contours[-1][-1])
+            first, second, end = np.array(point), *(np.array((outline.elementAt(index + more).x, outline.elementAt(index + more).y)) for more in (1, 2))
+            # A cubic cut into n equal steps is within 3/4 of its largest
+            # second difference, over n squared, of its chords.
+            bend = max(np.abs(start - 2 * first + second).max(), np.abs(first - 2 * second + end).max())
+            steps = max(math.ceil(math.sqrt(0.75 * bend / MASK_FLATNESS)), 1)
+            along = (np.arange(1, steps + 1) / steps)[:, None]
+            points = (1 - along) ** 3 * start + 3 * (1 - along) ** 2 * along * first + 3 * (1 - along) * along**2 * second + along**3 * end
+            contours[-1].extend(map(tuple, points.tolist()))
+            index += 2
+        index += 1
+    return [np.array(contour) for contour in contours if len(contour) >= 3]
 
 
 def draw(elements: Elements, viewport: tuple[float, float], scale: float = 1.0) -> Tensor:
@@ -198,6 +427,17 @@ def draw(elements: Elements, viewport: tuple[float, float], scale: float = 1.0) 
             f"border_colour is (..., N, 4) and border_width is (..., N), as box and opacity are; "
             f"got {tuple(border_colour.shape)} and {tuple(border_width.shape)} for a box of {tuple(box.shape)}"
         )
+    text_colour, type_size, text = elements.text_colour, elements.type_size, elements.text
+    if len({text_colour is None, type_size is None, text is None}) != 1:
+        raise ValueError("text_colour, type_size and text are given together or not at all")
+    if text is not None:
+        if text_colour.shape != box.shape or type_size.shape != box.shape[:-1]:
+            raise ValueError(
+                f"text_colour is (..., N, 4) and type_size is (..., N), as box and opacity are; "
+                f"got {tuple(text_colour.shape)} and {tuple(type_size.shape)} for a box of {tuple(box.shape)}"
+            )
+        if len(text) != box.shape[-2]:
+            raise ValueError(f"text has {len(text)} entries for {box.shape[-2]} elements; it has one for each, None where an element has no text")
     if not (isinstance(scale, (int, float)) and math.isfinite(scale) and scale > 0):
         raise ValueError(f"scale is {scale!r}; it is a finite number above zero")
     viewport_width, viewport_height = viewport
@@ -224,7 +464,54 @@ def draw(elements: Elements, viewport: tuple[float, float], scale: float = 1.0) 
             within = (_bounded(round_by, wide, high) - border).clamp(min=0)
             ring = covered - _coverage(centre_x, centre_y, left + border, top + border, wide - 2 * border, high - 2 * border, within)
             image = _over(image, border_colour[..., index, None, None, :], ring * fades)
+        if text is not None and text[index] is not None:
+            # In viewport units: the mask is placed in the element's box, not among the pixels.
+            inked = _text_cover(text[index], box[..., index, :], type_size[..., index], height, width, scale)
+            image = _over(image, text_colour[..., index, None, None, :], inked * fades)
     return image
+
+
+def _text_cover(text: Text, box: Tensor, type_size: Tensor, height: int, width: int, scale: float) -> Tensor:
+    """How much of each pixel the text's ink covers, shape (..., height, width).
+
+    `box` is (..., 4) and `type_size` (...), in viewport units. The mask is a
+    surface that runs straight between the centres of neighbouring texels;
+    a pixel's cover is that surface's mean over the pixel, which is a sum
+    over the mask's rows and columns of a weight for each: how much of the
+    pixel's height lies under each row's part of the surface, and of its
+    width under each column's.
+    """
+    x, y, wide, high = (box[..., part] for part in range(4))
+    drawn = type_size > 0
+    # Viewport units to a reference unit. One, and no text, where there is no size.
+    size = torch.where(drawn, type_size, torch.ones_like(type_size)) / _REFERENCE_SIZE
+    line_height = text.line_height * size
+    inset = (high - line_height) / 2
+    area, button, other = (text.placement[..., rule] for rule in (_TEXT_AREA, _BUTTON, _OTHER))
+    left = x + area * line_height / 2 + button * (wide - text.advance * size) / 2 + other * _from_zero(inset)
+    top = y + area * line_height / 2 + (button + other) * inset
+
+    def weights(pixels: int, corner: Tensor, origin: Tensor, texels: int) -> Tensor:
+        """(..., pixels, texels): the mean, over each pixel along one axis, of
+        each texel's part of the surface."""
+        edges = torch.arange(pixels + 1, dtype=box.dtype, device=box.device) / scale
+        # Each pixel edge, in texels from the centre of the first.
+        at = ((edges - corner[..., None]) / size[..., None] - origin[..., None]) / text.texel - 0.5
+        upto = _tent_upto(at[..., None] - torch.arange(texels, dtype=box.dtype, device=box.device))
+        return (upto[..., 1:, :] - upto[..., :-1, :]) * (scale * size * text.texel)[..., None, None]
+
+    rows, columns = text.mask.shape[-2:]
+    down = weights(height, top, text.origin[..., 1], rows)
+    across = weights(width, left, text.origin[..., 0], columns)
+    return (down @ text.mask @ across.transpose(-1, -2)) * drawn[..., None, None]
+
+
+def _tent_upto(value: Tensor) -> Tensor:
+    """The area, up to `value`, under a tent one high at zero that reaches
+    zero at -1 and 1: what one texel adds to the surface, summed from the
+    left. Smooth, so a text's position has a gradient that does not jump."""
+    value = value.clamp(-1, 1)
+    return torch.where(value < 0, (value + 1) ** 2 / 2, 1 - (1 - value) ** 2 / 2)
 
 
 def _over(image: Tensor, colour: Tensor, cover: Tensor) -> Tensor:

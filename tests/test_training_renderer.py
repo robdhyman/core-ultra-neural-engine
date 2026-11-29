@@ -1,9 +1,10 @@
 """Tests of the training renderer, through its public draw function only.
 
 Every test draws with `training_renderer.draw` (and reads a scene with
-`elements_of`, or an image with `to_rgba8`). The judges are not the renderer:
-finite differences taken here, the runtime renderer's image of the same
-scene, and cover counted from sample points by this file.
+`elements_of`, a string with `text_of`, or an image with `to_rgba8`). The
+judges are not the renderer: finite differences taken here, the runtime
+renderer's image of the same scene, and cover counted from sample points by
+this file.
 """
 
 from __future__ import annotations
@@ -12,9 +13,10 @@ import numpy as np
 import pytest
 import torch
 
-from core_ultra import runtime_renderer, training_renderer
+from core_ultra import runtime_renderer, training_renderer, typography
 from core_ultra import scene as scene_schema
-from core_ultra.training_renderer import Elements, draw, elements_of, to_rgba8
+from core_ultra.documents_adapter import BoundElement
+from core_ultra.training_renderer import Elements, Text, draw, elements_of, text_of, to_rgba8
 
 F64 = torch.float64
 ATTRIBUTES = ("box", "fill", "corner_radius", "opacity")
@@ -756,6 +758,367 @@ def test_a_border_on_the_apple_gpu_path_agrees_with_the_cpu_forward_and_backward
         assert torch.allclose(ours.cpu().double(), theirs, rtol=2e-3, atol=2e-3), attribute
 
 
+# --- text ----------------------------------------------------------------------------------------
+#
+# A row here is (box, role, text, type size, type weight, text colour, opacity):
+# an element with no fill and no border, so that only its text is drawn.
+
+WORDED = (
+    ([4.31, 3.72, 40.44, 16.27], "button", "Open", 14.2, 600, [0.1, 0.2, 0.5, 0.95], 0.97),
+    ([48.53, 4.26, 44.18, 15.09], "row", "Café", 15.1, 400, [0.1, 0.1, 0.12, 0.9], 0.95),
+    ([5.42, 22.63, 86.75, 20.36], "heading", "Żółć gęś", 19.7, 700, [0.3, 0.1, 0.1, 0.96], 0.93),
+    ([4.17, 45.44, 88.3, 20.81], "text-area", "déjà vu\n\n¡Sí!", 6.9, 400, [0.2, 0.2, 0.2, 0.9], 0.9),
+)
+WORDED_PAST_THE_VIEWPORT = (
+    ([-12.42, 9.37, 36.81, 14.26], "label", "Quarter", 13.4, 500, [0.9, 0.3, 0.3, 0.9], 0.9),
+    ([16.33, -9.61, 30.72, 14.44], "button", "Open", 14.6, 600, [0.3, 0.6, 0.3, 0.9], 0.9),
+    ([70.27, 50.66, 40.38, 17.73], "button", "Größe", 16.3, 700, [0.3, 0.3, 0.9, 0.9], 0.9),
+)
+TEXT_VIEWPORT = (96, 68)
+TEXT_ATTRIBUTES = ("box", "opacity", "text_colour", "type_size")
+
+
+def worded(*rows, dtype=F64, device="cpu", mask_size=training_renderer.MASK_SIZE) -> Elements:
+    """Elements from text rows, in the order given."""
+    tensor = lambda values: torch.tensor(values, dtype=dtype, device=device)  # noqa: E731
+    count = len(rows)
+    return Elements(
+        box=tensor([row[0] for row in rows]),
+        fill=tensor([[0.5, 0.5, 0.5, 0.0]] * count),
+        corner_radius=tensor([0.0] * count),
+        opacity=tensor([row[6] for row in rows]),
+        text_colour=tensor([row[5] for row in rows]),
+        type_size=tensor([row[3] for row in rows]),
+        text=tuple(text_of(row[2], row[1], row[4], dtype, device, mask_size) for row in rows),
+    )
+
+
+def worded_scene(viewport, *rows, page=(0.0, 0.0, 0.0, 0.0)) -> scene_schema.Scene:
+    """A validated scene: a root of the colour `page`, and a bound element for each text row."""
+    style = {"fill": [0, 0, 0, 0], "border_colour": [0, 0, 0, 0], "border_width": 0, "corner_radius": 0, "elevation": 0}
+    box = lambda values: dict(zip(("x", "y", "width", "height"), values))  # noqa: E731
+    supplied = [BoundElement(f"text:{index}", row[1], row[2], None, "default", ()) for index, row in enumerate(rows)]
+    items = [{"id": "root", "type": "surface", "parent": None, "box": box([0, 0, *viewport]), "style": {**style, "fill": list(page), "text_colour": [0, 0, 0, 1], "opacity": 1, "type_size": 15, "type_weight": 400}}]
+    for index, (where, _, _, size, weight, colour, opacity) in enumerate(rows):
+        items.append({"id": f"b{index}", "type": "bound", "parent": "root", "box": box(where), "style": {**style, "text_colour": colour, "opacity": opacity, "type_size": size, "type_weight": weight}, "bound": supplied[index].to_json()})
+    return scene_schema.validate({"kind": "scene", "schema_version": 1, "viewport": {"width": viewport[0], "height": viewport[1]}, "elements": items}, supplied, viewport)
+
+
+def text_leaves(given: Elements) -> list[torch.Tensor]:
+    return [getattr(given, name).detach().clone().requires_grad_(True) for name in TEXT_ATTRIBUTES]
+
+
+def with_text(given: Elements, tensors: list[torch.Tensor]) -> Elements:
+    """`given` with these tensors for its box, opacity, text colour and type size."""
+    return Elements(tensors[0], given.fill, given.corner_radius, tensors[1], text_colour=tensors[2], type_size=tensors[3], text=given.text)
+
+
+def drawn_large_and_averaged(scene: scene_schema.Scene, scale: float, times: int = 8) -> np.ndarray:
+    """The runtime renderer's image of the scene drawn `times` as large and
+    averaged down: premultiplied, in levels of 255. What it gets wrong on a
+    pixel of the large image (issue #41) is a small part of a pixel of this one."""
+    large = premultiplied(runtime_renderer.draw(scene, scale * times))
+    height, width = large.shape[0] // times, large.shape[1] // times
+    return large.reshape(height, times, width, times, 4).mean(axis=(1, 3))
+
+
+def centre_of_ink(alpha: np.ndarray) -> tuple[float, float]:
+    rows, columns = np.indices(alpha.shape)
+    return float((columns * alpha).sum() / alpha.sum()), float((rows * alpha).sum() / alpha.sum())
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+def test_text_is_the_supplied_strings_where_the_runtime_renderer_puts_them(scale):
+    """A button's centred line, a line from the left, a heading and a text
+    area with an empty line, against the runtime renderer's own drawing eight
+    times as large and averaged."""
+    scene = worded_scene(TEXT_VIEWPORT, *WORDED)
+    theirs = drawn_large_and_averaged(scene, scale)
+    ours = draw(elements_of(scene, F64), TEXT_VIEWPORT, scale).numpy() * 255
+    assert ours.shape == theirs.shape and theirs[..., 3].max() > 200
+    apart = np.abs(ours - theirs)
+    # A mask softens an edge by about a texel: a few levels on the pixels of an edge.
+    assert apart.mean() < 0.2
+    assert apart.max() < (12 if scale == 1.0 else 24)
+    for index in range(len(WORDED)):
+        alone = worded_scene(TEXT_VIEWPORT, WORDED[index])
+        mine = draw(elements_of(alone, F64), TEXT_VIEWPORT, scale)[..., 3].numpy()
+        placed = centre_of_ink(mine)
+        wanted = centre_of_ink(drawn_large_and_averaged(alone, scale)[..., 3])
+        assert placed == pytest.approx(wanted, abs=0.02), WORDED[index][1]
+
+
+def test_a_scenes_text_is_read_from_its_bound_elements_and_nothing_else_has_any():
+    scene = worded_scene(TEXT_VIEWPORT, *WORDED, page=(1.0, 1.0, 1.0, 1.0))
+    given = elements_of(scene, F64)
+    assert given.text[0] is None and all(isinstance(text, Text) for text in given.text[1:])
+    assert given.type_size.tolist() == [15.0, *[row[3] for row in WORDED]]
+    assert given.text_colour.tolist()[1:] == [list(row[5]) for row in WORDED]
+    # The same texts given as rows, over the same page.
+    with_page = draw(given, TEXT_VIEWPORT)
+    rows = draw(worded(*WORDED), TEXT_VIEWPORT)
+    assert torch.allclose(with_page, rows + (1 - rows[..., 3:]) * 1.0, atol=1e-12)
+
+
+def test_a_string_is_laid_out_by_its_role_and_drawn_at_the_nearest_of_nine_weights():
+    button, label, area = (text_of("Open\nall", role, 400, F64) for role in ("button", "label", "text-area"))
+    assert button.placement.tolist() == [0, 1, 0] and label.placement.tolist() == [0, 0, 1] and area.placement.tolist() == [1, 0, 0]
+    # Only a text area's string is more than one line.
+    assert area.mask.shape[0] > button.mask.shape[0] * 1.5 and area.mask.shape[1] < button.mask.shape[1]
+    assert button.advance.item() == pytest.approx(typography.shape("Open\nall", 400).advance)
+    assert button.line_height.item() == pytest.approx(typography.line_height(100, 400))
+    assert button.texel == 100 / training_renderer.MASK_SIZE
+    # A weight between two of the font's is the nearer one: font choice, with no gradient.
+    assert torch.equal(text_of("Open", "button", 440, F64).mask, text_of("Open", "button", 400, F64).mask)
+    assert text_of("Open", "button", 500, F64).mask.sum() > text_of("Open", "button", 400, F64).mask.sum()
+    assert not any(getattr(button, name).requires_grad for name in ("mask", "origin", "advance", "line_height", "placement"))
+    # The mask's edges are empty, so the ink ends inside it.
+    assert button.mask[0].max() == 0 and button.mask[-1].max() == 0 and button.mask[:, 0].max() == 0 and button.mask[:, -1].max() == 0
+    assert 0 < button.mask.max() <= 1
+
+
+def test_text_without_ink_is_no_text_and_an_element_without_text_is_drawn_as_before():
+    assert text_of("", "button", 400) is None and text_of("   ", "label", 400) is None and text_of("\n\n", "text-area", 400) is None
+    plain = elements(*OVERLAPPING)
+    wordless = Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, text_colour=torch.ones_like(plain.fill), type_size=torch.full_like(plain.opacity, 15.0), text=(None,) * 4)
+    assert torch.equal(draw(wordless, VIEWPORT, 2.0), draw(plain, VIEWPORT, 2.0))
+
+
+def test_text_of_refuses_what_it_cannot_make_a_mask_of():
+    with pytest.raises(typography.TextNotDrawable):
+        text_of("日本語", "label", 400)
+    for mask_size in (0, 4, 1000, 64.0, True):
+        with pytest.raises(ValueError, match="mask_size"):
+            text_of("Open", "button", 400, mask_size=mask_size)
+
+
+def test_text_colour_and_opacity_multiply_the_inks_alpha():
+    row = ([4.0, 4.0, 60.0, 30.0], "button", "Hill", 24.0, 900, [0.2, 0.6, 0.8, 1.0], 1.0)
+    full = draw(worded(row), (68, 38), 2.0)
+    assert full[..., 3].max().item() == pytest.approx(1.0, abs=1e-6)
+    inked = full[..., 3] > 0
+    assert torch.allclose(full[..., :3][inked], full[..., 3:][inked] * torch.tensor([0.2, 0.6, 0.8], dtype=F64), atol=1e-12)
+    half = draw(worded((*row[:6], 0.5)), (68, 38), 2.0)
+    same = draw(worded((*row[:5], [0.2, 0.6, 0.8, 0.5], 1.0)), (68, 38), 2.0)
+    assert torch.allclose(half, same, atol=1e-15) and torch.allclose(half, full / 2, atol=1e-15)
+
+
+def test_text_is_drawn_over_its_own_elements_fill_and_border_and_under_the_next_element():
+    box = [4.0, 4.0, 60.0, 30.0]
+    given = worded((box, "button", "Hill", 24.0, 900, [1.0, 1.0, 1.0, 1.0], 1.0), (box, "label", "", 15.0, 400, [0, 0, 0, 1], 1.0))
+    blue, red = torch.tensor([[0.0, 0.0, 1.0, 1.0], [0.5, 0.5, 0.5, 0.0]], dtype=F64), torch.tensor([[0.5, 0.5, 0.5, 0.0], [1.0, 0.0, 0.0, 1.0]], dtype=F64)
+    assert given.text[1] is None
+    inked = draw(given, (68, 38), 2.0)[..., 3] > 0.999
+    over_fill = draw(Elements(given.box, blue, given.corner_radius, given.opacity, text_colour=given.text_colour, type_size=given.type_size, text=given.text), (68, 38), 2.0)
+    # White ink where the text is, the fill's blue beside it.
+    assert inked.any() and torch.allclose(over_fill[inked], torch.ones_like(over_fill[inked]), atol=2e-3)
+    assert over_fill[10, 10].tolist() == [0, 0, 1, 1]
+    under_next = draw(Elements(given.box, red, given.corner_radius, given.opacity, text_colour=given.text_colour, type_size=given.type_size, text=given.text), (68, 38), 2.0)
+    assert under_next[20, 20].tolist() == [1, 0, 0, 1] and (under_next[..., 1] == 0).all()
+
+
+def test_a_mask_of_more_texels_is_closer_to_the_runtime_renderers_text():
+    """The stated limit: a mask softens an edge by about a texel."""
+    scene = worded_scene(TEXT_VIEWPORT, *WORDED)
+    theirs = drawn_large_and_averaged(scene, 2.0)
+    apart = [np.abs(draw(elements_of(scene, F64, mask_size=mask_size), TEXT_VIEWPORT, 2.0).numpy() * 255 - theirs).max() for mask_size in (32, 64, 128, 256)]
+    assert apart[0] > apart[1] > apart[2] > apart[3]
+    assert apart[0] > 60 and apart[3] < 12
+
+
+@pytest.mark.parametrize("rows", [WORDED, WORDED_PAST_THE_VIEWPORT], ids=["roles", "past the viewport"])
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+def test_a_texts_gradients_agree_with_finite_differences_on_the_cpu_in_64_bit_floats(rows, scale):
+    """Position, colour, opacity and type size, by the test's own differences."""
+    given = worded(*rows)
+    target = draw(worded(*[([x + 0.4, y - 0.3, w + 0.9, h - 0.6], role, text, size + 0.5, weight, [min(c + 0.1, 0.98) for c in colour], opacity - 0.1) for (x, y, w, h), role, text, size, weight, colour, opacity in rows]), TEXT_VIEWPORT, scale)
+    weights = torch.rand(target.shape, generator=torch.Generator().manual_seed(4), dtype=F64) * 2 - 1
+    scalars = {
+        "squared difference from a target image": lambda tensors: ((draw(with_text(given, tensors), TEXT_VIEWPORT, scale) - target) ** 2).sum(),
+        "weighted sum of the image": lambda tensors: (draw(with_text(given, tensors), TEXT_VIEWPORT, scale) * weights).sum(),
+    }
+    for name, scalar in scalars.items():
+        tensors = text_leaves(given)
+        analytic = torch.autograd.grad(scalar(tensors), tensors)
+        numeric = central_differences(scalar, tensors)
+        for attribute, ours, theirs in zip(TEXT_ATTRIBUTES, analytic, numeric):
+            assert theirs.abs().max() > 1e-3, f"{attribute} does not move the {name}"
+            assert torch.allclose(ours, theirs, rtol=1e-6, atol=1e-5), f"{attribute}, {name}: {(ours - theirs).abs().max()}"
+        if rows is WORDED:
+            box = analytic[0]
+            # x and y reach every text. A button's width and height move its
+            # centred line; a text area's lines hang from its corner.
+            assert box[:, :2].abs().min() > 1e-4
+            assert box[0, 2:].abs().min() > 1e-4 and box[3, 2:].abs().max() == 0
+            # A line from the left is centred on its box's height, whatever its width.
+            assert box[1, 2] == 0 and box[1, 3].abs() > 1e-4
+
+
+TEXT_MOVES = {
+    "position": (([4.3, 5.2, 80.4, 22.6], "label", "Quarterly", 18.4, 700, [0.1, 0.1, 0.12, 1], 1.0), ([5.5, 6.1, 80.4, 22.6], "label", "Quarterly", 18.4, 700, [0.1, 0.1, 0.12, 1], 1.0)),
+    "a button's size": (([8.3, 6.6, 68.4, 20.7], "button", "Save all", 15.2, 600, [0.1, 0.1, 0.12, 1], 1.0), ([8.3, 6.6, 70.6, 22.5], "button", "Save all", 15.2, 600, [0.1, 0.1, 0.12, 1], 1.0)),
+    "text colour": (([8.3, 6.6, 74.4, 20.7], "button", "Save all", 15.2, 600, [0.9, 0.2, 0.3, 0.5], 1.0), ([8.3, 6.6, 74.4, 20.7], "button", "Save all", 15.2, 600, [0.2, 0.6, 0.8, 0.95], 1.0)),
+    "opacity": (([8.3, 6.6, 74.4, 20.7], "button", "Save all", 15.2, 600, [0.1, 0.1, 0.12, 1], 0.15), ([8.3, 6.6, 74.4, 20.7], "button", "Save all", 15.2, 600, [0.1, 0.1, 0.12, 1], 0.9)),
+    "type size": (([4.3, 5.2, 84.4, 22.6], "label", "Quarterly", 15.1, 600, [0.1, 0.1, 0.12, 1], 1.0), ([4.3, 5.2, 84.4, 22.6], "label", "Quarterly", 16.3, 600, [0.1, 0.1, 0.12, 1], 1.0)),
+}
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+@pytest.mark.parametrize("name", TEXT_MOVES)
+def test_moving_a_text_toward_its_target_lowers_the_render_loss(name, scale):
+    start, end = (worded(row) for row in TEXT_MOVES[name])
+    target = draw(end, TEXT_VIEWPORT, scale)
+    losses = []
+    for step in range(9):
+        along = step / 8
+        tensors = [(getattr(start, attribute) * (1 - along) + getattr(end, attribute) * along).requires_grad_(True) for attribute in TEXT_ATTRIBUTES]
+        loss = (draw(with_text(start, tensors), TEXT_VIEWPORT, scale) - target).abs().mean()
+        losses.append(loss.item())
+        if step < 8:
+            found = torch.autograd.grad(loss, tensors)
+            toward = sum((gradient * (getattr(end, attribute) - getattr(start, attribute))).sum() for attribute, gradient in zip(TEXT_ATTRIBUTES, found))
+            assert toward.item() < 0, f"at step {step} the gradient does not point toward the target"
+    assert all(later < earlier for earlier, later in zip(losses, losses[1:])), losses
+    assert losses[-1] == 0.0
+
+
+def test_gradient_descent_on_the_render_loss_brings_a_line_onto_its_target_and_to_its_size():
+    """From a stroke's width off and a little too small: the box's position
+    and the type size are learned, in the target's own colour."""
+    target_row = ([10.3, 9.6, 70.2, 22.4], "label", "Quarterly", 16.0, 600, [0.1, 0.1, 0.12, 1.0], 1.0)
+    target = draw(worded(target_row), TEXT_VIEWPORT)
+    given = worded(([9.2, 10.5, 70.2, 22.4], *target_row[1:3], 15.2, *target_row[4:]))
+    box, opacity, colour, size = text_leaves(given)
+    loss = lambda: (draw(with_text(given, [box, opacity, colour, size]), TEXT_VIEWPORT) - target).abs().mean()  # noqa: E731
+    first = loss().item()
+    optimiser = torch.optim.Adam([box, size], lr=0.03)
+    schedule = torch.optim.lr_scheduler.StepLR(optimiser, step_size=300, gamma=0.2)
+    for _ in range(900):
+        optimiser.zero_grad()
+        loss().backward()
+        optimiser.step()
+        schedule.step()
+    assert loss().item() < first / 10
+    assert size.item() == pytest.approx(16.0, abs=0.1)
+    # Where the line is drawn, which is what the image can teach: it starts
+    # as far from the box's left edge as it is from the top, and its middle
+    # is on the middle of the box's height. The box's own numbers are free
+    # to share that between them.
+    line_height = lambda type_size: typography.line_height(100, 600) * type_size / 100  # noqa: E731
+    left = (box[0, 0] + (box[0, 3] - line_height(size)) / 2).item()
+    assert left == pytest.approx(10.3 + (22.4 - line_height(16.0)) / 2, abs=0.1)
+    assert (box[0, 1] + box[0, 3] / 2).item() == pytest.approx(9.6 + 22.4 / 2, abs=0.1)
+
+
+def test_a_text_that_does_not_touch_its_target_has_no_gradient_in_its_box():
+    """Moving it changes which pixels differ and not how much. A button's
+    width and height only move its line, so they have none either. Its type
+    size, colour and opacity change how much ink there is."""
+    target = draw(worded(([50.7, 40.3, 40.6, 16.27], "button", "Save", 14.2, 600, [0.1, 0.1, 0.12, 1], 0.9)), TEXT_VIEWPORT)
+    given = worded(([4.3, 4.45, 40.6, 16.27], "button", "Save", 14.2, 600, [0.1, 0.1, 0.12, 1], 0.9))
+    tensors = text_leaves(given)
+    loss = (draw(with_text(given, tensors), TEXT_VIEWPORT) - target).abs().mean()
+    assert [state(loss, number) for number in tensors] == ["zero", "non-zero", "non-zero", "non-zero"]
+    # Zero, and yet the image depends on where the text is.
+    weights = torch.rand(target.shape, generator=torch.Generator().manual_seed(1), dtype=F64)
+    assert state((draw(with_text(given, tensors), TEXT_VIEWPORT) * weights).sum(), tensors[0]) == "non-zero"
+    # The same loss with the box cut out of the computation is something else.
+    cut = [tensors[0].detach(), *tensors[1:]]
+    assert state((draw(with_text(given, cut), TEXT_VIEWPORT) - target).abs().mean(), tensors[0]) == "disconnected"
+
+
+def test_text_under_an_opaque_element_or_without_opacity_alpha_or_size_has_zero_gradients():
+    row = ([12.4, 9.3, 44.6, 16.2], "button", "Save", 14.2, 600, [0.1, 0.1, 0.12, 1.0], 0.9)
+    target = draw(worded(([13.1, 9.9, 44.6, 16.2], *row[1:])), TEXT_VIEWPORT)
+
+    def states(given: Elements, extra: Elements | None = None) -> list[str]:
+        tensors = text_leaves(given)
+        drawn = with_text(given, tensors)
+        if extra is not None:
+            join = lambda name: None if getattr(drawn, name) is None else torch.cat([getattr(drawn, name), getattr(extra, name)])  # noqa: E731
+            drawn = Elements(join("box"), join("fill"), join("corner_radius"), join("opacity"), text_colour=join("text_colour"), type_size=join("type_size"), text=(*drawn.text, *extra.text))
+        loss = (draw(drawn, TEXT_VIEWPORT) - target).abs().mean()
+        return [state(loss, number) for number in tensors]
+
+    cover = worded(([6.2, 4.1, 80.5, 40.6], "label", "", 15.0, 400, [0, 0, 0, 1], 1.0))
+    cover = Elements(cover.box, torch.tensor([[0.2, 0.4, 0.8, 1.0]], dtype=F64), cover.corner_radius, cover.opacity, text_colour=cover.text_colour, type_size=cover.type_size, text=cover.text)
+    assert states(worded(row), cover) == ["zero", "zero", "zero", "zero"]
+    assert states(worded((*row[:6], 0.0))) == ["zero", "non-zero", "zero", "zero"]
+    assert states(worded((*row[:5], [0.1, 0.1, 0.12, 0.0], 0.9))) == ["zero", "zero", "non-zero", "zero"]
+    # A type size at or below zero draws no text: a stated limit, with no gradient to leave it by.
+    for size in (0.0, -3.0):
+        assert states(worded((*row[:3], size, *row[4:]))) == ["zero", "zero", "zero", "zero"]
+        assert draw(worded((*row[:3], size, *row[4:])), TEXT_VIEWPORT).abs().max() == 0
+
+
+def test_no_number_of_a_text_gives_a_gradient_that_is_not_finite():
+    rows = (
+        ([4.3, 5.2, 40.6, 9.4], "label", "Low box", 16.0, 400, [0.1, 0.1, 0.12, 1.0], 1.0),
+        ([6.0, 20.0, 0.0, 8.0], "button", "No width", 12.0, 500, [0.1, 0.1, 0.12, 1.0], 1.0),
+        ([8.0, 30.0, 30.0, -4.0], "label", "Negative", 12.0, 500, [0.1, 0.1, 0.12, 1.0], 1.0),
+        ([20.0, 40.0, 30.0, 12.0], "button", "Nothing", 0.0, 500, [0.1, 0.1, 0.12, 1.0], 1.0),
+        ([40.0, 50.0, 30.0, 12.0], "text-area", "Tiny\ntext", 0.01, 500, [0.1, 0.1, 0.12, 1.0], 0.0),
+        ([50.0, 10.0, 30.0, 12.0], "label", "Huge", 400.0, 900, [0.1, 0.1, 0.12, 1.0], 1.0),
+    )
+    for dtype in (F64, torch.float32):
+        given = worded(*rows, dtype=dtype)
+        tensors = text_leaves(given)
+        image = draw(with_text(given, tensors), TEXT_VIEWPORT)
+        assert torch.isfinite(image).all() and image.min() >= 0 and image.max() <= 1 + 1e-4
+        for gradient in torch.autograd.grad((image**2).sum(), tensors):
+            assert torch.isfinite(gradient).all()
+
+
+def test_scenes_with_text_in_a_batch_are_drawn_as_they_are_alone():
+    """A batch's masks are padded to one size for each element; its other
+    numbers of a text are stacked."""
+    first, second = worded(*WORDED[:2]), worded(*WORDED[2:])
+    texts = []
+    for one, other in zip(first.text, second.text):
+        rows, columns = max(one.mask.shape[0], other.mask.shape[0]), max(one.mask.shape[1], other.mask.shape[1])
+        padded = [torch.nn.functional.pad(text.mask, (0, columns - text.mask.shape[1], 0, rows - text.mask.shape[0])) for text in (one, other)]
+        texts.append(Text(torch.stack(padded), *(torch.stack([getattr(one, name), getattr(other, name)]) for name in ("origin", "advance", "line_height", "placement")), one.texel))
+    stack = lambda name: torch.stack([getattr(first, name), getattr(second, name)])  # noqa: E731
+    together = Elements(stack("box"), stack("fill"), stack("corner_radius"), stack("opacity"), text_colour=stack("text_colour"), type_size=stack("type_size"), text=tuple(texts))
+    batch = draw(together, TEXT_VIEWPORT, 2.0)
+    assert batch.shape == (2, 136, 192, 4)
+    assert torch.allclose(batch[0], draw(first, TEXT_VIEWPORT, 2.0), atol=1e-12)
+    assert torch.allclose(batch[1], draw(second, TEXT_VIEWPORT, 2.0), atol=1e-12)
+
+
+def test_draw_refuses_text_it_cannot_read():
+    good = worded(*WORDED)
+    with pytest.raises(ValueError, match="together or not at all"):
+        draw(Elements(good.box, good.fill, good.corner_radius, good.opacity, text=good.text), TEXT_VIEWPORT)
+    with pytest.raises(ValueError, match="together or not at all"):
+        draw(Elements(good.box, good.fill, good.corner_radius, good.opacity, text_colour=good.text_colour, type_size=good.type_size), TEXT_VIEWPORT)
+    with pytest.raises(ValueError, match="type_size is"):
+        draw(Elements(good.box, good.fill, good.corner_radius, good.opacity, text_colour=good.text_colour, type_size=good.type_size[:2], text=good.text), TEXT_VIEWPORT)
+    with pytest.raises(ValueError, match="one for each"):
+        draw(Elements(good.box, good.fill, good.corner_radius, good.opacity, text_colour=good.text_colour, type_size=good.type_size, text=good.text[:2]), TEXT_VIEWPORT)
+
+
+@needs_apple_gpu
+@pytest.mark.parametrize("rows", [WORDED, WORDED_PAST_THE_VIEWPORT], ids=["roles", "past the viewport"])
+def test_text_on_the_apple_gpu_path_agrees_with_the_cpu_forward_and_backward(rows):
+    for scale in (1.0, 2.0):
+        with torch.no_grad():
+            on_gpu = draw(worded(*rows, dtype=torch.float32, device="mps"), TEXT_VIEWPORT, scale)
+            on_cpu = draw(worded(*rows), TEXT_VIEWPORT, scale)
+        assert on_gpu.device.type == "mps" and on_gpu.dtype == torch.float32
+        assert (on_gpu.cpu().double() - on_cpu).abs().max().item() < 1e-4
+    given = worded(*rows)
+    target = draw(worded(*[([x + 0.4, y - 0.3, w, h], role, text, size + 0.5, weight, colour, opacity - 0.1) for (x, y, w, h), role, text, size, weight, colour, opacity in rows]), TEXT_VIEWPORT)
+    on_cpu = text_leaves(given)
+    wanted = torch.autograd.grad(((draw(with_text(given, on_cpu), TEXT_VIEWPORT) - target) ** 2).sum(), on_cpu)
+    given = worded(*rows, dtype=torch.float32, device="mps")
+    on_gpu = text_leaves(given)
+    found = torch.autograd.grad(((draw(with_text(given, on_gpu), TEXT_VIEWPORT) - target.float().to("mps")) ** 2).sum(), on_gpu)
+    for attribute, ours, theirs in zip(TEXT_ATTRIBUTES, found, wanted):
+        assert ours.device.type == "mps"
+        assert torch.allclose(ours.cpu().double(), theirs, rtol=2e-3, atol=2e-3), attribute
+
+
 # --- what the module says of itself -----------------------------------------------------------
 
 
@@ -768,7 +1131,17 @@ def test_the_starting_support_matrix_names_every_primitive_and_claims_only_what_
     border = rows["border"]
     assert border["drawn"] and border["stage"] == 2
     assert border["gradients"] == ("border_width", "border_colour", "x", "y", "width", "height", "corner_radius", "opacity")
-    for name in ("text", "shadow"):
-        assert not rows[name]["drawn"] and rows[name]["gradients"] == ()
-    assert training_renderer.NOT_DRAWN == ("text", "shadow")
+    text = rows["text"]
+    assert text["drawn"] and text["stage"] == 2
+    assert text["gradients"] == ("x", "y", "width", "height", "text_colour", "opacity", "type_size")
+    # Font choice, shaping and line wrapping are stated as not differentiable.
+    assert text["not_differentiable"][:3] == ("font choice", "shaping", "line wrapping")
+    assert not rows["shadow"]["drawn"] and rows["shadow"]["gradients"] == ()
+    assert training_renderer.NOT_DRAWN == ("shadow",)
     assert training_renderer.STAGE == 2
+
+
+def test_the_limits_of_text_are_written_down():
+    limits = " ".join(training_renderer.LIMITS)
+    for stated in ("one font, Inter", "nine weights", "type weight receive no gradient", "Nothing is wrapped, elided or clipped", "texels to the em", "stroke's width", "runtime renderer's rule", "type size at or below zero", "no glyph"):
+        assert stated in limits, stated

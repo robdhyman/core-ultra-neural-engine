@@ -19,7 +19,7 @@ import pytest
 import torch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v2.json"
+CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v3.json"
 STAGE_ONE_CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v1.json"
 RECTANGLE = "rounded rectangle with fill and opacity"
 ATTRIBUTES = ["x", "y", "width", "height", "corner_radius", "fill", "opacity"]
@@ -28,14 +28,16 @@ ATTRIBUTES = ["x", "y", "width", "height", "corner_radius", "fill", "opacity"]
 MATRIX = {
     RECTANGLE: (1, ATTRIBUTES),
     "border": (2, ["border_width", "border_colour", "x", "y", "width", "height", "corner_radius", "opacity"]),
+    "text": (2, ["x", "y", "width", "height", "text_colour", "opacity", "type_size"]),
 }
 CHECKED = {
     RECTANGLE: ATTRIBUTES,
     "border": ["x", "y", "width", "height", "corner_radius", "opacity", "border_colour", "border_width"],
-    "together": ["x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width"],
+    "text": ["x", "y", "width", "height", "opacity", "text_colour", "type_size"],
+    "together": ["x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width", "text_colour", "type_size"],
 }
-NOT_DRAWN = {"text": 2, "shadow": 3}
-ON_KINKS = ["square-corners", "whole-numbers", "border-square", "border-whole-numbers", "panels-on-whole-numbers"]
+NOT_DRAWN = {"shadow": 3}
+ON_KINKS = ["square-corners", "whole-numbers", "border-square", "border-whole-numbers", "panels-on-whole-numbers", "text-in-a-low-box", "workspace-on-whole-numbers"]
 needs_apple_gpu = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="PyTorch reports no usable Apple GPU")
 
 
@@ -65,7 +67,7 @@ def small_config() -> dict:
     zero-gradient case for each drawn primitive, at one scale."""
     config = json.loads(CONFIG.read_text())
     config["scales"] = [1]
-    config["scenes"] = [entry for entry in config["scenes"] if entry["name"] in ("one-rounded", "border-alone")]
+    config["scenes"] = [entry for entry in config["scenes"] if entry["name"] in ("one-rounded", "border-alone", "text-alone")]
     for group in ("moves", "zero_gradients"):
         config[group] = [next(entry for entry in config[group] if entry["primitive"] == primitive) for primitive in MATRIX]
     return config
@@ -113,10 +115,19 @@ def test_the_support_matrix_lists_each_primitive_whether_it_is_drawn_and_its_gra
         row = matrix[name]
         assert row["drawn"] is False and row["stage"] == stage
         assert row["attributes"] == [] and row["drawn_verified"] is None
-    assert matrix["text"]["not_differentiable"] == ["font choice", "shaping", "line wrapping"]
+    assert matrix["text"]["not_differentiable"] == ["font choice", "shaping", "line wrapping", "drawing order"]
     assert record["not_drawn"] == list(NOT_DRAWN)
     assert any("past half the box's shorter side" in limit for limit in record["limits"])
     assert any("border width below zero" in limit for limit in record["limits"])
+
+
+def test_the_record_says_what_text_is_drawn_from_and_writes_its_limits_down(record):
+    text = record["text"]
+    assert text["font"] == "Inter" and text["weights"] == [100, 200, 300, 400, 500, 600, 700, 800, 900]
+    assert text["mask_texels_to_the_em"] == 128 and text["mask_bits"] == 8
+    limits = " ".join(record["limits"])
+    for stated in ("font choice and shaping are not differentiable", "Line wrapping is not differentiable", "type weight receive no gradient", "texels to the em", "stroke's width"):
+        assert stated in limits, stated
 
 
 @needs_apple_gpu
@@ -133,15 +144,22 @@ def test_every_cell_of_every_drawn_primitive_is_verified_on_the_cpu_and_on_the_a
 
 def test_each_primitive_has_scenes_of_its_own_that_draw_it_alone(record):
     """What verifies a primitive's cells is that primitive's own drawing: a
-    border's scenes have no fill, and the rounded rectangle's no border."""
+    border's scenes have no fill and no text, a text's no fill and no border,
+    and the rounded rectangle's neither border nor text."""
     scenes = record["config"]["scenes"]
     assert {entry["primitive"] for entry in scenes} == {*MATRIX, "together"}
     for entry in scenes:
         for item in entry["elements"]:
-            if entry["primitive"] == RECTANGLE:
-                assert item.get("border_width", 0) == 0
-            elif entry["primitive"] != "together":
-                assert item["fill"][3] == 0
+            if entry["primitive"] == "together":
+                continue
+            assert (item["fill"][3] == 0) == (entry["primitive"] != RECTANGLE) or item["fill"][3] == 0
+            assert (item.get("border_width", 0) != 0) <= (entry["primitive"] == "border")
+            assert bool(item.get("text")) <= (entry["primitive"] == "text")
+        if entry["primitive"] == "text":
+            assert any(item.get("text") for item in entry["elements"])
+    # The scenes that draw everything draw each primitive on one element at least.
+    for entry in (entry for entry in scenes if entry["name"].startswith("workspace")):
+        assert any(item["fill"][3] > 0 and item.get("border_width", 0) > 0 and item.get("text") for item in entry["elements"])
     for primitive in MATRIX:
         mine = [entry for entry in scenes if entry["primitive"] == primitive]
         # Finite differences, edges on whole numbers, and elements past the viewport's edges.
@@ -164,6 +182,8 @@ def test_finite_differences_cover_every_attribute_of_every_scene_not_on_kinks(re
         for scale in record["config"]["scales"]
         for scalar in ("squared_difference_from_target", "weighted_sum")
         for attribute in CHECKED[entry["primitive"]]
+        # A scene that draws several primitives is compared in the numbers of those it has.
+        if entry["primitive"] != "together" or attribute in ATTRIBUTES or attribute.startswith("border") or any(item.get("text") for item in entry["elements"])
     }
     for row in section["rows"]:
         assert row["passed"] is True
@@ -188,6 +208,7 @@ def test_the_apple_gpu_path_is_run_forward_and_backward_and_its_fallbacks_are_li
     assert {row["scene"] for row in gpu["backward"]} == set(scenes) - set(ON_KINKS)
     for primitive, attributes in CHECKED.items():
         assert {row["attribute"] for row in gpu["backward"] if row["primitive"] == primitive} == set(attributes)
+    assert {row["attribute"] for row in gpu["backward"] if row["scene"] == "panels"} == set(CHECKED["together"]) - {"text_colour", "type_size"}
     assert all(row["passed"] for row in gpu["backward"])
 
 
@@ -230,6 +251,30 @@ def test_a_border_of_no_width_has_a_gradient_in_its_width_and_none_in_its_colour
     assert apart["x"]["image_depends_on_it"] is True
 
 
+def test_a_texts_box_has_no_gradient_where_the_placing_rule_does_not_use_it(record):
+    """Legitimate zeros of the rule that places a text, each in the computation."""
+    cases = {(row["name"], row["scale"]): {cell["attribute"]: cell for cell in row["attributes"]} for row in record["zero_gradients"]}
+    apart = cases[("text-without-overlap", 1)]
+    assert [apart[name]["state"] for name in CHECKED["text"]] == ["zero", "zero", "zero", "zero", "non-zero", "non-zero", "non-zero"]
+    assert apart["x"]["image_depends_on_it"] is True and apart["x"]["state_when_cut_out"] == "disconnected"
+    line = cases[("a-line-from-the-left", 2)]
+    assert line["width"]["state"] == "zero" and line["width"]["image_depends_on_it"] is False
+    assert {line[name]["state"] for name in CHECKED["text"] if name != "width"} == {"non-zero"}
+    area = cases[("a-text-area", 1)]
+    assert [area[name]["state"] for name in ("x", "y", "width", "height", "type_size")] == ["non-zero", "non-zero", "zero", "zero", "non-zero"]
+
+
+def test_type_size_passes_its_own_check(record):
+    """The spec lists type size among text's gradients only if its check
+    passes: finite differences, the Apple GPU path, a move and the zero cases."""
+    rows = [row for row in record["finite_differences"]["rows"] if row["primitive"] == "text" and row["attribute"] == "type_size"]
+    assert len(rows) >= 8 and all(row["passed"] and row["largest_gradient"] > 1e-3 for row in rows)
+    (cell,) = [cell for cell in record["support_matrix"][2]["attributes"] if cell["attribute"] == "type_size"]
+    assert cell["finite_differences_on_cpu"] is True
+    moves = [row for row in record["moves"] if row["name"] == "type-size"]
+    assert len(moves) == len(record["config"]["scales"]) and all(row["passed"] for row in moves)
+
+
 def test_agreement_with_the_runtime_renderer_is_reported_for_every_valid_scene(record):
     agreement = record["agreement"]
     assert agreement["scenes_left_out"] == [entry["name"] for entry in record["config"]["scenes"] if entry.get("leaves_viewport")]
@@ -244,9 +289,9 @@ def test_agreement_with_the_runtime_renderer_is_reported_for_every_valid_scene(r
         # The two renderers differ on a few pixels of a corner or a thin border and nowhere else.
         assert row["training_against_runtime"]["mean_absolute_difference"] < 1
         assert row["training_against_runtime"]["share_of_pixels_over_16"] < 0.03
-        # The training renderer's own error: a small corner's few pixels.
+        # The training renderer's own error: a small corner's few pixels, and the softness of a text's mask.
         assert row["training_against_exact_cover"]["mean_absolute_difference"] < 0.25
-        assert row["training_against_exact_cover"]["largest_difference"] < 20
+        assert row["training_against_exact_cover"]["largest_difference"] < (40 if row["primitive"] == "text" else 20)
     assert agreement["overall"]["scenes_drawn"] == len(agreement["rows"])
 
 
@@ -275,6 +320,7 @@ def test_the_text_report_shows_the_matrix_the_checks_and_what_is_not_drawn(run):
     lines = [line.strip() for line in out.splitlines()]
     assert [line for line in lines if line in (*MATRIX, "together")] == [*MATRIX, "together"]
     assert f"Not drawn by this stage, so not compared: {', '.join(NOT_DRAWN)}" in out
+    assert "Inter at 9 weights, from masks of 128 texels to the em" in out
 
 
 # --- other outputs, refusals and failures ----------------------------------------------
@@ -359,11 +405,17 @@ def test_a_configuration_that_cannot_be_used_exits_2_with_every_problem_and_writ
     config = small_config()
     config["scenes"][0]["elements"][0].update({"border_colour": [0, 0, 0, 1], "border_width": 2})
     config["scenes"][1]["elements"][0]["fill"] = [1, 1, 1, 1]
+    config["scenes"][1]["elements"][0]["text"] = "Save"
+    config["scenes"][2]["elements"][1]["border_width"] = 1
     config["moves"][0]["primitive"] = "shadow"
+    config["moves"][2]["to"]["text"] = "Another"
     result = run_cli("renderer", "check", "--config", write(folder, "not-alone.json", config), "--records", folder / "bad-records")
     assert result.returncode == 2
     assert "has a border in a scene about the rounded rectangle" in result.stderr
     assert "has a fill in a scene about the border alone" in result.stderr
+    assert "has text in a scene about the border" in result.stderr
+    assert "has a border in a scene about the text" in result.stderr
+    assert "from and to do not have the same text, role and type_weight" in result.stderr
     assert "primitive is 'shadow'; it is one of" in result.stderr
 
     # The stage 1 configuration is kept as it was, and says it is of another stage.

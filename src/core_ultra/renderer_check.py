@@ -2,13 +2,14 @@
 
 A stage of the training renderer is used in training only after this passes.
 The check draws the known scenes of a check configuration
-(`configs/renderer/check-v2.json`) through `training_renderer.draw` and
+(`configs/renderer/check-v3.json`) through `training_renderer.draw` and
 nothing else of that module, and writes one record.
 
 Every scene, move and zero-gradient case names the primitive it is about. A
 scene about one primitive draws that primitive alone: a border's scene has
-no fill, so that what is measured there, and what verifies that primitive's
-cells of the support matrix, is that primitive's own drawing. A scene marked
+no fill and a text's neither fill nor border, so that what is measured there,
+and what verifies that primitive's cells of the support matrix, is that
+primitive's own drawing. A scene marked
 `together` draws every primitive at once; it must pass, and verifies no cell.
 The record holds:
 
@@ -32,8 +33,10 @@ The record holds:
 - **Agreement.** Each valid scene is drawn by the runtime renderer too, and
   both are compared with exact cover: the same compositing with each pixel's
   cover counted from sample points, by code that shares nothing with either
-  renderer. Differences are in levels of 255 over premultiplied
-  RGBA, reported for each scene and summed up for each primitive.
+  renderer. Text is counted from the glyphs' outlines, which both renderers
+  are given, placed by the runtime renderer's stated rule. Differences are in
+  levels of 255 over premultiplied RGBA, reported for each scene and summed
+  up for each primitive.
 - **Support matrix.** Each primitive: whether it is drawn, which attributes
   receive gradients, and whether each cell was verified by this run, in the
   scenes of that primitive. A drawn primitive with a cell not verified fails
@@ -61,16 +64,17 @@ from core_ultra import apple_gpu_path, doctor
 
 KIND = "renderer-check"
 SCHEMA_VERSION = 2
-DEFAULT_CONFIG = Path("configs") / "renderer" / "check-v2.json"
+DEFAULT_CONFIG = Path("configs") / "renderer" / "check-v3.json"
 DEFAULT_RECORDS_ROOT = Path("records")
 CHECKS_DIR = Path("renderer")
 RECTANGLE = "rounded rectangle with fill and opacity"
 TOGETHER = "together"
 # Every number of an element a gradient is taken in, and the tensor of an
 # `Elements` that holds it.
-ATTRIBUTES = ("x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width")
-_TENSORS = ("box", "fill", "corner_radius", "opacity", "border_colour", "border_width")
+ATTRIBUTES = ("x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width", "text_colour", "type_size")
+_TENSORS = ("box", "fill", "corner_radius", "opacity", "border_colour", "border_width", "text_colour", "type_size")
 _BOX = ("x", "y", "width", "height")
+_CHORDS_TO_A_UNIT = 64
 SCALARS = {
     "squared_difference_from_target": "the sum of (image - target image) squared over every channel of every pixel",
     "weighted_sum": "the sum of the image times fixed pseudo-random weights in -1 to 1",
@@ -91,7 +95,10 @@ DEFINITIONS = {
     "exact_cover": (
         "each pixel's cover by each element's outline counted from exact_cover_samples sample points, no two in one "
         "column or row of the pixel; a border's cover is the points inside the outline and not inside the outline "
-        "one border width in; then composited as both renderers composite; computed here with numpy"
+        "one border width in; a text's is the points inside its glyphs' outlines by the non-zero winding rule, the "
+        "outlines being those typography.shape gives, each curve cut here into chords no further than "
+        f"1/{_CHORDS_TO_A_UNIT} of a reference unit from it, and the lines placed by runtime_renderer.text_lines; then "
+        "composited as both renderers composite; computed here with numpy"
     ),
     "primitive": (
         "what a scene, a move or a zero-gradient case is about. A scene about one primitive draws that primitive "
@@ -115,7 +122,9 @@ _STYLE_DEFAULTS = {
     "type_weight": 400,
 }
 _ELEMENT_KEYS = {"box", "fill", "corner_radius", "opacity"}
-_BORDER_DEFAULTS = {"border_colour": [0, 0, 0, 0], "border_width": 0}
+# What an element of a configuration has when it does not say: no border, and
+# no text. With a `text` it is a bound element of that `role`.
+_DEFAULTS = {"border_colour": [0, 0, 0, 0], "border_width": 0, "text_colour": [0, 0, 0, 1], "type_size": 15, "type_weight": 400, "text": "", "role": "label"}
 _CASE_TIMEOUT_SECONDS = 600
 
 
@@ -198,7 +207,10 @@ def load_config(path: str | Path) -> dict[str, Any]:
         if not (isinstance(entry.get("steps"), int) and entry["steps"] >= 2):
             problems.append(f"{label}: steps is not a whole number of at least 2")
         ends = [entry.get("from"), entry.get("to")] + ([entry["backdrop"]] if "backdrop" in entry else [])
-        problems += [f"{label}: {problem}" for problem in _primitive_problems(entry) + _element_problems(ends)]
+        found = _primitive_problems(entry) + _element_problems(ends)
+        if not found and any(_with_defaults(entry["from"])[name] != _with_defaults(entry["to"])[name] for name in ("text", "role", "type_weight")):
+            found.append("from and to do not have the same text, role and type_weight; they are supplied and do not move")
+        problems += [f"{label}: {problem}" for problem in found]
     for index, entry in enumerate(config.get("zero_gradients", [])):
         label = f"zero gradient {entry.get('name', index)!r}" if isinstance(entry, dict) else f"zero gradient {index}"
         if not (isinstance(entry, dict) and isinstance(entry.get("name"), str) and _viewport(entry.get("viewport"))):
@@ -210,6 +222,8 @@ def load_config(path: str | Path) -> dict[str, Any]:
             continue
         if len(entry["elements"]) != len(entry["target"]):
             problems.append(f"{label}: elements and target are not the same number of elements")
+        if any(_with_defaults(ours)[name] != _with_defaults(theirs)[name] for ours, theirs in zip(entry["elements"], entry["target"]) for name in ("text", "role", "type_weight")):
+            problems.append(f"{label}: elements and target do not have the same texts, roles and type weights")
         if not (isinstance(entry.get("element"), int) and 0 <= entry["element"] < len(entry["elements"])):
             problems.append(f"{label}: element is not the index of one of its elements")
         stated = list(entry.get("zero", [])) + list(entry.get("non_zero", []))
@@ -251,6 +265,17 @@ def _primitive(entry: dict[str, Any]) -> str:
     return entry.get("primitive", RECTANGLE)
 
 
+def _scene_attributes(entry: dict[str, Any]) -> tuple[str, ...]:
+    """The attributes a scene's gradients are compared in: its primitive's,
+    and for a scene that draws several at once those of the primitives its
+    elements have, so that a number nothing is drawn from is not compared."""
+    if _primitive(entry) != TOGETHER:
+        return attributes_of(_primitive(entry))
+    items = [_with_defaults(item) for item in entry["elements"]]
+    drawn = [RECTANGLE] + ["border"] * any(item["border_width"] != 0 for item in items) + ["text"] * any(item["text"] for item in items)
+    return tuple(attribute for attribute in ATTRIBUTES if any(attribute in attributes_of(primitive) for primitive in drawn))
+
+
 def _primitive_problems(entry: dict[str, Any], scene: bool = False) -> list[str]:
     allowed = drawn_primitives() + ((TOGETHER,) if scene else ())
     if _primitive(entry) not in allowed:
@@ -266,16 +291,18 @@ def _alone_problems(entry: dict[str, Any]) -> list[str]:
     problems = []
     for index, item in enumerate(entry["elements"]):
         label = f"element {item.get('id', index)!r}"
-        bordered = _with_defaults(item)["border_width"] != 0
-        if primitive == RECTANGLE and bordered:
-            problems.append(f"{label} has a border in a scene about the {RECTANGLE}")
+        item = _with_defaults(item)
+        if primitive != "border" and item["border_width"] != 0:
+            problems.append(f"{label} has a border in a scene about the {primitive}")
+        if primitive != "text" and item["text"]:
+            problems.append(f"{label} has text in a scene about the {primitive}")
         if primitive != RECTANGLE and item["fill"][3] != 0:
             problems.append(f"{label} has a fill in a scene about the {primitive} alone; its fill's alpha is 0 there")
     return problems
 
 
 def _with_defaults(item: dict[str, Any]) -> dict[str, Any]:
-    return {**_BORDER_DEFAULTS, **item}
+    return {**_DEFAULTS, **item}
 
 
 def _element_problems(items: Any) -> list[str]:
@@ -294,8 +321,14 @@ def _element_problems(items: Any) -> list[str]:
             and _finite(item["opacity"])
         ):
             problems.append(f"{label} does not give box and fill as four numbers each, corner_radius and opacity")
-        elif not (numbers(_with_defaults(item)["border_colour"], 4) and _finite(_with_defaults(item)["border_width"])):
+            continue
+        item = _with_defaults(item)
+        if not (numbers(item["border_colour"], 4) and _finite(item["border_width"])):
             problems.append(f"{label} does not give border_colour as four numbers and border_width as one")
+        if not (numbers(item["text_colour"], 4) and _positive(item["type_size"]) and _finite(item["type_weight"]) and 100 <= item["type_weight"] <= 900):
+            problems.append(f"{label} does not give text_colour as four numbers, type_size as a number above zero and type_weight as one from 100 to 900")
+        if not (isinstance(item["text"], str) and isinstance(item["role"], str)):
+            problems.append(f"{label} does not give text and role as strings")
     return problems
 
 
@@ -304,26 +337,28 @@ def _finite(value: Any) -> bool:
 
 
 def _scene_of(entry: dict[str, Any]) -> Any:
-    """A configuration's scene as a validated `Scene` of structural elements."""
+    """A configuration's scene as a validated `Scene`: an element with text
+    is a bound element that the check itself supplies, the rest are structural."""
     from core_ultra import scene as scene_schema
+    from core_ultra.documents_adapter import BoundElement
 
     width, height = entry["viewport"]
-    candidate = {
-        "kind": "scene",
-        "schema_version": scene_schema.SCHEMA_VERSION,
-        "viewport": {"width": width, "height": height},
-        "elements": [
-            {
-                "id": item.get("id", f"e{index}"),
-                "type": item.get("type", "surface" if item.get("parent") is None else "panel"),
-                "parent": item.get("parent"),
-                "box": dict(zip(scene_schema.BOX_FIELDS, item["box"])),
-                "style": {**_STYLE_DEFAULTS, **{name: item[name] for name in ("fill", "corner_radius", "opacity", *_BORDER_DEFAULTS)}},
-            }
-            for index, item in enumerate(map(_with_defaults, entry["elements"]))
-        ],
-    }
-    return scene_schema.validate(candidate, [], (width, height))
+    supplied, elements = [], []
+    for index, item in enumerate(map(_with_defaults, entry["elements"])):
+        name = item.get("id", f"e{index}")
+        element = {
+            "id": name,
+            "type": item.get("type", "surface" if item.get("parent") is None else "panel"),
+            "parent": item.get("parent"),
+            "box": dict(zip(scene_schema.BOX_FIELDS, item["box"])),
+            "style": {**_STYLE_DEFAULTS, **{style: item[style] for style in scene_schema.STYLE_FIELDS if style in item}},
+        }
+        if item["text"]:
+            supplied.append(BoundElement(f"check:{name}", item["role"], item["text"], None, "default", ()))
+            element.update({"type": scene_schema.BOUND_TYPE, "bound": supplied[-1].to_json()})
+        elements.append(element)
+    candidate = {"kind": "scene", "schema_version": scene_schema.SCHEMA_VERSION, "viewport": {"width": width, "height": height}, "elements": elements}
+    return scene_schema.validate(candidate, supplied, (width, height))
 
 
 # --- drawing the configuration's scenes ---------------------------------------
@@ -339,7 +374,31 @@ def _listed(items: Sequence[dict[str, Any]], dtype: Any, device: Any = "cpu") ->
         return torch.tensor(rows, dtype=dtype, device=device)
 
     items = [_with_defaults(item) for item in items]
-    return Elements(**{name: tensor([item[name] for item in items]) for name in _TENSORS})
+    return Elements(**{name: tensor([item[name] for item in items]) for name in _TENSORS}, text=_texts(items, dtype, device))
+
+
+def _texts(items: Sequence[dict[str, Any]], dtype: Any, device: Any = "cpu") -> tuple[Any, ...]:
+    """Each element's text as the training renderer's mask, or None without one."""
+    from core_ultra import training_renderer
+
+    return tuple(
+        training_renderer.text_of(item["text"], item["role"], item["type_weight"], dtype, device) if item["text"] else None
+        for item in map(_with_defaults, items)
+    )
+
+
+def _placed(elements: Any, dtype: Any, device: Any) -> Any:
+    """The elements, their texts' masks included, as this dtype on this device."""
+    import dataclasses
+
+    import torch
+
+    def moved(value: Any) -> Any:
+        # The dtype first: the Apple GPU holds no 64-bit floats.
+        return value.to(dtype).to(device) if isinstance(value, torch.Tensor) else value
+
+    texts = tuple(text if text is None else dataclasses.replace(text, **{name: moved(getattr(text, name)) for name in ("mask", "origin", "advance", "line_height", "placement")}) for text in elements.text)
+    return dataclasses.replace(elements, **{name: moved(tensor) for name, tensor in zip(_TENSORS, _fields(elements))}, text=texts)
 
 
 def _elements_of(entry: dict[str, Any], dtype: Any, device: Any = "cpu") -> Any:
@@ -384,6 +443,12 @@ def _target_of(elements: Any, seed: int, primitive: str) -> Any:
             border_colour=moved(elements.border_colour, 0.15).clamp(0.02, 0.98),
             border_width=torch.minimum(moved(elements.border_width, 0.3).clamp(min=0.05), half * 0.9),
         )
+    if "type_size" in attributes_of(primitive):
+        target = dataclasses.replace(
+            target,
+            text_colour=moved(elements.text_colour, 0.15).clamp(0.02, 0.98),
+            type_size=moved(elements.type_size, 0.6).clamp(min=4.0),
+        )
     return target
 
 
@@ -424,16 +489,12 @@ class _Scalars:
 
         from core_ultra import training_renderer
 
-        def placed(elements: Any) -> Any:
-            # The dtype first: the Apple GPU holds no 64-bit floats.
-            return dataclasses.replace(elements, **{name: tensor.to(dtype).to(device) for name, tensor in zip(_TENSORS, _fields(elements))})
-
         self._draw, self._with = training_renderer.draw, dataclasses.replace
         self.viewport, self.scale = tuple(entry["viewport"]), scale
         exact = _elements_of(entry, torch.float64)
-        self.elements = placed(exact)
+        self.elements = _placed(exact, dtype, device)
         with torch.no_grad():
-            self.target_image = self._draw(placed(_target_of(exact, seed, _primitive(entry))), self.viewport, scale)
+            self.target_image = self._draw(_placed(_target_of(exact, seed, _primitive(entry)), dtype, device), self.viewport, scale)
         self.weights = _weights(self.target_image.shape, seed).to(dtype).to(device)
 
     def image(self, tensors: Sequence[Any]) -> Any:
@@ -456,7 +517,7 @@ def _finite_differences(entry: dict[str, Any], scale: float, config: dict[str, A
     step = config["finite_differences"]["step"]
     absolute, relative = config["finite_differences"]["absolute_tolerance"], config["finite_differences"]["relative_tolerance"]
     scalars = _Scalars(entry, scale, config["seed"], torch.float64)
-    attributes = attributes_of(_primitive(entry))
+    attributes = _scene_attributes(entry)
     wanted = {_tensor_of(attribute) for attribute in attributes}
     rows = []
     for name in SCALARS:
@@ -545,7 +606,7 @@ def apple_gpu_case(case: dict[str, Any]) -> dict[str, Any]:
                     leaves = _leaves(on_cpu.elements)
                     wanted = torch.autograd.grad(on_cpu.value(name, leaves), leaves, allow_unused=True)
                     theirs = _by_attribute([torch.zeros_like(leaf) if tensor is None else tensor for leaf, tensor in zip(leaves, wanted)])
-                    for attribute in attributes_of(_primitive(entry)):
+                    for attribute in _scene_attributes(entry):
                         error = (ours[attribute] - theirs[attribute]).abs()
                         allowed = tolerances["gradient_absolute_tolerance"] + tolerances["gradient_relative_tolerance"] * theirs[attribute].abs()
                         backward.append(
@@ -675,8 +736,8 @@ def _numbers_of(item: dict[str, Any]) -> dict[str, Any]:
     return {**{name: leaf(value) for name, value in zip(_BOX, item["box"])}, **{name: leaf(item[name]) for name in ATTRIBUTES if name not in _BOX}}
 
 
-def _assembled(elements: Sequence[dict[str, Any]]) -> Any:
-    """Elements from per-attribute tensors, in the order given."""
+def _assembled(elements: Sequence[dict[str, Any]], texts: Sequence[Any]) -> Any:
+    """Elements from per-attribute tensors, in the order given, with the text of each."""
     import torch
 
     from core_ultra.training_renderer import Elements
@@ -684,6 +745,7 @@ def _assembled(elements: Sequence[dict[str, Any]]) -> Any:
     return Elements(
         box=torch.stack([torch.stack([numbers[name] for name in _BOX]) for numbers in elements]),
         **{name: torch.stack([numbers[name] for numbers in elements]) for name in _TENSORS if name != "box"},
+        text=tuple(texts),
     )
 
 
@@ -700,6 +762,8 @@ def _move(entry: dict[str, Any], scale: float) -> dict[str, Any]:
 
     viewport = tuple(entry["viewport"])
     behind = [entry["backdrop"]] if "backdrop" in entry else []
+    # The text is supplied and does not move: it is the start's at every step.
+    texts = _texts([*behind, entry["from"]], torch.float64)
     start, end = _numbers_of(entry["from"]), _numbers_of(entry["to"])
     with torch.no_grad():
         target_image = training_renderer.draw(_listed([*behind, entry["to"]], torch.float64), viewport, scale)
@@ -708,7 +772,7 @@ def _move(entry: dict[str, Any], scale: float) -> dict[str, Any]:
         along = index / entry["steps"]
         # Written so that the last step is the target's own numbers, exactly.
         here = {name: (start[name] * (1 - along) + end[name] * along).detach().requires_grad_(True) for name in ATTRIBUTES}
-        loss = _render_loss(_assembled([*(_numbers_of(item) for item in behind), here]), target_image, viewport, scale)
+        loss = _render_loss(_assembled([*(_numbers_of(item) for item in behind), here], texts), target_image, viewport, scale)
         losses.append(loss.item())
         if index < entry["steps"]:
             found = torch.autograd.grad(loss, [here[name] for name in ATTRIBUTES], allow_unused=True)
@@ -738,17 +802,17 @@ def _zero_gradient(entry: dict[str, Any], scale: float, zero_tolerance: float) -
     viewport = tuple(entry["viewport"])
     with torch.no_grad():
         target_image = training_renderer.draw(_listed(entry["target"], torch.float64), viewport, scale)
-    elements = [_numbers_of(item) for item in entry["elements"]]
+    elements, texts = [_numbers_of(item) for item in entry["elements"]], _texts(entry["elements"], torch.float64)
     watched = elements[entry["element"]]
-    loss = _render_loss(_assembled(elements), target_image, viewport, scale)
+    loss = _render_loss(_assembled(elements, texts), target_image, viewport, scale)
     weights = _weights(target_image.shape, 0)
-    reaches_image = (training_renderer.draw(_assembled(elements), viewport, scale) * weights).sum()
+    reaches_image = (training_renderer.draw(_assembled(elements, texts), viewport, scale) * weights).sum()
 
     # The same loss with the watched element's numbers cut out of the
     # computation: what a disconnected computation looks like.
     cut = list(elements)
     cut[entry["element"]] = {name: number.detach() for name, number in watched.items()}
-    cut_loss = _render_loss(_assembled(cut), target_image, viewport, scale)
+    cut_loss = _render_loss(_assembled(cut, texts), target_image, viewport, scale)
 
     attributes = []
     for name in attributes_of(_primitive(entry)):
@@ -819,7 +883,92 @@ def exact_cover(entry: dict[str, Any], scale: float, samples: int) -> Any:
             border = style.border_width
             one_border_in = inside(element.x + border, element.y + border, element.width - 2 * border, element.height - 2 * border, max(style.corner_radius - border, 0.0))
             image = over(image, style.border_colour, (outline & ~one_border_in).mean(axis=2), style.opacity)
+        if element.bound is not None and element.bound.text:
+            image = over(image, style.text_colour, _counted_winding(_glyph_edges(element) * scale, width, height, samples), style.opacity)
     return image
+
+
+def _glyph_edges(element: Any) -> Any:
+    """The outlines of an element's glyphs as straight edges, shape (edges, 4):
+    each edge's two ends, x then y, in viewport units.
+
+    The outlines are what `typography.shape` gives for each line, and the
+    lines are where `runtime_renderer.text_lines` puts them: the supplied
+    string, the font and the stated rule. Curves are cut into chords here.
+    """
+    import numpy as np
+    from PySide6.QtGui import QPainterPath
+
+    from core_ultra import runtime_renderer, typography
+
+    size = typography.reference_scale(element.style.type_size)
+    edges = [np.zeros((0, 4))]
+    for text, x, y in runtime_renderer.text_lines(element):
+        if not text:
+            continue
+        outline = typography.shape(text, element.style.type_weight).outline
+        points = [(outline.elementAt(index).x, outline.elementAt(index).y, outline.elementAt(index).type) for index in range(outline.elementCount())]
+        contours: list[list[tuple[float, float]]] = []
+        index = 0
+        while index < len(points):
+            across, down, kind = points[index]
+            if kind == QPainterPath.ElementType.MoveToElement:
+                contours.append([(across, down)])
+            elif kind == QPainterPath.ElementType.CurveToElement:
+                start, first, second, end = (np.array(point) for point in (contours[-1][-1], (across, down), points[index + 1][:2], points[index + 2][:2]))
+                # Cut at equal steps, a cubic is within 3/4 of its largest
+                # second difference, over the steps squared, of its chords.
+                bend = max(np.abs(start - 2 * first + second).max(), np.abs(first - 2 * second + end).max())
+                steps = max(math.ceil(math.sqrt(0.75 * bend * _CHORDS_TO_A_UNIT)), 1)
+                at = (np.arange(1, steps + 1) / steps)[:, None]
+                contours[-1] += map(tuple, ((1 - at) ** 3 * start + 3 * (1 - at) ** 2 * at * first + 3 * (1 - at) * at**2 * second + at**3 * end).tolist())
+                index += 2
+            else:
+                contours[-1].append((across, down))
+            index += 1
+        for contour in contours:
+            # A contour is closed: its last point is joined to its first.
+            ring = np.array(contour + contour[:1]) * size + (x, y)
+            edges.append(np.concatenate([ring[:-1], ring[1:]], axis=1))
+    return np.concatenate(edges)
+
+
+def _counted_winding(edges: Any, width: int, height: int, samples: int) -> Any:
+    """The share of each pixel that lies inside the contours `edges` make, by
+    the non-zero winding rule, counted from `samples` points a pixel, shape
+    (height, width). The edges are in pixels.
+
+    The sample points are those of `exact_cover`. A point's winding number is
+    the sum, over the edges that cross its row left of it, of which way each
+    crosses.
+    """
+    import numpy as np
+
+    cover = np.zeros((height, width))
+    if not len(edges):
+        return cover
+    x0, y0, x1, y1 = edges.T
+    stride = next(step for step in range(round(samples * 0.618), samples + 1) if math.gcd(step, samples) == 1)
+    index = np.arange(samples)
+    across, down = (index + 0.5) / samples, ((index * stride) % samples + 0.5) / samples
+    low, high = np.minimum(y0, y1), np.maximum(y0, y1)
+    for row in range(max(math.floor(low.min()), 0), min(math.ceil(high.max()), height)):
+        near = (low < row + 1) & (high > row)
+        if not near.any():
+            continue
+        ax, ay, bx, by = x0[near], y0[near], x1[near], y1[near]
+        y = row + down[:, None]
+        crosses = (ay <= y) != (by <= y)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            at = ax + (y - ay) * (bx - ax) / (by - ay)
+        # A crossing turns the winding of every sample point right of it:
+        # of this sample's point in each column from `first` on.
+        first = np.clip(np.ceil(np.where(crosses, at, 0.0) - across[:, None]), 0, width).astype(np.int64)
+        turns = np.where(crosses, np.sign(by - ay), 0.0)
+        totals = np.bincount((index[:, None] * (width + 1) + first).ravel(), weights=turns.ravel(), minlength=samples * (width + 1))
+        winding = np.cumsum(totals.reshape(samples, width + 1), axis=1)[:, :width]
+        cover[row] = (np.abs(winding) > 0.5).mean(axis=0)
+    return cover
 
 
 def _agreement(entry: dict[str, Any], scale: float, samples: int) -> dict[str, Any]:
@@ -922,6 +1071,7 @@ def check(config: dict[str, Any], doctor_report: dict[str, Any], progress: Progr
         "support_matrix": matrix,
         "not_drawn": list(training_renderer.NOT_DRAWN),
         "limits": list(training_renderer.LIMITS),
+        "text": _text_settings(),
         "finite_differences": {
             "device": "cpu",
             "dtype": "float64",
@@ -944,6 +1094,23 @@ def check(config: dict[str, Any], doctor_report: dict[str, Any], progress: Progr
             },
             "rows": agreement,
         },
+    }
+
+
+def _text_settings() -> dict[str, Any]:
+    """What a text's mask was made from in this run."""
+    from core_ultra import training_renderer, typography
+
+    return {
+        "font": typography.FONT_FAMILY,
+        "font_file": typography.FONT_FILE.name,
+        "optical_size": typography.OPTICAL_SIZE,
+        "weights": [100 * step for step in range(1, 10)],
+        "mask_texels_to_the_em": training_renderer.MASK_SIZE,
+        "mask_bits": 8,
+        "chords_within_reference_units": training_renderer.MASK_FLATNESS,
+        "line_pitch_in_line_heights": training_renderer.LINE_PITCH,
+        "placed_by": "the runtime renderer's rule, written again in the training renderer",
     }
 
 
@@ -1071,7 +1238,7 @@ def to_text(record: dict[str, Any]) -> str:
     lines += [f"  FAILED           {row['name']} at {row['scale']:g}" for row in zeros if not row["passed"]]
 
     lines += ["", "Agreement, in levels of 255: mean absolute difference, share of pixels over 16 levels, largest difference"]
-    lines.append(f"  {'scene':<26}{'scale':>6}  {'training against runtime':<28}{'training against exact':<28}{'runtime against exact':<28}")
+    lines.append(f"  {'scene':<30}{'scale':>6}  {'training against runtime':<28}{'training against exact':<28}{'runtime against exact':<28}")
     agreement = record["agreement"]
     for primitive, summary in agreement["by_primitive"].items():
         lines.append(f"  {primitive}")
@@ -1082,12 +1249,18 @@ def to_text(record: dict[str, Any]) -> str:
                 f"{row[comparison]['mean_absolute_difference']:.3f}  {row[comparison]['share_of_pixels_over_16']:.2%}  {row[comparison]['largest_difference']:.1f}".ljust(28)
                 for comparison in _COMPARISONS
             )
-            lines.append(f"    {row['scene']:<24}{row['scale']:>6g}  {cells}".rstrip())
+            lines.append(f"    {row['scene']:<28}{row['scale']:>6g}  {cells}".rstrip())
         cells = "".join(
             f"{summary[comparison]['mean_absolute_difference']:.3f}  {summary[comparison]['largest_share_of_pixels_over_16']:.2%}  {summary[comparison]['largest_difference']:.1f}".ljust(28)
             for comparison in _COMPARISONS
         )
-        lines.append(f"    {'mean, largest, largest':<30}  {cells}".rstrip())
+        lines.append(f"    {'mean, largest, largest':<34}  {cells}".rstrip())
     lines.append(f"  Not drawn by this stage, so not compared: {', '.join(record['not_drawn'])}")
+    text = record["text"]
+    lines += [
+        "",
+        f"Text               {text['font']} at {len(text['weights'])} weights, from masks of {text['mask_texels_to_the_em']} texels to the em",
+        "                   no gradient, by design: which glyphs, where they sit in their line, the type weight, wrapping",
+    ]
     lines += ["", f"Check              {'PASSED' if record['passed'] else 'FAILED'}"]
     return "\n".join(lines) + "\n"
