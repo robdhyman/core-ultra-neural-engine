@@ -126,11 +126,15 @@ def test_the_record_is_tied_to_a_doctor_record_saved_beside_it(run, record, fold
     assert json.loads(doctor_path.read_text())["environment_id"] == record["doctor"]["environment_id"]
     assert f"Doctor record      {doctor_path}" in run.stdout
     assert record["kind"] == "renderer-check" and record["training_renderer_stage"] == 3
-    # Which training renderer was checked: the hash of its source file, which `render_loss.vouch` asks for.
+    assert record["config"] == json.loads(CONFIG.read_text())
+
+
+def test_the_record_says_which_training_renderer_it_checked_by_the_hash_of_its_source_file(run, record):
+    """`render_loss.vouch` lets a render loss be trained through the training
+    renderer only on a record of the file as it is (issue #51)."""
     assert record["schema_version"] == 4
     assert record["training_renderer_sha256"] == hashlib.sha256((REPO_ROOT / "src" / "core_ultra" / "training_renderer.py").read_bytes()).hexdigest()
     assert f"source SHA-256 {record['training_renderer_sha256']}" in run.stdout
-    assert record["config"] == json.loads(CONFIG.read_text())
 
 
 def test_the_support_matrix_lists_each_primitive_whether_it_is_drawn_and_its_gradients(record):

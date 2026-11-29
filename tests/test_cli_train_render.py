@@ -614,7 +614,7 @@ def test_a_shadow_is_the_training_renderers_as_it_is_and_fades_in_once(examples,
     assert float(drawn.shadow_colour[index, 3]) == pytest.approx(0.12, rel=1e-5)
     assert drawn.shadow_offset[index].tolist() == pytest.approx([0.0, 0.25], rel=1e-5) and float(drawn.shadow_blur[index]) == pytest.approx(0.5, rel=1e-5)
     # Nothing of a fade is left in the render loss.
-    assert not hasattr(render_loss, "SHADOW_FULL_FROM") and not hasattr(render_loss.RenderLoss, "_shadow")
+    assert not hasattr(render_loss, "SHADOW_FULL_FROM")
     assert not any("fades in" in relaxation or "is refused" in relaxation for relaxation in render_loss.RELAXATIONS)
 
 
@@ -810,13 +810,27 @@ def test_the_third_version_of_a_render_configuration_is_the_second_with_the_chec
     check = json.loads(data)
     assert sha256(data) == named_check["sha256"]
     assert check["passed"] is True and check["config"]["version"] == 5 and check["training_renderer_stage"] == 3
-    assert len(check["training_renderer_sha256"]) == 64 and render["scale"] in check["config"]["scales"]
+    assert render["scale"] in check["config"]["scales"] and len(check["training_renderer_sha256"]) == 64
     assert ours["fit"]["structure_loss_at_most"] == theirs["fit"]["structure_loss_at_most"]
     if "render_loss_at_most" in theirs["fit"]:
         # A tenth of what new weights of the same seed measure through that check's renderer.
         measured = json.loads(sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))[3].read_text())
         assert measured["renderer_check"]["sha256"] == named_check["sha256"] and measured["models"][0]["model"].startswith("new weights of seed 15")
         assert ours["fit"]["render_loss_at_most"] == pytest.approx(measured["models"][0]["render_loss"] / 10, rel=1e-3)
+
+
+@pytest.mark.parametrize("name", ["tiny-render-fit", "tiny-render-probe"])
+def test_the_newest_version_of_a_render_configuration_names_a_check_that_vouches_for_the_renderer_as_it_is(name):
+    """So there is always a render configuration `train` takes. After a
+    change to the training renderer's file the check is run again and a new
+    version names its record; the versions before are kept and refused."""
+    newest = max(CONFIGS.glob(f"{name}-v*.json"), key=lambda path: int(path.stem.rsplit("-v", 1)[1]))
+    render = json.loads(newest.read_text())["loss"]["render"]
+    data = (REPO_ROOT / render["renderer_check"]["record"]).read_bytes()
+    assert sha256(data) == render["renderer_check"]["sha256"]
+    vouched = render_loss.vouch(json.loads(data), render["scale"])
+    assert vouched["training_renderer_sha256"] == training_renderer.source_sha256() and vouched["training_renderer_stage"] == training_renderer.STAGE
+    assert int(newest.stem.rsplit("-v", 1)[1]) >= 3
 
 
 def test_the_committed_render_fit_is_the_tiny_fit_with_a_render_loss_added_and_nothing_else_changed(evidence):

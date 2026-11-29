@@ -1,0 +1,50 @@
+{
+  "kind": "training-config",
+  "name": "tiny-render-fit",
+  "version": 3,
+  "note": "Issue #51: tiny-render-fit-v2 with the renderer check made after a shadow was made to fade in below 1 unit of elevation in both renderers, and nothing else changed. It has not been run: issue #51 trained nothing. The fade that the second round's render loss applied itself is now the training renderer's own, so the picture a run of this file would draw is the picture tiny-render-fit-v2 drew; what changed is where the fade lives and which check vouches for it. Version 2 names the stage 3 check made before issue #51 (records/renderer/20261129T063335Z-stage-3-6b5d299af418.json), which holds no hash of the training renderer's source, and `train` refuses it. This file names records/renderer/20261129T190052Z-stage-3-6b5d299af418.json, a passed check on configs/renderer/check-v5.json of src/core_ultra/training_renderer.py as it is at issue #51. The same scene model, dataset, seed, steps, optimiser, schedule, 82 records a step, scale 1, 2 records drawn a step, ramp of 2000 steps and render weight as version 2. `fit.structure_loss_at_most` is tiny-fit-v1's. `fit.render_loss_at_most` is a tenth of the render loss of the same scene model at new weights of seed 15 through the changed renderer, 0.792754 (records/measurements/render-loss/20261129T190219Z-tiny-v1-6b5d299af418.json): the number version 2 has, measured again. A checkpoint of a run of this file would have seen `top-bar-list-left` in `calm-blue`, a pair the full dataset holds out, so no run on the full dataset may start from it. A changed run is a new version of this file, never an edit to this one once its run is committed.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 15,
+  "device": "mps",
+  "steps": 8000,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    },
+    "weights": {
+      "structure": 1.0,
+      "render": 0.1
+    },
+    "render": {
+      "renderer_check": {
+        "record": "records/renderer/20261129T190052Z-stage-3-6b5d299af418.json",
+        "sha256": "fe07324d5e2ae1a906ff14017c525ee914c6b54a9df26f7e46ef0273b0e75dd3"
+      },
+      "scale": 1.0,
+      "records_per_step": 2,
+      "ramp_steps": 2000
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 0.01,
+    "render_loss_at_most": 0.07928
+  }
+}

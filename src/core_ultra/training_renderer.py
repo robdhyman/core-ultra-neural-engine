@@ -6,9 +6,12 @@ and the shadow. `SUPPORT` says, for every primitive of the scene schema,
 whether it is drawn and which attributes receive gradients; `core-ultra
 renderer check` verifies each of those cells and writes the support matrix. A
 stage is used in training only after its checks pass, and a check is of this
-file as it was when the check ran: its record holds `source_sha256`, and a
-record of another hash does not vouch for this renderer
-(`render_loss.vouch`). After any change to this file the check is run again.
+file as it was when the check ran: its record holds `source_sha256`, the
+hash of this file as it was read when the module was loaded, and a record of
+another hash does not vouch for this renderer (`render_loss.vouch`). After
+any change to this file the check is run again. The hash is of this file
+alone: not of `typography`, which shapes a text's glyphs for both renderers,
+nor of PyTorch or Qt, which a record's doctor record names.
 
 What is drawn, per element, in the order the elements are given:
 
@@ -133,6 +136,8 @@ from torch import Tensor
 from core_ultra.scene import Scene
 
 STAGE = 3
+# This file as it was read when the module was loaded, by its SHA-256.
+_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The alpha of the shadow an elevation casts, and the elevation in viewport
 # units from which the shadow has all of it: the runtime renderer's, written again.
 SHADOW_ALPHA = 0.24
@@ -182,8 +187,9 @@ SUPPORT: tuple[dict[str, object], ...] = (
         "stage": 3,
         "drawn": True,
         # Its own three values; the scene's one value, which sets the offset
-        # and the blur by `shadow_of`; and the element's values that shape and
-        # fade it. The blur is here because its check passes.
+        # and the blur, and below one unit the alpha, by `shadow_of`; and the
+        # element's values that shape and fade it. The blur is here because
+        # its check passes.
         "gradients": ("shadow_offset", "shadow_colour", "shadow_blur", "elevation", "x", "y", "width", "height", "corner_radius", "opacity"),
         "not_differentiable": ("drawing order",),
     },
@@ -360,9 +366,11 @@ class Elements:
 
 
 def source_sha256() -> str:
-    """The SHA-256 of this file as it is on disk: which training renderer a
-    `renderer check` record is of."""
-    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    """The SHA-256 of this file as it was read when the module was loaded:
+    which training renderer a `renderer check` record is of. Taken once, so
+    an edit made while a check or a run is going is not taken for the code
+    that drew."""
+    return _SOURCE_SHA256
 
 
 def shadow_of(elevation: Tensor) -> dict[str, Tensor]:

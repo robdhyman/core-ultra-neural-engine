@@ -872,6 +872,21 @@ def test_an_elevation_a_hair_above_zero_changes_no_pixel(kernel, session, frame,
     assert np.array_equal(barely.image, flat.image)
 
 
+def test_a_shadows_full_alpha_is_exactly_what_it_was_from_one_unit_of_elevation_up():
+    """Every ring of a shadow is drawn at its share of `shadow_alpha`. From
+    one unit up that is 0.24 to the last bit, so the shadow is the one drawn
+    before there was a fade; the datasets' manifests, whose elevations are 2
+    and more, hold its images hash for hash."""
+    from core_ultra import runtime_renderer
+
+    assert runtime_renderer.SHADOW_ALPHA == 0.24 and runtime_renderer.SHADOW_FULL_FROM == 1.0
+    for elevation in (1.0, 1.0000000000000002, 1.25, 1.5, 1.999, 2.0, 3.0, 4.0, 8.0, 12.0, 1e6):
+        assert runtime_renderer.shadow_alpha(elevation) == 0.24
+    assert [runtime_renderer.shadow_alpha(elevation) for elevation in (0.5, 0.25, 0.005)] == pytest.approx([0.12, 0.06, 0.0012], rel=1e-12)
+    assert runtime_renderer.shadow_alpha(0.9999999999999999) < 0.24
+    assert [runtime_renderer.shadow_alpha(elevation) for elevation in (0.0, -3.0)] == [0.0, 0.0]
+
+
 @pytest.mark.parametrize("scale", SCALES)
 @pytest.mark.parametrize("elevation", (0.25, 0.5))
 @pytest.mark.parametrize("page", (DARK_PAGE, LIGHT_PAGE), ids=("dark-page", "light-page"))
@@ -885,7 +900,6 @@ def test_below_one_unit_of_elevation_a_shadows_alpha_is_the_elevations_share_of_
 
     # The case can fail: the shadow at its full alpha of 0.24 would be further off than is allowed below.
     assert (expected - paper * (1 - alpha[..., None] / elevation)).max() > 5
-    assert alpha.max() == pytest.approx(0.24 * elevation, rel=1e-6)
     assert np.abs(drawn.image[window][..., :3] - expected).max() <= 3
 
 

@@ -1,0 +1,49 @@
+{
+  "kind": "training-config",
+  "name": "tiny-render-probe",
+  "version": 3,
+  "note": "Issue #51: tiny-render-probe-v2 with the renderer check made after a shadow was made to fade in below 1 unit of elevation in both renderers, and nothing else changed. It has not been run: issue #51 trained nothing. Version 2 names the stage 3 check made before issue #51, which holds no hash of the training renderer's source, and `train` refuses it. This file names records/renderer/20261129T190052Z-stage-3-6b5d299af418.json, a passed check on configs/renderer/check-v5.json of src/core_ultra/training_renderer.py as it is at issue #51. As in the rounds before: 300 steps, the render loss computed and logged at every step with a render weight of zero and never trained on, to be read against a run of tiny-structure-probe-v1 made straight before it. The render loss is not judged here.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 15,
+  "device": "mps",
+  "steps": 300,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    },
+    "weights": {
+      "structure": 1.0,
+      "render": 0.0
+    },
+    "render": {
+      "renderer_check": {
+        "record": "records/renderer/20261129T190052Z-stage-3-6b5d299af418.json",
+        "sha256": "fe07324d5e2ae1a906ff14017c525ee914c6b54a9df26f7e46ef0273b0e75dd3"
+      },
+      "scale": 1.0,
+      "records_per_step": 2,
+      "ramp_steps": 0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  }
+}
