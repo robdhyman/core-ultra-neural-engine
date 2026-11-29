@@ -38,10 +38,10 @@ From 1 unit up nothing moved: 56 of 56 test pictures at elevations of 1 to 3 hav
 
 1. **The picture-based loss no longer fades shadows itself.** It draws the training renderer's shadow as it is. The three trained networks measure through the changed renderer exactly what they measured before: 0.013648 for #15's, 0.024643 and 0.027592 for the two trained with pictures.
 2. **`renderer check` was run again and passes**, with a new scene of four shadows that are fading in (elevations 0.17 to 0.89). Record: `records/renderer/20261129T190052Z-stage-3-6b5d299af418.json`.
-3. **A check's record now carries a fingerprint of the training renderer's code**, and `train` refuses a record whose fingerprint is not that of the code it is about to run. So the stage 3 check made this morning no longer vouches, and `configs/train/tiny-render-fit-v2.json` is refused, with the reason printed. This is the criterion you carried over from the review of PR #50.
+3. **A check's record now carries a fingerprint of the training renderer's code**, and `train` refuses a record whose fingerprint is not that of the code it is about to run. So the stage 3 checks made before this change no longer vouch, and `configs/train/tiny-render-fit-v2.json` is refused, with the reason printed. This is the criterion you carried over from the review of PR #50.
 4. **Version 3 of the two picture-based configurations** names the new record. Neither was run: this issue trained nothing.
 
-Tests: PYTEST_SENTENCE
+Tests: `uv run pytest` passes with 1159 tests, where `main` had 1093 when the branch was cut and 1094 after PR #53, which is merged in. The 65 new ones are this issue's.
 
 ## Decisions I made that you may want to overrule
 
