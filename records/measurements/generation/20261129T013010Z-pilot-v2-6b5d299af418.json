@@ -1,0 +1,158 @@
+{
+  "kind": "generation-measurement",
+  "schema_version": 1,
+  "created_at": "2026-11-29T01:30:10Z",
+  "project": {
+    "name": "core-ultra",
+    "version": "0.0.1"
+  },
+  "doctor": {
+    "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+    "sha256": "b561483092333bd79c133c5422cfcee58a4a744c799d53c3eb47aba9f1a65f17",
+    "record": "doctor/20261129T012933Z-6b5d299af418.json"
+  },
+  "command": "core-ultra data generate --config <configuration> --out <a new folder>",
+  "configuration": {
+    "name": "pilot",
+    "version": 2,
+    "sha256": "23560c2173181065a31bc3bbac7a9bb05c7cf5208920c397c85faab4dec431b6",
+    "seed": 20261128
+  },
+  "generator": {
+    "name": "core-ultra data generate",
+    "version": 4
+  },
+  "dataset": {
+    "sessions": 32,
+    "records": 476,
+    "images": 476,
+    "application_states": 180,
+    "rejected": 0,
+    "stress_tests": 20,
+    "manifest_sha256": "e8eb0a372e602c7fde8afbf0dcfb56c649c665b4b653d672472c9bd987c3c839"
+  },
+  "definitions": {
+    "time": "Wall-clock seconds from starting `core-ultra data generate` as a process of its own to its exit, writing a dataset that did not exist into a new folder: Python and Qt starting, the scripted sessions, the reference layout, the validators, viewport fitting, drawing and encoding every image, writing every file, the stress-test set and the manifest.",
+    "disk": "`bytes` is the sum of the sizes of the files; `allocated_bytes` is the sum of the blocks the file system gave them. Per example is the records, the images and the manifest divided by the number of dataset records; the stress-test set and the configuration do not grow with the dataset and are left out.",
+    "per_example": "divided by the number of dataset records"
+  },
+  "not_measured": [
+    "A dataset of the projected sizes. The projections are the per-example figures multiplied out.",
+    "Generation with other scenarios, content lengths or viewport sizes than the configuration's.",
+    "The time `data check` and `data gallery` take, and the disk a gallery uses.",
+    "Disk use on a file system with another block size, or with compression."
+  ],
+  "conditions": [
+    {
+      "memory_available_bytes": 5047779328,
+      "swap_used_bytes": 2592997376,
+      "power_source": "AC Power",
+      "low_power_mode": false
+    },
+    {
+      "memory_available_bytes": 4003069952,
+      "swap_used_bytes": 2592997376,
+      "power_source": "AC Power",
+      "low_power_mode": false
+    },
+    {
+      "memory_available_bytes": 4616634368,
+      "swap_used_bytes": 2592997376,
+      "power_source": "AC Power",
+      "low_power_mode": false
+    }
+  ],
+  "runs": [
+    {
+      "seconds": 11.626741667278111,
+      "processor_seconds": {
+        "user": 10.913043,
+        "system": 2.232996
+      },
+      "peak_resident_bytes": 163741696,
+      "manifest_sha256": "e8eb0a372e602c7fde8afbf0dcfb56c649c665b4b653d672472c9bd987c3c839"
+    },
+    {
+      "seconds": 11.464334874879569,
+      "processor_seconds": {
+        "user": 10.824915,
+        "system": 2.184932
+      },
+      "peak_resident_bytes": 173441024,
+      "manifest_sha256": "e8eb0a372e602c7fde8afbf0dcfb56c649c665b4b653d672472c9bd987c3c839"
+    },
+    {
+      "seconds": 11.574376583099365,
+      "processor_seconds": {
+        "user": 10.90264,
+        "system": 2.324622
+      },
+      "peak_resident_bytes": 175210496,
+      "manifest_sha256": "e8eb0a372e602c7fde8afbf0dcfb56c649c665b4b653d672472c9bd987c3c839"
+    }
+  ],
+  "runs_wrote_the_same_manifest": true,
+  "time": {
+    "seconds": {
+      "median": 11.574376583099365,
+      "least": 11.464334874879569,
+      "most": 11.626741667278111
+    },
+    "seconds_per_example": 0.02431591719138522,
+    "examples_per_second": 41.12532511643384
+  },
+  "peak_resident_bytes": 175210496,
+  "disk": {
+    "bytes": {
+      "records": 18311129,
+      "images": 14839976,
+      "stress": 1123216,
+      "manifest": 396416,
+      "config": 15063,
+      "total": 34685800
+    },
+    "allocated_bytes": {
+      "records": 19292160,
+      "images": 15814656,
+      "stress": 1183744,
+      "manifest": 397312,
+      "config": 16384,
+      "total": 36704256
+    },
+    "files": {
+      "records": 476,
+      "images": 476,
+      "stress": 30,
+      "manifest": 1,
+      "config": 1,
+      "total": 984
+    },
+    "per_example": {
+      "record_bytes": 38468.758403361346,
+      "image_bytes": 31176.420168067227,
+      "manifest_bytes": 832.8067226890756,
+      "bytes": 70477.98529411765,
+      "allocated_bytes": 74588.50420168067
+    }
+  },
+  "projections": {
+    "basis": "The measured seconds per example and bytes per example multiplied by the number of examples, plus the stress-test set and the configuration once. Arithmetic on this measurement, not a measurement: no dataset of these sizes was generated, and a larger one has other scenarios and content.",
+    "examples": {
+      "5000": {
+        "seconds": 121.5795859569261,
+        "bytes": 353528205.47058827,
+        "allocated_bytes": 374142649.00840336
+      },
+      "10000": {
+        "seconds": 243.1591719138522,
+        "bytes": 705918131.9411765,
+        "allocated_bytes": 747085170.0168067
+      },
+      "20000": {
+        "seconds": 486.3183438277044,
+        "bytes": 1410697984.882353,
+        "allocated_bytes": 1492970212.0336134
+      }
+    }
+  }
+}

@@ -108,7 +108,7 @@ GENERATOR_NAME = "core-ultra data generate"
 # runtime renderer as issue #37 left it, with a corner's arc as chords and a
 # border as what lies between two outlines, so every image differs and every
 # record hash with it. Model inputs and targets do not.
-GENERATOR_VERSION = 3
+GENERATOR_VERSION = 4  # 4 writes what 3 wrote; a border under about 1.5 pixels wide is drawn right (issue #40), so images differ
 RECORD_SCHEMA_VERSION = 1
 MANIFEST_SCHEMA_VERSION = 1
 STRESS_SCHEMA_VERSION = 1

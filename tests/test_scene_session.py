@@ -624,15 +624,16 @@ def test_fill_border_and_corner_radius_are_drawn(kernel, session, frame):
     assert close_to(pixel_at(rounder, left + 10.5, box["y"] + 10.5), green)
 
 
-def counted_cover(box: tuple[float, float, float, float], radius: float, scale: float, top: int, left: int, size: int) -> np.ndarray:
+def counted_cover(
+    box: tuple[float, float, float, float], radius: float, scale: float, top: int, left: int, size: int, points: int = 1024
+) -> np.ndarray:
     """The share of each pixel inside a rounded rectangle, for the `size` by
     `size` pixels whose first is at row `top`, column `left`.
 
-    Counted from 1024 points a pixel, no two of them in one column or one row
-    of the pixel, so an upright edge is right to one part in 1024. It shares
-    nothing with the runtime renderer.
+    Counted from `points` points a pixel, no two of them in one column or one
+    row of the pixel, so an upright edge is right to one part in `points`. It
+    shares nothing with the runtime renderer.
     """
-    points = 1024
     x, y, width, height = (value * scale for value in box)
     radius *= scale
     stride = next(step for step in range(round(points * 0.618), points + 1) if math.gcd(step, points) == 1)
@@ -694,6 +695,41 @@ def test_a_border_lies_between_the_outline_and_the_outline_one_border_in(kernel,
     expected = filled * (1 - ring) + np.array(violet[:3]) * 255 * ring
 
     assert np.abs(drawn.image[window] - expected).max() <= 4
+
+
+@pytest.mark.parametrize("scale", SCALES)
+@pytest.mark.parametrize("radius", (4.0, 8.0, 12.0))
+@pytest.mark.parametrize("pixels", (1.0, 0.5))
+@pytest.mark.parametrize("moved", ((0.0, 0.0), (0.42, 0.26)), ids=("on-whole-numbers", "off-whole-numbers"))
+def test_a_border_a_pixel_wide_or_thinner_covers_each_pixel_by_the_share_of_it_inside_the_border(
+    kernel, session, frame, moved, pixels, radius, scale
+):
+    """A border thin enough that both its edges cross one pixel (issue #40):
+    one pixel wide and half a pixel wide on a rounded corner, the box on whole
+    numbers of pixels and off them."""
+    white, black, border = [1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 1.0], pixels / scale
+    page = np.array(backdrop(frame, "s.root")) * 255
+    candidate = stored(frame)
+    element = structural(candidate, "s.list")
+    element["box"]["x"] += moved[0]
+    element["box"]["y"] += moved[1]
+    # White under black: a level of cover is a level of 255.
+    element["style"].update(fill=white, border_colour=black, border_width=border, corner_radius=radius, elevation=0.0)
+    drawn = session.frame_from_scene(kernel.state(), CONDITIONING, candidate, scale=scale)
+
+    box, top, left, size = top_right_corner(drawn, "s.list", radius + 2, scale)
+    window = (slice(top, top + size), slice(left, left + size), slice(0, 3))
+    # From 4096 points: the border is one count less another, and at 1024 the two counts' own errors add about 2 levels.
+    outline = counted_cover(box, radius, scale, top, left, size, points=4096)
+    one_border_in = (box[0] + border, box[1] + border, box[2] - 2 * border, box[3] - 2 * border)
+    inner = counted_cover(one_border_in, radius - border, scale, top, left, size, points=4096)
+    filled = page * (1 - outline) + 255 * outline
+    expected = filled * (1 - (outline - inner))
+
+    # The case is the one meant: some pixel is crossed by both edges.
+    assert ((outline > 0) & (outline < 1) & (inner > 0) & (inner < 1)).any()
+    # A pixel here holds two edges, each rounded by the renderer: 5, where one edge is within 4.
+    assert np.abs(drawn.image[window] - expected).max() <= 5
 
 
 def test_opacity_blends_an_element_with_what_is_behind_it(kernel, session, frame):
