@@ -1,6 +1,6 @@
 # Hand-off: D, Neural Scene through the scene session (issue #16)
 
-Written 2026-11-29 by the session that did issue #16, on branch `claude/competent-shaw-da5f06`, cut from `main` at `5f58d0f`. Pull request: PR_LINK, against `main`, not merged. The full account is the "Issue 16" section of [records/milestones/S4.md](../../records/milestones/S4.md).
+Written 2026-11-29 by the session that did issue #16, on branch `claude/competent-shaw-da5f06`, cut from `main` at `5f58d0f`. Pull request: https://github.com/robdhyman/core-ultra-neural-engine/pull/55, against `main`, not merged. The full account is the "Issue 16" section of [records/milestones/S4.md](../../records/milestones/S4.md).
 
 ## What you asked to see first
 
