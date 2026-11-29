@@ -190,11 +190,22 @@ class SessionReport:
 
 
 class SceneSession:
-    def __init__(self, layout: Any = None) -> None:
+    def __init__(self, layout: Any = None, checkpoint: Any = None) -> None:
         """`layout` is the layout (`core_ultra.layout_family.load`) whose
-        design conditions A, Reference draws; without one, the default layout
-        configuration's."""
+        design conditions the session draws; without one, the default layout
+        configuration's.
+
+        `checkpoint` is the folder of the checkpoint whose scene model writes
+        the scene in D, Neural Scene (`core_ultra.training.load_checkpoint`
+        reads it, and refuses weights that are not the ones its manifest
+        names). A session without one draws A, Reference only."""
         self._layout = layout
+        self._writer: Any = None
+        if checkpoint is not None:
+            # Imported here so that a session without a scene model loads no PyTorch.
+            from core_ultra import neural_scene
+
+            self._writer = neural_scene.load(checkpoint)
         self._scenes = 0
         self._invalid: list[InvalidScene] = []
         self._projected: list[ProjectedScene] = []
@@ -223,9 +234,19 @@ class SceneSession:
             layout = self._layout or layout_family.load()
             condition = layout.condition(conditioning.design_condition)
             candidate = reference_layout.write_scene(bound_elements, conditioning.viewport, preset, condition, layout.least_text_inset)
-        else:
-            raise ModeUnavailable(f"{mode.value} has no scene model yet")
-        return self._frame(bound_elements, conditioning, candidate, scale, mode.value, project=False)
+            return self._frame(bound_elements, conditioning, candidate, scale, mode.value, project=False)
+
+        if self._writer is None:
+            raise ModeUnavailable(f"{mode.value} needs a scene model; this scene session was given no checkpoint")
+        # The design source and the layout configuration say what the
+        # conditioning names. The reference layout engine is not loaded.
+        from core_ultra import design, layout_family, model_inputs
+
+        preset = design.load().preset(conditioning.visual_preset)
+        layout = self._layout or layout_family.load()
+        condition = layout.condition(conditioning.design_condition)
+        candidate = self._writer.write_scene(bound_elements, conditioning.viewport, condition.to_json(), model_inputs.preset_tokens(preset))
+        return self._frame(bound_elements, conditioning, candidate, scale, mode.value, project=True)
 
     def frame_from_scene(
         self,

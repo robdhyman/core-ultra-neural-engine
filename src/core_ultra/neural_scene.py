@@ -1,0 +1,157 @@
+"""The scene writer of D, Neural Scene: the scene model's output as a candidate scene.
+
+    writer = load("artifacts/checkpoints/<run>")
+    candidate = writer.write_scene(bound_elements, viewport, design_condition, preset_tokens)
+
+`write_scene` builds the model inputs (`core_ultra.model_inputs.build`, the
+function the generator builds a dataset record's with), runs the scene model
+once and reads its output as scene JSON (`scene_from_output`). What comes back
+is a candidate: it is not a scene until the scene session has validated it.
+
+Reading the output is a fixed rule and decides nothing the model did not
+write:
+
+- **A structural slot is in the scene when its presence score is above zero**,
+  a presence probability above one half. Its id is `s.<slot>`, its type the
+  highest-scoring one, and its parent the highest-scoring choice among the
+  slots and none.
+- **Every bound element the application supplied is in the scene once**, at
+  the position it has in the model inputs, with the id `b.<identity>`. Its
+  parent is the highest-scoring slot. Its identity, role, text, binding, state
+  and relationships are the adapter's, copied through: the model has no
+  output for them and is never given the text.
+- **A box** is the model's shares of the viewport times the viewport.
+  **Style values** are the model's numbers times `scene_model.STYLE_SCALE`.
+  No number is clamped, rounded or replaced here.
+- **A parent that is not in the scene stays as written.** A bound element or a
+  slot whose highest-scoring parent is a slot that is not present names an
+  element the scene does not hold; so does a scene with no root, or two. Scene
+  validation refuses it, and the scene session records the failure.
+- **Listing order.** The structural elements are listed first, in the order of
+  the slots, then the bound elements, in the adapter's reading order. A scene
+  is drawn parent before child and siblings as listed, so among the children
+  of one element the structural ones are drawn before the bound ones. The
+  scene model does not write a drawing order; this rule is the same for every
+  scene and reads nothing from a true scene.
+
+This module does not load the reference layout engine, and neither does
+anything it imports.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import torch
+
+from core_ultra import model_inputs, scene_model, training
+from core_ultra import scene as scene_schema
+from core_ultra.documents_adapter import BoundElement
+
+__all__ = ["NeuralSceneWriter", "load", "scene_from_output"]
+
+_COLOURS = 4 * len(scene_schema.COLOUR_FIELDS)
+
+
+def scene_from_output(output: Mapping[str, torch.Tensor], bound_elements: Sequence[BoundElement], viewport: tuple[float, float]) -> dict[str, Any]:
+    """One frame of the scene model's output as candidate scene JSON.
+
+    `output` holds `SceneModel.forward`'s fields for a single frame, without
+    the batch dimension; `bound_elements` are the application's, in the order
+    of the model inputs.
+    """
+    width, height = float(viewport[0]), float(viewport[1])
+    slots = output["slot_presence"].shape[0]
+
+    def slot_id(slot: int) -> str:
+        return f"s.{slot}"
+
+    def box(values: Sequence[float]) -> dict[str, float]:
+        return {"x": values[0] * width, "y": values[1] * height, "width": values[2] * width, "height": values[3] * height}
+
+    def style(values: Sequence[float]) -> dict[str, Any]:
+        written: dict[str, Any] = {name: list(values[4 * place : 4 * place + 4]) for place, name in enumerate(scene_schema.COLOUR_FIELDS)}
+        for place, name in enumerate(scene_schema.NUMBER_FIELDS):
+            written[name] = values[_COLOURS + place] * scene_model.STYLE_SCALE[name]
+        return written
+
+    present = (output["slot_presence"] > 0).tolist()
+    slot_type = output["slot_type"].argmax(-1).tolist()
+    slot_parent = output["slot_parent"].argmax(-1).tolist()
+    slot_box = output["slot_box"].double().tolist()
+    slot_style = output["slot_style"].double().tolist()
+    elements: list[dict[str, Any]] = [
+        {
+            "id": slot_id(slot),
+            "type": scene_schema.STRUCTURAL_TYPES[slot_type[slot]],
+            # The last choice is "no parent".
+            "parent": None if slot_parent[slot] == slots else slot_id(slot_parent[slot]),
+            "box": box(slot_box[slot]),
+            "style": style(slot_style[slot]),
+        }
+        for slot in range(slots)
+        if present[slot]
+    ]
+
+    bound_parent = output["bound_parent"].argmax(-1).tolist()
+    bound_box = output["bound_box"].double().tolist()
+    bound_style = output["bound_style"].double().tolist()
+    for position, element in enumerate(bound_elements):
+        elements.append(
+            {
+                "id": f"b.{element.identity}",
+                "type": scene_schema.BOUND_TYPE,
+                "parent": slot_id(bound_parent[position]),
+                "box": box(bound_box[position]),
+                "style": style(bound_style[position]),
+                "bound": element.to_json(),
+            }
+        )
+    return {
+        "kind": "scene",
+        "schema_version": scene_schema.SCHEMA_VERSION,
+        "viewport": {"width": width, "height": height},
+        "elements": elements,
+    }
+
+
+class NeuralSceneWriter:
+    """A scene model read from a checkpoint, asked for one scene at a time."""
+
+    def __init__(self, model: scene_model.SceneModel, manifest: Mapping[str, Any]) -> None:
+        self.model = model
+        self.manifest = manifest
+
+    def write_scene(
+        self,
+        bound_elements: Sequence[BoundElement],
+        viewport: tuple[float, float],
+        design_condition: Mapping[str, str],
+        preset_tokens: Mapping[str, Mapping[str, Any]],
+    ) -> dict[str, Any]:
+        """The candidate scene the scene model writes for these bound elements
+        under this conditioning. `design_condition` is the factor values and
+        `preset_tokens` the token values (`model_inputs.preset_tokens`).
+
+        Raises `scene_model.NotEncodable` when the model cannot be asked: a
+        value outside the vocabulary it was built with, or more bound elements
+        than it has positions. Nothing is dropped or defaulted to make them fit.
+        """
+        inputs = model_inputs.build(bound_elements, viewport, design_condition, preset_tokens)
+        encoded = scene_model.encode_inputs(inputs, self.model.vocabulary, self.model.bound_positions)
+        with torch.no_grad():
+            output = self.model(scene_model.stack([encoded]))
+        return scene_from_output({name: values[0] for name, values in output.items()}, bound_elements, viewport)
+
+
+def load(folder: str | Path) -> NeuralSceneWriter:
+    """The scene writer for the checkpoint in this folder, on the CPU.
+
+    The checkpoint is read by `training.load_checkpoint`: the model is built
+    from the manifest alone, and weights whose hash is not the manifest's are
+    refused with `training.CheckpointError`.
+    """
+    model, manifest = training.load_checkpoint(folder)
+    return NeuralSceneWriter(model, manifest)
