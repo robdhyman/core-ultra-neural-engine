@@ -27,7 +27,7 @@ draws a curve it is given as 2 to 16 straight pieces whatever its size, which
 is up to 36 levels of 255 from the share of a pixel the arc covers; a polygon
 it draws to within about 3. Measured in issue #37. A box without a corner
 radius is the plain rectangle. A shadow's outlines are left to Qt's curves:
-the shadow is within about 3 levels of the one described below either way.
+the shadow is within about 2 levels of the one described below as it is.
 
 Text. Where text sits in its box is a rule of this renderer, not a scene
 value. A text-area's text is one line per line feed, the first line half a
@@ -40,8 +40,13 @@ Shadow. An element of elevation e casts the shape of its own outline moved
 down by e / 2, in black. With d the distance from that moved outline (negative
 inside), the shadow's alpha is `SHADOW_ALPHA` where d <= -e, zero where
 d >= e, and falls between the two as a smoothstep of d. It is drawn as
-`SHADOW_LAYERS` nested outlines, so it is vectors like everything else and is
-the same shadow at every scale. A shadow is not part of the shape that is hit.
+`SHADOW_LAYERS` rings between nested outlines, each ring at the mean of that
+alpha across it, so it is vectors like everything else and is the same shadow
+at every scale. The rings are painted into a layer of their own, 16 bits a
+channel, and the layer is put on the image once, under the element's opacity:
+the shadow is the one described over any backdrop and at any opacity, to
+within about 2 levels. Measured in issue #46. A shadow is not part of the
+shape that is hit.
 """
 
 from __future__ import annotations
@@ -51,8 +56,8 @@ import math
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QBuffer, QIODevice, QPointF, QRectF
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPolygonF
+from PySide6.QtCore import QBuffer, QIODevice, QPoint, QPointF, QRectF
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPolygonF, QTransform
 
 from core_ultra import typography
 from core_ultra.documents_adapter import BoundElement
@@ -270,28 +275,83 @@ def _draw_element(painter: QPainter, element: Element) -> None:
 
 
 def _draw_shadow(painter: QPainter, element: Element) -> None:
-    """The shadow described at the top of this file, outermost outline first.
+    """The shadow described at the top of this file, under the painter's opacity.
 
-    Each outline is given the alpha that brings what has been painted so far
-    to the shadow's alpha at that outline's distance.
+    Measured in issue #46. Painted straight into the image, one faint outline
+    over another, the shadow was rounded to a whole level of 255 at every
+    outline: up to 10 levels off over a dark backdrop, and not drawn at all
+    under an opacity of 0.1. So it is painted into a layer of 16 bits a
+    channel, as large as the pixels it can reach, and the layer is put on the
+    image once.
+
+    In the layer each ring is painted once and added to what is there: a
+    pixel two rings share gets each ring's alpha by the share of it the ring
+    covers. Whole outlines painted one over the other came to the alpha at a
+    ring's outer edge, a step too light, and took longer to draw.
     """
     elevation = element.style.elevation
-    painted = 0.0
-    for layer in range(SHADOW_LAYERS):
-        distance = elevation - (layer + 0.5) * 2 * elevation / SHADOW_LAYERS
-        along = (elevation - distance) / (2 * elevation)
-        wanted = SHADOW_ALPHA * along * along * (3 - 2 * along)
-        alpha = 1 - (1 - wanted) / (1 - painted)
-        painted = wanted
-        width, height = element.width + 2 * distance, element.height + 2 * distance
-        if width <= 0 or height <= 0:
-            continue
-        radius = max(element.style.corner_radius + distance, 0.0)
-        # Qt's own curve, not chords: each outline is so faint that the shadow
-        # is as near the one described either way, and chords more than double
-        # the time of a draw.
-        outline = QPainterPath()
-        outline.addRoundedRect(
-            QRectF(element.x - distance, element.y + elevation / 2 - distance, width, height), radius, radius
-        )
-        painter.fillPath(outline, QColor.fromRgbF(0.0, 0.0, 0.0, alpha))
+    reach = painter.worldTransform().mapRect(
+        QRectF(element.x - elevation, element.y - elevation / 2, element.width + 2 * elevation, element.height + 2 * elevation)
+    )
+    image = painter.device()
+    left, top = max(math.floor(reach.left()), 0), max(math.floor(reach.top()), 0)
+    right, bottom = min(math.ceil(reach.right()), image.width()), min(math.ceil(reach.bottom()), image.height())
+    if right <= left or bottom <= top:
+        return
+
+    layer = QImage(right - left, bottom - top, QImage.Format.Format_RGBA64_Premultiplied)
+    layer.fill(0)
+    rings = QPainter(layer)
+    try:
+        rings.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rings.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+        rings.setWorldTransform(painter.worldTransform() * QTransform.fromTranslate(-left, -top))
+        outer = _shadow_outline(element, 0.0)
+        for ring in range(SHADOW_LAYERS + 1):
+            if outer.isEmpty():
+                break
+            if ring == SHADOW_LAYERS:
+                within, alpha = QPainterPath(), SHADOW_ALPHA
+            else:
+                within = _shadow_outline(element, (ring + 1) / SHADOW_LAYERS)
+                alpha = (_shadow_summed((ring + 1) / SHADOW_LAYERS) - _shadow_summed(ring / SHADOW_LAYERS)) * SHADOW_LAYERS
+            # Wound against its outer outline, as a border's inner outline is.
+            band = QPainterPath(outer)
+            if not within.isEmpty():
+                band.addPath(within.toReversed())
+            rings.fillPath(band, QColor.fromRgbF(0.0, 0.0, 0.0, alpha))
+            outer = within
+    finally:
+        rings.end()
+
+    in_units = painter.worldTransform()
+    painter.resetTransform()
+    painter.drawImage(QPoint(left, top), layer)
+    painter.setWorldTransform(in_units)
+
+
+def _shadow_outline(element: Element, along: float) -> QPainterPath:
+    """The outline at this share of the shadow's fall: 0 where the shadow
+    ends, an elevation outside the moved outline, and 1 where it is full, an
+    elevation inside. Empty where the element is too thin to have one.
+
+    Qt's own curve, not chords: each ring is so faint, and so near the alpha
+    of the ring beside it, that the shadow is as near the one described either
+    way, and chords more than double the time of a draw.
+    """
+    elevation = element.style.elevation
+    distance = elevation - along * 2 * elevation
+    outline = QPainterPath()
+    width, height = element.width + 2 * distance, element.height + 2 * distance
+    if width <= 0 or height <= 0:
+        return outline
+    radius = max(element.style.corner_radius + distance, 0.0)
+    outline.addRoundedRect(QRectF(element.x - distance, element.y + elevation / 2 - distance, width, height), radius, radius)
+    return outline
+
+
+def _shadow_summed(along: float) -> float:
+    """The shadow's alpha, `SHADOW_ALPHA` times the smoothstep, summed from 0
+    to this share of its fall: a ring's mean alpha is the difference of two of
+    these over the ring's width."""
+    return SHADOW_ALPHA * (along**3 - along**4 / 2)

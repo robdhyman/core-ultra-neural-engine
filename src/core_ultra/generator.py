@@ -121,7 +121,7 @@ GENERATOR_NAME = "core-ultra data generate"
 # Splits (issue #11) did not need a new version: what they add to a manifest
 # is added only when the configuration names split rules, so every dataset
 # without them keeps its bytes.
-GENERATOR_VERSION = 4  # 4 writes what 3 wrote; thin borders (issue #40) and text (issue #41) are drawn to their true cover, so images differ
+GENERATOR_VERSION = 5  # 5 writes what 4 wrote; a shadow is drawn as stated over any backdrop and under any opacity (issue #46), so images differ
 RECORD_SCHEMA_VERSION = 1
 MANIFEST_SCHEMA_VERSION = 1
 STRESS_SCHEMA_VERSION = 1
