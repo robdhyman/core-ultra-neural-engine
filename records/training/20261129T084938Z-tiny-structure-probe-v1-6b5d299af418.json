@@ -1,0 +1,638 @@
+{
+  "kind": "training-run",
+  "schema_version": 2,
+  "run": "20261129T084938Z-tiny-structure-probe-v1-6b5d299af418",
+  "created_at": "2026-11-29T08:49:38Z",
+  "project": {
+    "name": "core-ultra",
+    "version": "0.0.1"
+  },
+  "doctor": {
+    "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+    "sha256": "48d09b0e97fac5e06e8fbf5c102e08fec08c0e52b725c8f179aa64db6fb711ce",
+    "record": "doctor/20261129T084938Z-6b5d299af418.json"
+  },
+  "torch": "2.15.0",
+  "device": "mps",
+  "dtype": "float32",
+  "apple_gpu_path": {
+    "used": true,
+    "cpu_fallback_allowed": false,
+    "profiled": false
+  },
+  "configuration": {
+    "file": "configs/train/tiny-structure-probe-v1.json",
+    "sha256": "e1949b808e8ebe46d28dd47e098b375bfda84d412fa726195dde353b61bad756",
+    "contents": {
+      "kind": "training-config",
+      "name": "tiny-structure-probe",
+      "version": 1,
+      "note": "Issue #18, the structure-only arm for 300 steps, written before anything was trained. It is tiny-fit-v1 with fewer steps and nothing else changed: the same scene model, dataset, seed, optimiser and records a step. It exists to be measured, not to fit: its record gives the time of a step and the peak memory of the structure-only arm from the code that also runs the structure-plus-render arm, to be read against tiny-render-probe-v1, which is run straight after it. `fit.structure_loss_at_most` is a tenth of where the eight terms start together and says only that the run learned; it is not the fit of tiny-fit-v1.",
+      "scene_model": "configs/scene-model/v1.json",
+      "dataset": "configs/data/tiny-v1.json",
+      "seed": 15,
+      "device": "mps",
+      "steps": 300,
+      "batch_size": 82,
+      "dropout": 0.0,
+      "optimiser": {
+        "name": "adamw",
+        "learning_rate": 0.0003,
+        "weight_decay": 0.0,
+        "warmup_steps": 100,
+        "schedule": "cosine",
+        "gradient_clip": 1.0
+      },
+      "loss": {
+        "structure": {
+          "bound_box": 1.0,
+          "bound_style": 1.0,
+          "bound_parent": 1.0,
+          "slot_presence": 1.0,
+          "slot_type": 1.0,
+          "slot_parent": 1.0,
+          "slot_box": 1.0,
+          "slot_style": 1.0
+        }
+      },
+      "fit": {
+        "structure_loss_at_most": 1.0
+      }
+    }
+  },
+  "scene_model": {
+    "configuration": {
+      "file": "configs/scene-model/v1.json",
+      "sha256": "c85da070654646783274b3871bf48dbe2a411af7a45fb04b8320673985b4cbf9",
+      "name": "scene-model-v1",
+      "version": 1,
+      "contents": {
+        "kind": "scene-model-config",
+        "name": "scene-model-v1",
+        "version": 1,
+        "note": "Starting size of the scene model, chosen from the S0 training-step measurement by the rule recorded in that measurement. It is a starting configuration: later milestones may replace it with a new version, never by editing this one.",
+        "model": {
+          "d_model": 384,
+          "layers": 6,
+          "heads": 8,
+          "feedforward": 1536
+        },
+        "positions": {
+          "bound": 32,
+          "structural": 16
+        },
+        "dtype": "float32",
+        "placeholder_parameters": 10732109,
+        "placeholder_parameters_note": "Counted on the placeholder, whose input vocabulary is a guess. The real scene model's count will differ slightly once the adapter and generator set the vocabulary.",
+        "chosen_from": {
+          "size": "d384-l6",
+          "measurement_record": "records/measurements/training-step/20261125T195658Z-e160b01f246c.json",
+          "measurement_sha256": "12920bd4663409c80bc86bc8ba45874e301d58417183d22e8030d244e402e9d0",
+          "measurement_config": "configs/measure/training-step-v1.json",
+          "statement": "d384-l6 (10.73M parameters) is the eligible size nearest the middle of the planned range. Neither memory nor time was the limit for it at batch 64."
+        }
+      }
+    },
+    "architecture": {
+      "d_model": 384,
+      "layers": 6,
+      "heads": 8,
+      "feedforward": 1536,
+      "dropout": 0.0,
+      "positions": {
+        "bound": 32,
+        "structural": 16
+      }
+    },
+    "parameters": 10839250,
+    "dtype": "float32",
+    "input_vocabulary": {
+      "identity_kinds": [
+        "documents.create",
+        "toolbar.sort",
+        "toolbar.filter.label",
+        "toolbar.filter",
+        "toolbar.save",
+        "toolbar.undo",
+        "documents.heading",
+        "document",
+        "documents.empty",
+        "editor.title",
+        "editor.revision",
+        "editor.body",
+        "editor.empty",
+        "notification"
+      ],
+      "roles": [
+        "heading",
+        "button",
+        "list-item",
+        "text-field",
+        "text-area",
+        "label",
+        "status"
+      ],
+      "binding_kinds": [
+        null,
+        "create",
+        "open",
+        "rename",
+        "edit",
+        "save",
+        "sort",
+        "filter",
+        "undo"
+      ],
+      "states": [
+        "default",
+        "hover",
+        "pressed",
+        "focused",
+        "disabled"
+      ],
+      "relations": [
+        "part_of",
+        "item_of",
+        "controls",
+        "labels",
+        "shown_in"
+      ],
+      "parts": [
+        "workspace.toolbar",
+        "workspace.list",
+        "workspace.editor",
+        "workspace.notification"
+      ],
+      "factors": {
+        "navigation_position": [
+          "top"
+        ],
+        "panel_arrangement": [
+          "list-left"
+        ],
+        "density": [
+          "preset"
+        ],
+        "spacing": [
+          "preset"
+        ],
+        "notification_location": [
+          "bottom-right"
+        ]
+      },
+      "preset_tokens": {
+        "colours": [
+          "page",
+          "surface",
+          "well",
+          "line",
+          "field-line",
+          "field-line-hover",
+          "field-pressed",
+          "ink",
+          "muted",
+          "primary",
+          "primary-hover",
+          "primary-pressed",
+          "on-primary",
+          "quiet",
+          "quiet-hover",
+          "quiet-pressed",
+          "focus-ring",
+          "row-open",
+          "row-hover",
+          "row-pressed",
+          "notification",
+          "on-notification"
+        ],
+        "type": [
+          "heading",
+          "title",
+          "body",
+          "row",
+          "row-open",
+          "button",
+          "label",
+          "notification"
+        ],
+        "spacing": [
+          "margin",
+          "gap",
+          "button-padding",
+          "row-inset",
+          "panel-padding",
+          "editor-padding"
+        ],
+        "dimensions": [
+          "filter-width-min",
+          "filter-width-max",
+          "list-width-min",
+          "list-width-max",
+          "list-share"
+        ],
+        "borders": [
+          "panel",
+          "control",
+          "field",
+          "focus",
+          "divider"
+        ],
+        "radii": [
+          "control",
+          "field",
+          "row",
+          "panel",
+          "notification"
+        ],
+        "elevation": [
+          "panel",
+          "notification"
+        ],
+        "density": [
+          "toolbar-height",
+          "control-height",
+          "row-height",
+          "title-height",
+          "notification-height"
+        ],
+        "opacity": [
+          "disabled"
+        ]
+      }
+    },
+    "predicts": [
+      "bound_box",
+      "bound_style",
+      "bound_parent",
+      "slot_presence",
+      "slot_type",
+      "slot_parent",
+      "slot_box",
+      "slot_style"
+    ],
+    "style_scale": {
+      "border_width": 8.0,
+      "corner_radius": 32.0,
+      "elevation": 32.0,
+      "opacity": 1.0,
+      "type_size": 32.0,
+      "type_weight": 1000.0
+    }
+  },
+  "dataset": {
+    "name": "tiny",
+    "version": 1,
+    "configuration": {
+      "file": "configs/data/tiny-v1.json",
+      "sha256": "77ec9410786da71c8018f516f8db1a658948e9211f32567e62f4a73a8c237a40"
+    },
+    "generator": {
+      "name": "core-ultra data generate",
+      "version": 4
+    },
+    "manifest_sha256": "bc9a6e8e0b5f4bd3b8710055860f6c46b23a7c9b023450ded49f99cc3a9c3335",
+    "records": 82,
+    "inputs_and_targets_sha256": "9a8b5e3cad37841656f4eab3b6adb4782997e2163a74b7dbe7e2525b088b2515",
+    "layout": {
+      "name": "core-ultra-layout-v1",
+      "version": 1,
+      "file": "configs/layout/v1.json",
+      "sha256": "c3aa94840e2baa76bef2885a8a3c17332e7757d495aa5330d5b18fcdf80ada7c",
+      "origin": "original; written for this project"
+    },
+    "design": {
+      "name": "core-ultra-design-v1",
+      "version": 1,
+      "file": "configs/design/v1.json",
+      "sha256": "161f52ecc0f49022a56e07dbcc88ddc62b4289aad8027d60243aee28e8915004",
+      "origin": "original; written for this project"
+    },
+    "fields_read": [
+      "inputs",
+      "target"
+    ]
+  },
+  "started_from": "new weights",
+  "total_loss": {
+    "is": "L_total = w_structure * L_structure + w_render * L_render",
+    "weights": {
+      "structure": 1.0,
+      "render": null
+    }
+  },
+  "losses": {
+    "structure": "trained on and logged at every step, with each of its terms",
+    "render": "not in this run; no image is drawn and the training renderer is not loaded"
+  },
+  "steps": 300,
+  "records_per_step": 82,
+  "loss_log": {
+    "file": "training/20261129T084938Z-tiny-structure-probe-v1-6b5d299af418.loss.jsonl",
+    "sha256": "252550345fa4df9d1b7dcde87c0128b9f4cd057e5a44e1c777a5bc4e53eed709",
+    "lines": 300,
+    "fields": [
+      "step",
+      "loss",
+      "gradient_norm",
+      "structure_loss",
+      "terms",
+      "learning_rate"
+    ],
+    "gradient_norm": "of all parameters together, before clipping"
+  },
+  "loss": {
+    "first": 10.426629066467285,
+    "last": 0.08266699314117432,
+    "least": 0.08266699314117432,
+    "least_at_step": 300,
+    "gradient_norm_first": 37.76194381713867,
+    "gradient_norm_last": 0.3709050416946411
+  },
+  "structure_loss": {
+    "first": 10.426629066467285,
+    "last": 0.08266699314117432,
+    "least": 0.08266699314117432,
+    "least_at_step": 300
+  },
+  "timing": {
+    "elapsed_seconds": 54.3319393331185,
+    "median_step_seconds": 0.18029739591293037,
+    "slowest_step_seconds": 0.3090612920932472,
+    "note": "A step is the forward pass, the structure loss with its assignment, the backward pass, the update and reading the loss back."
+  },
+  "memory": {
+    "read": "after the last step and before the checkpoint is measured, so the peaks are the steps' and, with a render loss, the drawing of the true pictures before them",
+    "process_peak_footprint_bytes": 1791641016,
+    "process_footprint_bytes": 1791641016,
+    "apple_gpu_peak_current_allocated_bytes": 178031104,
+    "apple_gpu_peak_driver_allocated_bytes": 1312210944,
+    "definition": "process_peak_footprint_bytes is the lifetime peak of the process's physical footprint as macOS accounts it (proc_pid_rusage), read after the last step. It includes the Python interpreter, PyTorch and, on Apple silicon, memory held for the GPU. A run is one process."
+  },
+  "conditions": {
+    "memory_available_bytes": 7619379200,
+    "swap_used_bytes": 5045878784,
+    "power_source": "AC Power",
+    "low_power_mode": false,
+    "load_average_one_minute": 2.93017578125,
+    "read": "when the run began"
+  },
+  "checkpoint": {
+    "folder": "20261129T084938Z-tiny-structure-probe-v1-6b5d299af418",
+    "file": "checkpoint.pt",
+    "sha256": "d36229c31aee90dcd866e7dba16fcb365c5017f8d4dffc6487d58b5b000c41ee",
+    "bytes": 43393929,
+    "manifest": "manifest.json",
+    "manifest_sha256": "60d693a0c86a744c5697d962a40b91516df8f9ee04d7e63a2fc1d0fecb98d108"
+  },
+  "fit": {
+    "measured_on": "the checkpoint read back from disk, in evaluation mode, on every record it was trained on",
+    "structure_loss_at_most": 1.0,
+    "structure_loss": 0.08266601711511612,
+    "terms": {
+      "bound_box": 0.006196802947670221,
+      "bound_style": 0.054549165070056915,
+      "bound_parent": 0.002159018535166979,
+      "slot_presence": 0.0010587041033431888,
+      "slot_type": 0.00124587572645396,
+      "slot_parent": 0.0016226767329499125,
+      "slot_box": 0.003868540981784463,
+      "slot_style": 0.011965223588049412
+    },
+    "choices_right": {
+      "bound_parent": {
+        "right": 888,
+        "of": 888
+      },
+      "slot_presence": {
+        "right": 1312,
+        "of": 1312
+      },
+      "slot_type": {
+        "right": 410,
+        "of": 410
+      },
+      "slot_parent": {
+        "right": 410,
+        "of": 410
+      }
+    },
+    "every_choice_right": true,
+    "errors": {
+      "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+      "bound": {
+        "box": {
+          "x": {
+            "largest": 114.33001708984375,
+            "mean": 7.582597732543945
+          },
+          "y": {
+            "largest": 36.420166015625,
+            "mean": 3.4430387020111084
+          },
+          "width": {
+            "largest": 95.64257049560547,
+            "mean": 7.119455814361572
+          },
+          "height": {
+            "largest": 92.55430603027344,
+            "mean": 2.8218839168548584
+          }
+        },
+        "box_values_within_one_viewport_unit": {
+          "right": 824,
+          "of": 3552
+        },
+        "largest_box_error_at": {
+          "record": "revise-and-undo-0.021",
+          "position": 11,
+          "field": "x",
+          "written": 860.6177978515625,
+          "true": 974.9478149414062
+        },
+        "style": {
+          "fill[0]": {
+            "largest": 0.8548581600189209,
+            "mean": 0.10724414885044098
+          },
+          "fill[1]": {
+            "largest": 0.8108209371566772,
+            "mean": 0.09627989679574966
+          },
+          "fill[2]": {
+            "largest": 0.9635289907455444,
+            "mean": 0.09755292534828186
+          },
+          "fill[3]": {
+            "largest": 0.8354589939117432,
+            "mean": 0.040237199515104294
+          },
+          "text_colour[0]": {
+            "largest": 1.515763521194458,
+            "mean": 0.0680580735206604
+          },
+          "text_colour[1]": {
+            "largest": 1.5668880939483643,
+            "mean": 0.06377007812261581
+          },
+          "text_colour[2]": {
+            "largest": 1.4650306701660156,
+            "mean": 0.06194506958127022
+          },
+          "text_colour[3]": {
+            "largest": 0.13245439529418945,
+            "mean": 0.007837013341486454
+          },
+          "border_colour[0]": {
+            "largest": 0.6968051195144653,
+            "mean": 0.11184415221214294
+          },
+          "border_colour[1]": {
+            "largest": 0.6485104560852051,
+            "mean": 0.10487140715122223
+          },
+          "border_colour[2]": {
+            "largest": 0.5248376727104187,
+            "mean": 0.10104669630527496
+          },
+          "border_colour[3]": {
+            "largest": 0.28533434867858887,
+            "mean": 0.007921474054455757
+          },
+          "border_width": {
+            "largest": 1.033808946609497,
+            "mean": 0.09665268659591675
+          },
+          "corner_radius": {
+            "largest": 5.355165481567383,
+            "mean": 1.0547887086868286
+          },
+          "elevation": {
+            "largest": 8.659683227539062,
+            "mean": 0.4115337133407593
+          },
+          "opacity": {
+            "largest": 0.20571285486221313,
+            "mean": 0.014489764347672462
+          },
+          "type_size": {
+            "largest": 7.355552673339844,
+            "mean": 0.394054114818573
+          },
+          "type_weight": {
+            "largest": 112.990966796875,
+            "mean": 28.56874656677246
+          }
+        }
+      },
+      "structural": {
+        "box": {
+          "x": {
+            "largest": 15.33740234375,
+            "mean": 3.193402051925659
+          },
+          "y": {
+            "largest": 9.510704040527344,
+            "mean": 1.6478326320648193
+          },
+          "width": {
+            "largest": 26.50994873046875,
+            "mean": 4.048018455505371
+          },
+          "height": {
+            "largest": 34.12211608886719,
+            "mean": 3.4527039527893066
+          }
+        },
+        "box_values_within_one_viewport_unit": {
+          "right": 480,
+          "of": 1640
+        },
+        "largest_box_error_at": {
+          "record": "rename-and-reorder-0.007",
+          "position": 3,
+          "field": "height",
+          "written": 116.49444580078125,
+          "true": 150.61656188964844
+        },
+        "style": {
+          "fill[0]": {
+            "largest": 0.4078526198863983,
+            "mean": 0.03102472424507141
+          },
+          "fill[1]": {
+            "largest": 0.3196156620979309,
+            "mean": 0.026075173169374466
+          },
+          "fill[2]": {
+            "largest": 0.4079350233078003,
+            "mean": 0.032019611448049545
+          },
+          "fill[3]": {
+            "largest": 0.026746630668640137,
+            "mean": 0.005021566990762949
+          },
+          "text_colour[0]": {
+            "largest": 0.0463688001036644,
+            "mean": 0.007967832498252392
+          },
+          "text_colour[1]": {
+            "largest": 0.03945549577474594,
+            "mean": 0.00580753805115819
+          },
+          "text_colour[2]": {
+            "largest": 0.045229364186525345,
+            "mean": 0.007134614512324333
+          },
+          "text_colour[3]": {
+            "largest": 0.02918952703475952,
+            "mean": 0.005146534647792578
+          },
+          "border_colour[0]": {
+            "largest": 0.10416561365127563,
+            "mean": 0.018229471519589424
+          },
+          "border_colour[1]": {
+            "largest": 0.11704706400632858,
+            "mean": 0.016107268631458282
+          },
+          "border_colour[2]": {
+            "largest": 0.10225669294595718,
+            "mean": 0.015812089666724205
+          },
+          "border_colour[3]": {
+            "largest": 0.03531205654144287,
+            "mean": 0.004644153639674187
+          },
+          "border_width": {
+            "largest": 0.17444998025894165,
+            "mean": 0.0368884839117527
+          },
+          "corner_radius": {
+            "largest": 3.394026756286621,
+            "mean": 0.4702257812023163
+          },
+          "elevation": {
+            "largest": 0.8257358074188232,
+            "mean": 0.17999207973480225
+          },
+          "opacity": {
+            "largest": 0.025151610374450684,
+            "mean": 0.005104762967675924
+          },
+          "type_size": {
+            "largest": 0.9029560089111328,
+            "mean": 0.18707045912742615
+          },
+          "type_weight": {
+            "largest": 22.440887451171875,
+            "mean": 4.502358436584473
+          }
+        }
+      }
+    },
+    "largest_box_error": 114.33001708984375,
+    "in_memory_structure_loss": 0.08266601711511612,
+    "passed": true
+  },
+  "passed": true
+}

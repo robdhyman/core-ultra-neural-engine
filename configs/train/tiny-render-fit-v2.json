@@ -1,0 +1,50 @@
+{
+  "kind": "training-config",
+  "name": "tiny-render-fit",
+  "version": 2,
+  "note": "Issue #18, second round: tiny-render-fit-v1 through stage 3 of the training renderer, which landed on `main` while that run was training. The render loss now draws each element's shadow from its elevation, on both sides, with one relaxation added before anything was trained through a shadow: a shadow's alpha fades in below 1 unit of elevation. Nothing else is chosen anew: the same scene model, dataset, seed, steps, optimiser, schedule, 82 records a step, scale 1, 2 records drawn a step and ramp of 2000 steps. What the run is judged by was written in records/milestones/S5.md and committed before anything was measured through a shadow. `fit.structure_loss_at_most` is tiny-fit-v1's. `fit.render_loss_at_most` is a tenth of the render loss of the same scene model at new weights of seed 15 through stage 3, 0.792754 (records/measurements/render-loss/20261129T084902Z-tiny-v1-6b5d299af418.json). `loss.weights.render` is the power of ten nearest 0.1577, the median over steps 201 to 300 of tiny-render-probe-v2's log of the structure loss's gradient norm (median 5.76) divided by the render loss's (median 31.90): the first round's rule, kept though that round's log suggests it sets the weight too high for the end of a run. The probe measured a picture at about 0.47 s and the process at 9.14 GiB with shadows drawn. A checkpoint of this run has seen `top-bar-list-left` in `calm-blue`, a pair the full dataset holds out, so no run on the full dataset may start from it. A changed run is a new version of this file, never an edit to this one once its run is committed.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 15,
+  "device": "mps",
+  "steps": 8000,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    },
+    "weights": {
+      "structure": 1.0,
+      "render": 0.1
+    },
+    "render": {
+      "renderer_check": {
+        "record": "records/renderer/20261129T063335Z-stage-3-6b5d299af418.json",
+        "sha256": "059b44f71a7823e2a92bbf68cc8664baa58247174912f97a9e8a3a4ef4ff56b2"
+      },
+      "scale": 1.0,
+      "records_per_step": 2,
+      "ramp_steps": 2000
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 0.01,
+    "render_loss_at_most": 0.07928
+  }
+}

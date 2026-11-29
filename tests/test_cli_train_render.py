@@ -672,10 +672,10 @@ MEASUREMENTS = REPO_ROOT / "records" / "measurements" / "render-loss"
 CONFIGS = REPO_ROOT / "configs" / "train"
 STRUCTURE_PROBE = CONFIGS / "tiny-structure-probe-v1.json"
 # For each round: the version of its two render configurations, its place
-# among the runs of the one structure-only probe and among the measurements,
-# and what the render loss drew.
+# among the runs of the one structure-only probe, its measurement's place
+# among the measurements, and what the render loss drew.
 ROUNDS = {
-    "stage-2": {"version": 1, "place": 0, "draws": ["rounded rectangle with fill and opacity", "border", "text"]},
+    "stage-2": {"version": 1, "place": 0, "measurement": 0, "draws": ["rounded rectangle with fill and opacity", "border", "text"]},
 }
 
 
@@ -707,12 +707,22 @@ def evidence(request) -> dict:
         "fit": committed_run(f"tiny-render-fit-v{version}"),
         "probe": committed_run(f"tiny-render-probe-v{version}"),
         "structure_probe": committed_run("tiny-structure-probe-v1", place),
-        "measured": json.loads(sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))[place].read_text()),
+        "measured": json.loads(sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))[stated["measurement"]].read_text()),
     }
 
 
-def test_there_is_a_measurement_and_a_structure_only_probe_for_each_round():
-    assert len(sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))) == len(sorted(RUNS.glob("*-tiny-structure-probe-v1-*.json"))) == len(ROUNDS)
+def test_the_measurement_through_stage_3_without_the_fade_is_kept_beside_the_one_with_it():
+    """The second of three: every shadow at its full alpha, where both fitted
+    checkpoints' render loss was twice what it is once a shadow fades in."""
+    first, without, with_fade = (json.loads(path.read_text()) for path in sorted(MEASUREMENTS.glob("*-tiny-v1-*.json")))
+    assert first["renderer_check"]["training_renderer_stage"] == 2
+    assert without["renderer_check"]["training_renderer_stage"] == with_fade["renderer_check"]["training_renderer_stage"] == 3
+    assert "relaxations" not in without and any("fades in" in relaxation for relaxation in with_fade["relaxations"])
+    for place in (1, 2):
+        assert without["models"][place]["checkpoint_sha256"] == with_fade["models"][place]["checkpoint_sha256"]
+        assert without["models"][place]["render_loss"] > 1.5 * with_fade["models"][place]["render_loss"]
+    assert with_fade["models"][1]["render_loss"] == pytest.approx(first["models"][1]["render_loss"], rel=0.02)
+    assert without["models"][0]["render_loss"] == pytest.approx(with_fade["models"][0]["render_loss"], rel=1e-3)
 
 
 def test_the_committed_render_fit_is_the_tiny_fit_with_a_render_loss_added_and_nothing_else_changed(evidence):
