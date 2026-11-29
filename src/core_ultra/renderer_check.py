@@ -2,14 +2,14 @@
 
 A stage of the training renderer is used in training only after this passes.
 The check draws the known scenes of a check configuration
-(`configs/renderer/check-v3.json`) through `training_renderer.draw` and
+(`configs/renderer/check-v4.json`) through `training_renderer.draw` and
 nothing else of that module, and writes one record.
 
 Every scene, move and zero-gradient case names the primitive it is about. A
 scene about one primitive draws that primitive alone: a border's scene has
-no fill and a text's neither fill nor border, so that what is measured there,
-and what verifies that primitive's cells of the support matrix, is that
-primitive's own drawing. A scene marked
+no fill, a text's neither fill nor border, and a shadow's none of the three,
+so that what is measured there, and what verifies that primitive's cells of
+the support matrix, is that primitive's own drawing. A scene marked
 `together` draws every primitive at once; it must pass, and verifies no cell.
 The record holds:
 
@@ -20,6 +20,8 @@ The record holds:
   a sum of the image weighted by fixed pseudo-random weights. Neither has a
   kink of its own, so a disagreement is the renderer's. The render loss,
   which has one wherever a pixel equals its target, is checked by the moves.
+  A shadow's three numbers are compared like any other, and so is the
+  elevation that sets them, through `training_renderer.shadow_of`.
 - **Apple GPU path.** In a process of its own, in 32-bit floats: the forward
   pass alone, compared with the CPU's image; then the backward pass, compared
   with the CPU's gradients. Operations PyTorch has not built for the Apple
@@ -34,13 +36,16 @@ The record holds:
   both are compared with exact cover: the same compositing with each pixel's
   cover counted from sample points, by code that shares nothing with either
   renderer. Text is counted from the glyphs' outlines, which both renderers
-  are given, placed by the runtime renderer's stated rule. Differences are in
-  levels of 255 over premultiplied RGBA, reported for each scene and summed
-  up for each primitive.
+  are given, placed by the runtime renderer's stated rule. A shadow is the
+  one the runtime renderer states, its fall of alpha taken at every sample
+  point. Differences are in levels of 255 over premultiplied RGBA, reported
+  for each scene and summed up for each primitive.
 - **Support matrix.** Each primitive: whether it is drawn, which attributes
   receive gradients, and whether each cell was verified by this run, in the
   scenes of that primitive. A drawn primitive with a cell not verified fails
   the check.
+- **What the render loss cannot see.** The training renderer's own list,
+  `NOT_SEEN`, for the report.
 
 Nothing here is a tolerance on appearance. A difference between the two
 renderers is measured and reported, never hidden by changing a target.
@@ -63,17 +68,28 @@ from typing import Any
 from core_ultra import apple_gpu_path, doctor
 
 KIND = "renderer-check"
-SCHEMA_VERSION = 2
-DEFAULT_CONFIG = Path("configs") / "renderer" / "check-v3.json"
+SCHEMA_VERSION = 3
+DEFAULT_CONFIG = Path("configs") / "renderer" / "check-v4.json"
 DEFAULT_RECORDS_ROOT = Path("records")
 CHECKS_DIR = Path("renderer")
 RECTANGLE = "rounded rectangle with fill and opacity"
+SHADOW = "shadow"
 TOGETHER = "together"
 # Every number of an element a gradient is taken in, and the tensor of an
 # `Elements` that holds it.
-ATTRIBUTES = ("x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width", "text_colour", "type_size")
-_TENSORS = ("box", "fill", "corner_radius", "opacity", "border_colour", "border_width", "text_colour", "type_size")
+ATTRIBUTES = (
+    "x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width", "text_colour", "type_size",
+    "shadow_colour", "shadow_offset", "shadow_blur",
+)  # fmt: skip
+_TENSORS = ("box", "fill", "corner_radius", "opacity", "border_colour", "border_width", "text_colour", "type_size", "shadow_colour", "shadow_offset", "shadow_blur")
 _BOX = ("x", "y", "width", "height")
+# A shadow's own three numbers. A scene gives an elevation, which sets them by
+# `training_renderer.shadow_of`; a move, a zero-gradient case or a scene that
+# leaves the viewport may give any of the three itself.
+_SHADOW = ("shadow_colour", "shadow_offset", "shadow_blur")
+# The scene's one value for a shadow. It is no tensor of an `Elements`: its
+# gradient is taken through `training_renderer.shadow_of`.
+ELEVATION = "elevation"
 _CHORDS_TO_A_UNIT = 64
 SCALARS = {
     "squared_difference_from_target": "the sum of (image - target image) squared over every channel of every pixel",
@@ -97,8 +113,11 @@ DEFINITIONS = {
         "column or row of the pixel; a border's cover is the points inside the outline and not inside the outline "
         "one border width in; a text's is the points inside its glyphs' outlines by the non-zero winding rule, the "
         "outlines being those typography.shape gives, each curve cut here into chords no further than "
-        f"1/{_CHORDS_TO_A_UNIT} of a reference unit from it, and the lines placed by runtime_renderer.text_lines; then "
-        "composited as both renderers composite; computed here with numpy"
+        f"1/{_CHORDS_TO_A_UNIT} of a reference unit from it, and the lines placed by runtime_renderer.text_lines; a "
+        "shadow's is not a count but a mean over the same sample points of the fall of alpha the runtime renderer "
+        "states: with d the distance from the element's outline moved down by half its elevation e, "
+        "runtime_renderer.SHADOW_ALPHA where d <= -e, zero where d >= e, a smoothstep between; then composited as "
+        "both renderers composite; computed here with numpy"
     ),
     "primitive": (
         "what a scene, a move or a zero-gradient case is about. A scene about one primitive draws that primitive "
@@ -109,6 +128,19 @@ DEFINITIONS = {
         "agreement with the runtime renderer was measured; an attribute is verified when its finite differences "
         "pass on the CPU, its gradient there is not zero everywhere, and its gradient on the Apple GPU path agrees "
         "with the CPU's"
+    ),
+    "elevation": (
+        "the scene's one value for a shadow. Its gradient is taken through training_renderer.shadow_of, which gives "
+        "the shadow's colour, offset and blur. A finite difference is taken only in an elevation above zero: at "
+        "zero no shadow is drawn and one appears whole just above it, so there the gradient must be exactly zero "
+        "and nothing is differenced"
+    ),
+    "shadow_over_paint_or_under_opacity": (
+        "a row of the agreement in whose scene some element with an elevation above zero has an opacity below 1, "
+        "or casts its shadow over something painted before it: there the runtime renderer's shadow is not the one "
+        "it states (issue #46). A shadow's reach is taken as its element's box moved down by half the elevation "
+        "and grown by the elevation on every side; what is painted before it is every earlier shadow's reach and "
+        "the box of every earlier element with a fill, a border or a text, and an opacity above zero"
     ),
 }
 
@@ -122,9 +154,9 @@ _STYLE_DEFAULTS = {
     "type_weight": 400,
 }
 _ELEMENT_KEYS = {"box", "fill", "corner_radius", "opacity"}
-# What an element of a configuration has when it does not say: no border, and
-# no text. With a `text` it is a bound element of that `role`.
-_DEFAULTS = {"border_colour": [0, 0, 0, 0], "border_width": 0, "text_colour": [0, 0, 0, 1], "type_size": 15, "type_weight": 400, "text": "", "role": "label"}
+# What an element of a configuration has when it does not say: no border, no
+# text and no elevation. With a `text` it is a bound element of that `role`.
+_DEFAULTS = {"border_colour": [0, 0, 0, 0], "border_width": 0, "text_colour": [0, 0, 0, 1], "type_size": 15, "type_weight": 400, "text": "", "role": "label", "elevation": 0}
 _CASE_TIMEOUT_SECONDS = 600
 
 
@@ -186,6 +218,8 @@ def load_config(path: str | Path) -> dict[str, Any]:
             problems.append(f"{label} is named twice")
         names.add(entry["name"])
         found = _primitive_problems(entry, scene=True) + _element_problems(entry.get("elements"))
+        if not found and not entry.get("leaves_viewport") and any(name in item for item in entry["elements"] for name in _SHADOW):
+            found.append("an element gives a shadow's own numbers; a valid scene gives an elevation, and only a scene that leaves_viewport is drawn from more")
         problems += [f"{label}: {problem}" for problem in found]
         if not found:
             problems += [f"{label}: {problem}" for problem in _alone_problems(entry)]
@@ -272,8 +306,24 @@ def _scene_attributes(entry: dict[str, Any]) -> tuple[str, ...]:
     if _primitive(entry) != TOGETHER:
         return attributes_of(_primitive(entry))
     items = [_with_defaults(item) for item in entry["elements"]]
-    drawn = [RECTANGLE] + ["border"] * any(item["border_width"] != 0 for item in items) + ["text"] * any(item["text"] for item in items)
+    drawn = [RECTANGLE] + ["border"] * any(item["border_width"] != 0 for item in items) + ["text"] * any(item["text"] for item in items) + [SHADOW] * any(map(_has_shadow, items))
     return tuple(attribute for attribute in ATTRIBUTES if any(attribute in attributes_of(primitive) for primitive in drawn))
+
+
+def _has_shadow(item: dict[str, Any]) -> bool:
+    """Whether an element of a configuration casts a shadow or gives one's numbers."""
+    return _with_defaults(item)["elevation"] != 0 or any(name in item for name in _SHADOW)
+
+
+def _shadow_of(item: dict[str, Any]) -> dict[str, Any]:
+    """An element's shadow as lists: what its elevation casts by the training
+    renderer's own rule, with any of the three numbers the element gives itself."""
+    import torch
+
+    from core_ultra import training_renderer
+
+    cast = training_renderer.shadow_of(torch.tensor(_with_defaults(item)["elevation"], dtype=torch.float64))
+    return {name: item[name] if name in item else cast[name].tolist() for name in _SHADOW}
 
 
 def _primitive_problems(entry: dict[str, Any], scene: bool = False) -> list[str]:
@@ -296,6 +346,8 @@ def _alone_problems(entry: dict[str, Any]) -> list[str]:
             problems.append(f"{label} has a border in a scene about the {primitive}")
         if primitive != "text" and item["text"]:
             problems.append(f"{label} has text in a scene about the {primitive}")
+        if primitive != SHADOW and _has_shadow(item):
+            problems.append(f"{label} has a shadow in a scene about the {primitive}")
         if primitive != RECTANGLE and item["fill"][3] != 0:
             problems.append(f"{label} has a fill in a scene about the {primitive} alone; its fill's alpha is 0 there")
     return problems
@@ -329,6 +381,10 @@ def _element_problems(items: Any) -> list[str]:
             problems.append(f"{label} does not give text_colour as four numbers, type_size as a number above zero and type_weight as one from 100 to 900")
         if not (isinstance(item["text"], str) and isinstance(item["role"], str)):
             problems.append(f"{label} does not give text and role as strings")
+        if not (_finite(item["elevation"]) and item["elevation"] >= 0):
+            problems.append(f"{label} does not give elevation as a number of zero or more")
+        if not (numbers(item.get("shadow_colour", [0, 0, 0, 0]), 4) and numbers(item.get("shadow_offset", [0, 0]), 2) and _finite(item.get("shadow_blur", 0))):
+            problems.append(f"{label} does not give shadow_colour as four numbers, shadow_offset as two and shadow_blur as one")
     return problems
 
 
@@ -373,7 +429,7 @@ def _listed(items: Sequence[dict[str, Any]], dtype: Any, device: Any = "cpu") ->
     def tensor(rows: list) -> Any:
         return torch.tensor(rows, dtype=dtype, device=device)
 
-    items = [_with_defaults(item) for item in items]
+    items = [{**_with_defaults(item), **_shadow_of(item)} for item in items]
     return Elements(**{name: tensor([item[name] for item in items]) for name in _TENSORS}, text=_texts(items, dtype, device))
 
 
@@ -411,12 +467,14 @@ def _elements_of(entry: dict[str, Any], dtype: Any, device: Any = "cpu") -> Any:
     return training_renderer.elements_of(_scene_of(entry), dtype, device)
 
 
-def _target_of(elements: Any, seed: int, primitive: str) -> Any:
+def _target_of(elements: Any, seed: int, primitive: str, shadows: bool) -> Any:
     """The same elements with every number moved a little, by a fixed seed.
 
     Only what the scene's primitive draws is moved, and the numbers of the
-    rounded rectangle are drawn from the seed first: a scene about it has the
-    target it had before there were other primitives.
+    rounded rectangle are drawn from the seed first, a border's and a text's
+    after them and a shadow's last, and those only where the scene has a
+    shadow (`shadows`): a scene has the target it had before there were
+    other primitives.
     """
     import dataclasses
 
@@ -449,7 +507,26 @@ def _target_of(elements: Any, seed: int, primitive: str) -> Any:
             text_colour=moved(elements.text_colour, 0.15).clamp(0.02, 0.98),
             type_size=moved(elements.type_size, 0.6).clamp(min=4.0),
         )
+    if shadows:
+        target = dataclasses.replace(
+            target,
+            shadow_colour=moved(elements.shadow_colour, 0.15).clamp(0.02, 0.98),
+            shadow_offset=moved(elements.shadow_offset, 0.8),
+            shadow_blur=moved(elements.shadow_blur, 0.6).clamp(min=0.3),
+        )
     return target
+
+
+def _elevations(entry: dict[str, Any]) -> list[float] | None:
+    """Each element's elevation in drawing order, where the scene's shadows
+    are what its elevations cast. None for a scene without a shadow, and for
+    one that gives a shadow's numbers itself: there the elevation is not
+    what is drawn."""
+    if _primitive(entry) not in (SHADOW, TOGETHER) or not any(map(_has_shadow, entry["elements"])):
+        return None
+    if entry.get("leaves_viewport"):
+        return None if any(name in item for item in entry["elements"] for name in _SHADOW) else [_with_defaults(item)["elevation"] for item in entry["elements"]]
+    return [element.style.elevation for element in _scene_of(entry).elements]
 
 
 def _weights(shape: Sequence[int], seed: int) -> Any:
@@ -494,7 +571,7 @@ class _Scalars:
         exact = _elements_of(entry, torch.float64)
         self.elements = _placed(exact, dtype, device)
         with torch.no_grad():
-            self.target_image = self._draw(_placed(_target_of(exact, seed, _primitive(entry)), dtype, device), self.viewport, scale)
+            self.target_image = self._draw(_placed(_target_of(exact, seed, _primitive(entry), "shadow_blur" in _scene_attributes(entry)), dtype, device), self.viewport, scale)
         self.weights = _weights(self.target_image.shape, seed).to(dtype).to(device)
 
     def image(self, tensors: Sequence[Any]) -> Any:
@@ -502,10 +579,19 @@ class _Scalars:
         return self._draw(self._with(self.elements, **dict(zip(_TENSORS, tensors))), self.viewport, self.scale)
 
     def value(self, name: str, tensors: Sequence[Any]) -> Any:
-        image = self.image(tensors)
+        return self.of_image(name, self.image(tensors))
+
+    def of_image(self, name: str, image: Any) -> Any:
         if name == "squared_difference_from_target":
             return ((image - self.target_image) ** 2).sum()
         return (image * self.weights).sum()
+
+    def lifted(self, name: str, elevation: Any) -> Any:
+        """The scalar with every element's shadow cast by `elevation`, through
+        the training renderer's own rule, and its other numbers as they are."""
+        from core_ultra import training_renderer
+
+        return self.of_image(name, self._draw(self._with(self.elements, **training_renderer.shadow_of(elevation)), self.viewport, self.scale))
 
 
 # --- finite differences ---------------------------------------------------------
@@ -554,6 +640,39 @@ def _finite_differences(entry: dict[str, Any], scale: float, config: dict[str, A
                     "passed": bool((error <= absolute + relative * theirs[attribute].abs()).all()),
                 }
             )
+        heights = _elevations(entry)
+        if heights is None:
+            continue
+        # The elevation, through the rule that makes it a shadow. A difference
+        # is taken only above zero: at zero the picture jumps.
+        elevation = torch.tensor(heights, dtype=torch.float64, requires_grad=True)
+        (ours,) = torch.autograd.grad(scalars.lifted(name, elevation), elevation)
+        theirs = torch.zeros_like(ours)
+        with torch.no_grad():
+            for index, height in enumerate(heights):
+                if height > 0:
+                    ends = []
+                    for sign in (1, -1):
+                        nudged = elevation.detach().clone()
+                        nudged[index] += sign * step
+                        ends.append(scalars.lifted(name, nudged))
+                    theirs[index] = (ends[0] - ends[1]) / (2 * step)
+        error = (ours - theirs).abs()
+        rows.append(
+            {
+                "scene": entry["name"],
+                "primitive": _primitive(entry),
+                "scale": scale,
+                "scalar": name,
+                "attribute": ELEVATION,
+                "numbers": int(error.numel()),
+                "numbers_at_zero": sum(1 for height in heights if height <= 0),
+                "largest_gradient": float(theirs.abs().max()),
+                "largest_error": float(error.max()),
+                # Within the tolerances above zero, and exactly zero at zero.
+                "passed": bool((error <= absolute + relative * theirs.abs()).all()) and all(float(ours[index]) == 0.0 for index, height in enumerate(heights) if height <= 0),
+            }
+        )
     return rows
 
 
@@ -622,6 +741,29 @@ def apple_gpu_case(case: dict[str, Any]) -> dict[str, Any]:
                                 "passed": bool((error <= allowed).all()),
                             }
                         )
+                    heights = _elevations(entry)
+                    if heights is None:
+                        continue
+                    elevation = torch.tensor(heights, dtype=torch.float32, device="mps", requires_grad=True)
+                    (found,) = torch.autograd.grad(on_gpu.lifted(name, elevation), elevation)
+                    torch.mps.synchronize()
+                    elevation = torch.tensor(heights, dtype=torch.float64, requires_grad=True)
+                    (wanted,) = torch.autograd.grad(on_cpu.lifted(name, elevation), elevation)
+                    error = (found.cpu().double() - wanted).abs()
+                    allowed = tolerances["gradient_absolute_tolerance"] + tolerances["gradient_relative_tolerance"] * wanted.abs()
+                    backward.append(
+                        {
+                            "scene": entry["name"],
+                            "primitive": _primitive(entry),
+                            "scale": scale,
+                            "scalar": name,
+                            "attribute": ELEVATION,
+                            "numbers": int(error.numel()),
+                            "largest_gradient": float(wanted.abs().max()),
+                            "largest_error": float(error.max()),
+                            "passed": bool((error <= allowed).all()),
+                        }
+                    )
     messages = [str(warning.message).splitlines()[0] for warning in caught]
     return {
         "ok": True,
@@ -732,7 +874,7 @@ def _numbers_of(item: dict[str, Any]) -> dict[str, Any]:
     def leaf(value: Any) -> Any:
         return torch.tensor(value, dtype=torch.float64, requires_grad=True)
 
-    item = _with_defaults(item)
+    item = {**_with_defaults(item), **_shadow_of(item)}
     return {**{name: leaf(value) for name, value in zip(_BOX, item["box"])}, **{name: leaf(item[name]) for name in ATTRIBUTES if name not in _BOX}}
 
 
@@ -874,9 +1016,30 @@ def exact_cover(entry: dict[str, Any], scale: float, samples: int) -> Any:
         alpha = (cover * colour[3] * opacity)[..., None]
         return np.concatenate([np.asarray(colour[:3]) * alpha, alpha], axis=-1) + image * (1 - alpha)
 
+    def shadow(left: float, top: float, wide: float, high: float, radius: float, elevation: float) -> Any:
+        """The mean, over each pixel's sample points, of the fall of alpha the
+        runtime renderer states for a shadow, as a share of its full alpha.
+        All in viewport units. A few rows at a time, to hold fewer numbers."""
+        left, top, wide, high, radius, reach = (value * scale for value in (left, top + elevation / 2, wide, high, radius, elevation))
+        mean = np.zeros((height, width))
+        for start in range(0, height, 8):
+            # How far each point is past the centre of the nearest corner's
+            # circle on each axis, and from that its distance from the outline.
+            dx = np.abs(across - (left + wide / 2)) - (wide / 2 - radius)
+            dy = np.abs(down[start : start + 8] - (top + high / 2)) - (high / 2 - radius)
+            distance = np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) + np.minimum(np.maximum(dx, dy), 0) - radius
+            along = np.clip((reach - distance) / (2 * reach), 0, 1)
+            mean[start : start + 8] = (along * along * (3 - 2 * along)).mean(axis=2)
+        return mean
+
     image = np.zeros((height, width, 4))
     for element in _scene_of(entry).elements:
         style = element.style
+        if style.elevation > 0:
+            from core_ultra import runtime_renderer
+
+            fall = shadow(element.x, element.y, element.width, element.height, style.corner_radius, style.elevation)
+            image = over(image, (0.0, 0.0, 0.0, runtime_renderer.SHADOW_ALPHA), fall, style.opacity)
         outline = inside(element.x, element.y, element.width, element.height, style.corner_radius)
         image = over(image, style.fill, outline.mean(axis=2), style.opacity)
         if style.border_width > 0:
@@ -998,10 +1161,28 @@ def _agreement(entry: dict[str, Any], scale: float, samples: int) -> dict[str, A
         "scale": scale,
         "pixels": [int(training.shape[1]), int(training.shape[0])],
         "has_corner_radius": any(element.style.corner_radius > 0 for element in scene.elements),
+        "shadow_over_paint_or_under_opacity": _shadow_over_paint_or_under_opacity(scene),
         "training_against_runtime": numbers(training, runtime),
         "training_against_exact_cover": numbers(training, exact),
         "runtime_against_exact_cover": numbers(runtime, exact),
     }
+
+
+def _shadow_over_paint_or_under_opacity(scene: Any) -> bool:
+    """Whether some shadow of the scene is drawn where the runtime renderer's
+    is not the one it states (issue #46): under an opacity below 1, or over
+    something painted before it."""
+    painted: list[tuple[float, float, float, float]] = []
+    for element in scene.elements:
+        style = element.style
+        if style.elevation > 0:
+            reach = (element.x - style.elevation, element.y - style.elevation / 2, element.x + element.width + style.elevation, element.y + element.height + 1.5 * style.elevation)
+            if style.opacity < 1 or any(reach[0] < other[2] and other[0] < reach[2] and reach[1] < other[3] and other[1] < reach[3] for other in painted):
+                return True
+            painted.append(reach)
+        if style.opacity > 0 and (style.fill[3] > 0 or (style.border_width > 0 and style.border_colour[3] > 0) or (element.bound is not None and element.bound.text)):
+            painted.append((element.x, element.y, element.x + element.width, element.y + element.height))
+    return False
 
 
 _COMPARISONS = ("training_against_runtime", "training_against_exact_cover", "runtime_against_exact_cover")
@@ -1070,8 +1251,10 @@ def check(config: dict[str, Any], doctor_report: dict[str, Any], progress: Progr
         "sections_passed": sections,
         "support_matrix": matrix,
         "not_drawn": list(training_renderer.NOT_DRAWN),
+        "not_seen_by_the_render_loss": list(training_renderer.NOT_SEEN),
         "limits": list(training_renderer.LIMITS),
         "text": _text_settings(),
+        "shadow": _shadow_settings(),
         "finite_differences": {
             "device": "cpu",
             "dtype": "float64",
@@ -1092,6 +1275,11 @@ def check(config: dict[str, Any], doctor_report: dict[str, Any], progress: Progr
                 for primitive in (*drawn_primitives(), TOGETHER)
                 if any(row["primitive"] == primitive for row in agreement)
             },
+            # Over something painted, and under an opacity below 1, the
+            # runtime renderer's shadow is not the one it states (issue #46):
+            # those scenes are also summed up apart from the shadow's others.
+            "shadow_on_nothing_at_full_opacity": _agreement_summary([row for row in agreement if row["primitive"] == SHADOW and not row["shadow_over_paint_or_under_opacity"]]),
+            "shadow_over_paint_or_under_opacity": _agreement_summary([row for row in agreement if row["shadow_over_paint_or_under_opacity"]]),
             "rows": agreement,
         },
     }
@@ -1111,6 +1299,23 @@ def _text_settings() -> dict[str, Any]:
         "chords_within_reference_units": training_renderer.MASK_FLATNESS,
         "line_pitch_in_line_heights": training_renderer.LINE_PITCH,
         "placed_by": "the runtime renderer's rule, written again in the training renderer",
+    }
+
+
+def _shadow_settings() -> dict[str, Any]:
+    """What a shadow was drawn from in this run."""
+    from core_ultra import runtime_renderer, training_renderer
+
+    return {
+        "alpha": training_renderer.SHADOW_ALPHA,
+        "runtime_renderer_alpha": runtime_renderer.SHADOW_ALPHA,
+        "colour": "black",
+        "offset_in_elevations": [0.0, 0.5],
+        "blur_in_elevations": 1.0,
+        "fall": "a smoothstep of the distance from the moved outline, over a band two blurs wide",
+        "a_pixels_share": "the mean of the fall over one pixel's width of that distance about the pixel's centre",
+        "runtime_renderer_outlines": runtime_renderer.SHADOW_LAYERS,
+        "cast_by": "training_renderer.shadow_of, the runtime renderer's rule written again in the training renderer",
     }
 
 
@@ -1255,12 +1460,25 @@ def to_text(record: dict[str, Any]) -> str:
             for comparison in _COMPARISONS
         )
         lines.append(f"    {'mean, largest, largest':<34}  {cells}".rstrip())
-    lines.append(f"  Not drawn by this stage, so not compared: {', '.join(record['not_drawn'])}")
-    text = record["text"]
+    for label, key in (("shadow, on nothing at an opacity of 1", "shadow_on_nothing_at_full_opacity"), ("a shadow over paint or under an opacity below 1 (issue #46)", "shadow_over_paint_or_under_opacity")):
+        summary = agreement[key]
+        if summary["scenes_drawn"]:
+            cells = "".join(
+                f"{summary[comparison]['mean_absolute_difference']:.3f}  {summary[comparison]['largest_share_of_pixels_over_16']:.2%}  {summary[comparison]['largest_difference']:.1f}".ljust(28)
+                for comparison in _COMPARISONS
+            )
+            lines += [f"  {label}", f"    {'mean, largest, largest':<34}  {cells}".rstrip()]
+    lines.append(f"  Not drawn by this stage, so not compared: {', '.join(record['not_drawn']) or 'nothing; every primitive of the scene schema is drawn'}")
+    text, shadow = record["text"], record["shadow"]
     lines += [
         "",
         f"Text               {text['font']} at {len(text['weights'])} weights, from masks of {text['mask_texels_to_the_em']} texels to the em",
         "                   no gradient, by design: which glyphs, where they sit in their line, the type weight, wrapping",
+        f"Shadow             black at alpha {shadow['alpha']:g}, moved down by half the elevation, with a blur of the elevation",
+        "                   no gradient, by design: an elevation of zero, which casts none",
+        "",
+        "What the render loss cannot see",
     ]
+    lines += [f"  - {line}" for line in record["not_seen_by_the_render_loss"]]
     lines += ["", f"Check              {'PASSED' if record['passed'] else 'FAILED'}"]
     return "\n".join(lines) + "\n"

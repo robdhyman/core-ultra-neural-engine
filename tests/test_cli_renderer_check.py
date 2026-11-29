@@ -19,8 +19,9 @@ import pytest
 import torch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v3.json"
+CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v4.json"
 STAGE_ONE_CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v1.json"
+STAGE_TWO_CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v3.json"
 RECTANGLE = "rounded rectangle with fill and opacity"
 ATTRIBUTES = ["x", "y", "width", "height", "corner_radius", "fill", "opacity"]
 # What each drawn primitive's row of the support matrix lists, and the same
@@ -29,15 +30,24 @@ MATRIX = {
     RECTANGLE: (1, ATTRIBUTES),
     "border": (2, ["border_width", "border_colour", "x", "y", "width", "height", "corner_radius", "opacity"]),
     "text": (2, ["x", "y", "width", "height", "text_colour", "opacity", "type_size"]),
+    "shadow": (3, ["shadow_offset", "shadow_colour", "shadow_blur", "elevation", "x", "y", "width", "height", "corner_radius", "opacity"]),
 }
+SHADOW = ["shadow_colour", "shadow_offset", "shadow_blur"]
+# The numbers of an `Elements` a primitive's gradients are compared in. A
+# shadow's elevation is compared too, through the rule that makes it a shadow.
 CHECKED = {
     RECTANGLE: ATTRIBUTES,
     "border": ["x", "y", "width", "height", "corner_radius", "opacity", "border_colour", "border_width"],
     "text": ["x", "y", "width", "height", "opacity", "text_colour", "type_size"],
-    "together": ["x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width", "text_colour", "type_size"],
+    "shadow": ["x", "y", "width", "height", "corner_radius", "opacity", *SHADOW],
+    "together": ["x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width", "text_colour", "type_size", *SHADOW],
 }
-NOT_DRAWN = {"shadow": 3}
-ON_KINKS = ["square-corners", "whole-numbers", "border-square", "border-whole-numbers", "panels-on-whole-numbers", "text-in-a-low-box", "workspace-on-whole-numbers"]
+ON_KINKS = [
+    "square-corners", "whole-numbers", "border-square", "border-whole-numbers", "panels-on-whole-numbers", "text-in-a-low-box", "workspace-on-whole-numbers",
+    "shadow-small", "shadow-square", "shadow-whole-numbers", "lifted-workspace-on-whole-numbers",
+]  # fmt: skip
+# The one scene a shadow's numbers are given in and not cast by an elevation.
+OWN_NUMBERS = "shadow-of-its-own-numbers"
 needs_apple_gpu = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="PyTorch reports no usable Apple GPU")
 
 
@@ -67,10 +77,28 @@ def small_config() -> dict:
     zero-gradient case for each drawn primitive, at one scale."""
     config = json.loads(CONFIG.read_text())
     config["scales"] = [1]
-    config["scenes"] = [entry for entry in config["scenes"] if entry["name"] in ("one-rounded", "border-alone", "text-alone")]
+    config["scenes"] = [entry for entry in config["scenes"] if entry["name"] in ("one-rounded", "border-alone", "text-alone", "shadow-alone")]
     for group in ("moves", "zero_gradients"):
         config[group] = [next(entry for entry in config[group] if entry["primitive"] == primitive) for primitive in MATRIX]
     return config
+
+
+def has_shadow(entry: dict) -> bool:
+    return any(item.get("elevation", 0) != 0 or any(name in item for name in SHADOW) for item in entry["elements"])
+
+
+def compared(entry: dict) -> list[str]:
+    """The attributes a scene's gradients are compared in: its primitive's,
+    and for a scene that draws several the numbers of those it has. With
+    them the elevation, where the scene's shadows are what elevations cast."""
+    if entry["primitive"] != "together":
+        return CHECKED[entry["primitive"]] + ["elevation"] * (entry["primitive"] == "shadow" and entry["name"] != OWN_NUMBERS)
+    found = [
+        attribute
+        for attribute in CHECKED["together"]
+        if attribute in ATTRIBUTES or attribute.startswith("border") or (attribute in SHADOW and has_shadow(entry)) or (attribute in ("text_colour", "type_size") and any(item.get("text") for item in entry["elements"]))
+    ]
+    return found + ["elevation"] * has_shadow(entry)
 
 
 def write(folder: Path, name: str, config: object) -> Path:
@@ -86,7 +114,7 @@ def write(folder: Path, name: str, config: object) -> Path:
 def test_the_check_passes_and_says_where_it_saved_its_record(run, folder):
     assert run.returncode == 0, run.stdout + run.stderr
     assert "Check              PASSED" in run.stdout
-    (path,) = (folder / "records" / "renderer").glob("*-stage-2-*.json")
+    (path,) = (folder / "records" / "renderer").glob("*-stage-3-*.json")
     assert f"Saved record       {path}" in run.stdout
     assert f"Record SHA-256     {hashlib.sha256(path.read_bytes()).hexdigest()}" in run.stdout
 
@@ -96,7 +124,7 @@ def test_the_record_is_tied_to_a_doctor_record_saved_beside_it(run, record, fold
     assert hashlib.sha256(doctor_path.read_bytes()).hexdigest() == record["doctor"]["sha256"]
     assert json.loads(doctor_path.read_text())["environment_id"] == record["doctor"]["environment_id"]
     assert f"Doctor record      {doctor_path}" in run.stdout
-    assert record["kind"] == "renderer-check" and record["training_renderer_stage"] == 2
+    assert record["kind"] == "renderer-check" and record["training_renderer_stage"] == 3
     assert record["config"] == json.loads(CONFIG.read_text())
 
 
@@ -111,12 +139,10 @@ def test_the_support_matrix_lists_each_primitive_whether_it_is_drawn_and_its_gra
         assert all(cell["gradient"] is True for cell in drawn["attributes"])
         assert "drawing order" in drawn["not_differentiable"]
 
-    for name, stage in NOT_DRAWN.items():
-        row = matrix[name]
-        assert row["drawn"] is False and row["stage"] == stage
-        assert row["attributes"] == [] and row["drawn_verified"] is None
+    # The final matrix: every primitive of the scene schema is drawn.
+    assert record["not_drawn"] == []
     assert matrix["text"]["not_differentiable"] == ["font choice", "shaping", "line wrapping", "drawing order"]
-    assert record["not_drawn"] == list(NOT_DRAWN)
+    assert matrix["shadow"]["not_differentiable"] == ["drawing order"]
     assert any("past half the box's shorter side" in limit for limit in record["limits"])
     assert any("border width below zero" in limit for limit in record["limits"])
 
@@ -145,7 +171,7 @@ def test_every_cell_of_every_drawn_primitive_is_verified_on_the_cpu_and_on_the_a
 def test_each_primitive_has_scenes_of_its_own_that_draw_it_alone(record):
     """What verifies a primitive's cells is that primitive's own drawing: a
     border's scenes have no fill and no text, a text's no fill and no border,
-    and the rounded rectangle's neither border nor text."""
+    a shadow's none of the three, and no other scene has a shadow."""
     scenes = record["config"]["scenes"]
     assert {entry["primitive"] for entry in scenes} == {*MATRIX, "together"}
     for entry in scenes:
@@ -155,11 +181,21 @@ def test_each_primitive_has_scenes_of_its_own_that_draw_it_alone(record):
             assert (item["fill"][3] == 0) == (entry["primitive"] != RECTANGLE) or item["fill"][3] == 0
             assert (item.get("border_width", 0) != 0) <= (entry["primitive"] == "border")
             assert bool(item.get("text")) <= (entry["primitive"] == "text")
+            assert (item.get("elevation", 0) != 0 or any(name in item for name in SHADOW)) <= (entry["primitive"] == "shadow")
         if entry["primitive"] == "text":
             assert any(item.get("text") for item in entry["elements"])
+        if entry["primitive"] == "shadow":
+            assert has_shadow(entry)
+            # A scene the runtime renderer draws gives an elevation and nothing more of a shadow.
+            assert entry.get("leaves_viewport") or not any(name in item for item in entry["elements"] for name in SHADOW)
     # The scenes that draw everything draw each primitive on one element at least.
     for entry in (entry for entry in scenes if entry["name"].startswith("workspace")):
         assert any(item["fill"][3] > 0 and item.get("border_width", 0) > 0 and item.get("text") for item in entry["elements"])
+    # And the two that draw all four have an element with a fill, a border, a text and a shadow.
+    lifted = [entry for entry in scenes if entry["name"].startswith("lifted-workspace")]
+    assert len(lifted) == 2
+    for entry in lifted:
+        assert any(item["fill"][3] > 0 and item.get("border_width", 0) > 0 and item.get("text") and item.get("elevation", 0) > 0 for item in entry["elements"])
     for primitive in MATRIX:
         mine = [entry for entry in scenes if entry["primitive"] == primitive]
         # Finite differences, edges on whole numbers, and elements past the viewport's edges.
@@ -181,9 +217,8 @@ def test_finite_differences_cover_every_attribute_of_every_scene_not_on_kinks(re
         for entry in scenes
         for scale in record["config"]["scales"]
         for scalar in ("squared_difference_from_target", "weighted_sum")
-        for attribute in CHECKED[entry["primitive"]]
         # A scene that draws several primitives is compared in the numbers of those it has.
-        if entry["primitive"] != "together" or attribute in ATTRIBUTES or attribute.startswith("border") or any(item.get("text") for item in entry["elements"])
+        for attribute in compared(entry)
     }
     for row in section["rows"]:
         assert row["passed"] is True
@@ -207,8 +242,11 @@ def test_the_apple_gpu_path_is_run_forward_and_backward_and_its_fallbacks_are_li
     # Backward is compared wherever finite differences were taken.
     assert {row["scene"] for row in gpu["backward"]} == set(scenes) - set(ON_KINKS)
     for primitive, attributes in CHECKED.items():
-        assert {row["attribute"] for row in gpu["backward"] if row["primitive"] == primitive} == set(attributes)
-    assert {row["attribute"] for row in gpu["backward"] if row["scene"] == "panels"} == set(CHECKED["together"]) - {"text_colour", "type_size"}
+        assert {row["attribute"] for row in gpu["backward"] if row["primitive"] == primitive} == {*attributes, *(["elevation"] if primitive in ("shadow", "together") else [])}
+    assert {row["attribute"] for row in gpu["backward"] if row["scene"] == "panels"} == set(CHECKED["together"]) - {"text_colour", "type_size", *SHADOW}
+    assert {(row["scene"], row["scale"], row["scalar"], row["attribute"]) for row in gpu["backward"]} == {
+        (row["scene"], row["scale"], row["scalar"], row["attribute"]) for row in record["finite_differences"]["rows"]
+    }
     assert all(row["passed"] for row in gpu["backward"])
 
 
@@ -275,10 +313,72 @@ def test_type_size_passes_its_own_check(record):
     assert len(moves) == len(record["config"]["scales"]) and all(row["passed"] for row in moves)
 
 
+def test_the_blur_passes_its_own_check(record):
+    """The spec lists the blur among a shadow's gradients only if its check
+    passes: finite differences, the Apple GPU path, a move and the zero cases."""
+    rows = [row for row in record["finite_differences"]["rows"] if row["primitive"] == "shadow" and row["attribute"] == "shadow_blur"]
+    assert len(rows) >= 8 and all(row["passed"] and row["largest_gradient"] > 1e-3 for row in rows)
+    (cell,) = [cell for cell in record["support_matrix"][3]["attributes"] if cell["attribute"] == "shadow_blur"]
+    assert cell["finite_differences_on_cpu"] is True
+    moves = [row for row in record["moves"] if row["name"] == "shadow-blur"]
+    assert len(moves) == len(record["config"]["scales"]) and all(row["passed"] for row in moves)
+    # Where a blur rightly has no gradient: it spreads the same alpha over more pixels.
+    cases = {(row["name"], row["scale"]): {cell["attribute"]: cell for cell in row["attributes"]} for row in record["zero_gradients"]}
+    apart = cases[("shadow-apart-from-its-target", 1)]
+    assert apart["shadow_blur"]["state"] == "zero" and apart["shadow_blur"]["image_depends_on_it"] is True
+    assert [apart[name]["state"] for name in CHECKED["shadow"]] == ["zero", "zero", "non-zero", "zero", "zero", "non-zero", "non-zero", "zero", "zero"]
+
+
+def test_an_elevation_is_verified_through_the_rule_and_never_differenced_at_zero(record):
+    """What a scene gives is the elevation. Its gradient is compared wherever
+    a scene's shadows are what its elevations cast, on the CPU and on the
+    Apple GPU path; at zero, where no shadow is drawn, it must be zero."""
+    rows = [row for row in record["finite_differences"]["rows"] if row["attribute"] == "elevation"]
+    scenes = {entry["name"]: entry for entry in record["config"]["scenes"]}
+    assert {row["scene"] for row in rows} == {name for name, entry in scenes.items() if has_shadow(entry) and name != OWN_NUMBERS and not entry.get("on_kinks")}
+    for row in rows:
+        assert row["passed"] and row["largest_gradient"] > 1e-3
+        elevations = [item.get("elevation", 0) for item in scenes[row["scene"]]["elements"]]
+        assert row["numbers"] == len(elevations) and row["numbers_at_zero"] == elevations.count(0)
+    # The scene that draws all four has elements without an elevation among those with one.
+    assert {row["numbers_at_zero"] for row in rows if row["scene"] == "lifted-workspace"} == {4}
+    (cell,) = [cell for cell in record["support_matrix"][3]["attributes"] if cell["attribute"] == "elevation"]
+    assert cell["verified"] is True
+    assert "exactly zero" in record["definitions"]["elevation"]
+    moves = [row for row in record["moves"] if row["name"] == "shadow-elevation"]
+    assert len(moves) == len(record["config"]["scales"]) and all(row["passed"] for row in moves)
+
+
+def test_a_shadow_of_no_elevation_has_a_gradient_in_nothing_but_the_alpha_it_does_not_have(record):
+    """What tells "nothing to learn" from "nothing drawn": an elevation of
+    zero casts no shadow, so where it would fall and how wide have no
+    gradient, and each is still part of the computation."""
+    cases = {(row["name"], row["scale"]): {cell["attribute"]: cell for cell in row["attributes"]} for row in record["zero_gradients"]}
+    for scale in record["config"]["scales"]:
+        cells = cases[("shadow-of-no-elevation", scale)]
+        assert {name for name, cell in cells.items() if cell["state"] == "non-zero"} == {"shadow_colour"}
+        assert {cell["state_when_cut_out"] for cell in cells.values()} == {"disconnected"}
+    hidden = cases[("shadow-under-an-opaque-element", 1)]
+    assert {cell["state"] for cell in hidden.values()} == {"zero"} and not any(cell["image_depends_on_it"] for cell in hidden.values())
+
+
+def test_the_record_says_what_a_shadow_is_drawn_from_and_what_the_render_loss_cannot_see(record):
+    shadow = record["shadow"]
+    assert shadow["alpha"] == shadow["runtime_renderer_alpha"] == 0.24
+    assert shadow["offset_in_elevations"] == [0.0, 0.5] and shadow["blur_in_elevations"] == 1.0 and shadow["runtime_renderer_outlines"] == 32
+    unseen = record["not_seen_by_the_render_loss"]
+    assert {line.split(":")[0] for line in unseen} == {"Drawn, but not as the runtime renderer draws it", "No gradient", "Drawn by neither renderer"}
+    assert any("issue #46" in line for line in unseen) and any("type weight" in line for line in unseen) and any("elevation of zero" in line for line in unseen)
+    limits = " ".join(record["limits"])
+    for stated in ("elevation at or below zero casts no shadow", "blur is used from zero up", "45 degrees"):
+        assert stated in limits, stated
+
+
 def test_agreement_with_the_runtime_renderer_is_reported_for_every_valid_scene(record):
     agreement = record["agreement"]
     assert agreement["scenes_left_out"] == [entry["name"] for entry in record["config"]["scenes"] if entry.get("leaves_viewport")]
-    assert len(agreement["scenes_left_out"]) == len(MATRIX)
+    # One for each primitive, and the shadows whose numbers no elevation casts.
+    assert len(agreement["scenes_left_out"]) == len(MATRIX) + 1 and OWN_NUMBERS in agreement["scenes_left_out"]
     valid = [entry["name"] for entry in record["config"]["scenes"] if not entry.get("leaves_viewport")]
     assert [(row["scene"], row["scale"]) for row in agreement["rows"]] == [(scene, scale) for scene in valid for scale in record["config"]["scales"]]
     for row in agreement["rows"]:
@@ -305,6 +405,24 @@ def test_agreement_is_reported_for_each_primitive(record):
             assert summary[comparison]["largest_difference"] == max(row[comparison]["largest_difference"] for row in mine)
 
 
+def test_a_shadows_agreement_is_summed_up_apart_where_the_runtime_renderers_shadow_is_not_the_stated_one(record):
+    """Over something painted, and under an opacity below 1, the runtime
+    renderer's shadow is not the one it states (issue #46), so those scenes
+    are marked and summed up apart. The training renderer's shadow is the
+    stated one in all of them."""
+    agreement = record["agreement"]
+    marked = {row["scene"] for row in agreement["rows"] if row["shadow_over_paint_or_under_opacity"]}
+    assert marked == {"shadow-overlaps", "shadow-under-opacity", "lifted-workspace", "lifted-workspace-on-whole-numbers"}
+    scales = len(record["config"]["scales"])
+    assert agreement["shadow_over_paint_or_under_opacity"]["scenes_drawn"] == 4 * scales
+    shadows = [row for row in agreement["rows"] if row["primitive"] == "shadow"]
+    assert agreement["shadow_on_nothing_at_full_opacity"]["scenes_drawn"] == len(shadows) - 2 * scales
+    for row in shadows:
+        # A blur of two pixels and more: within four levels, square corners included.
+        assert row["training_against_exact_cover"]["largest_difference"] < (13 if row["scene"] == "shadow-small" else 4)
+        assert row["training_against_exact_cover"]["mean_absolute_difference"] < 0.02
+
+
 def test_the_text_report_shows_the_matrix_the_checks_and_what_is_not_drawn(run):
     out = run.stdout
     assert "Support matrix" in out
@@ -312,15 +430,16 @@ def test_the_text_report_shows_the_matrix_the_checks_and_what_is_not_drawn(run):
     for name, (stage, attributes) in MATRIX.items():
         assert any(line.strip().startswith(name) and f"drawn (stage {stage})" in line for line in out.splitlines())
         assert all(any(line.strip().startswith(attribute) and "gradient verified" in line for line in out.splitlines()) for attribute in attributes)
-    for name in NOT_DRAWN:
-        assert any(line.strip().startswith(name) and "not drawn" in line for line in out.splitlines())
-    for heading in ("Finite differences", "Apple GPU path", "Moves", "Zero gradients", "Agreement"):
+    assert not any("not drawn (stage" in line for line in out.splitlines())
+    for heading in ("Finite differences", "Apple GPU path", "Moves", "Zero gradients", "Agreement", "What the render loss cannot see"):
         assert heading in out
     # The agreement table is in parts, one for each primitive.
     lines = [line.strip() for line in out.splitlines()]
     assert [line for line in lines if line in (*MATRIX, "together")] == [*MATRIX, "together"]
-    assert f"Not drawn by this stage, so not compared: {', '.join(NOT_DRAWN)}" in out
+    assert "Not drawn by this stage, so not compared: nothing; every primitive of the scene schema is drawn" in out
     assert "Inter at 9 weights, from masks of 128 texels to the em" in out
+    assert "black at alpha 0.24, moved down by half the elevation, with a blur of the elevation" in out
+    assert "shadow, on nothing at an opacity of 1" in out and "a shadow over paint or under an opacity below 1 (issue #46)" in out
 
 
 # --- other outputs, refusals and failures ----------------------------------------------
@@ -383,14 +502,14 @@ def test_a_configuration_without_scenes_of_a_drawn_primitive_fails_and_says_whic
 
 def test_a_configuration_that_cannot_be_used_exits_2_with_every_problem_and_writes_nothing(folder):
     config = small_config()
-    config["stage"] = 3
+    config["stage"] = 4
     config["scales"] = [0]
     config["scenes"][0]["elements"][0]["box"] = [5, 4, 400, 26]
     config["zero_gradients"][0]["zero"] = ["x"]
     result = run_cli("renderer", "check", "--config", write(folder, "bad.json", config), "--records", folder / "bad-records")
     assert result.returncode == 2
     assert "the check configuration cannot be used (3)" in result.stderr
-    assert "stage is 3; the training renderer is at stage 2" in result.stderr
+    assert "stage is 4; the training renderer is at stage 3" in result.stderr
     assert "scales is not a list of numbers above zero" in result.stderr
     assert "zero and non_zero together do not name each of" in result.stderr
     assert not (folder / "bad-records").exists()
@@ -407,7 +526,9 @@ def test_a_configuration_that_cannot_be_used_exits_2_with_every_problem_and_writ
     config["scenes"][1]["elements"][0]["fill"] = [1, 1, 1, 1]
     config["scenes"][1]["elements"][0]["text"] = "Save"
     config["scenes"][2]["elements"][1]["border_width"] = 1
-    config["moves"][0]["primitive"] = "shadow"
+    config["scenes"][2]["elements"][0]["elevation"] = 3
+    config["scenes"][3]["elements"][0]["fill"] = [1, 1, 1, 1]
+    config["moves"][0]["primitive"] = "glow"
     config["moves"][2]["to"]["text"] = "Another"
     result = run_cli("renderer", "check", "--config", write(folder, "not-alone.json", config), "--records", folder / "bad-records")
     assert result.returncode == 2
@@ -416,11 +537,24 @@ def test_a_configuration_that_cannot_be_used_exits_2_with_every_problem_and_writ
     assert "has text in a scene about the border" in result.stderr
     assert "has a border in a scene about the text" in result.stderr
     assert "from and to do not have the same text, role and type_weight" in result.stderr
-    assert "primitive is 'shadow'; it is one of" in result.stderr
+    assert "has a shadow in a scene about the text" in result.stderr
+    assert "has a fill in a scene about the shadow alone" in result.stderr
+    assert "primitive is 'glow'; it is one of" in result.stderr
 
-    # The stage 1 configuration is kept as it was, and says it is of another stage.
+    # A scene the runtime renderer is to draw gives an elevation, not a shadow's own numbers; and an elevation is zero or more.
+    config = small_config()
+    config["scenes"][3]["elements"][0]["shadow_blur"] = 2
+    config["zero_gradients"][3]["elements"][0]["elevation"] = -1
+    result = run_cli("renderer", "check", "--config", write(folder, "own-numbers.json", config), "--records", folder / "bad-records")
+    assert result.returncode == 2
+    assert "gives a shadow's own numbers; a valid scene gives an elevation" in result.stderr
+    assert "does not give elevation as a number of zero or more" in result.stderr
+
+    # The configurations of the earlier stages are kept as they were, and each says it is of another stage.
     result = run_cli("renderer", "check", "--config", STAGE_ONE_CONFIG, "--records", folder / "bad-records")
-    assert result.returncode == 2 and "stage is 1; the training renderer is at stage 2" in result.stderr
+    assert result.returncode == 2 and "stage is 1; the training renderer is at stage 3" in result.stderr
+    result = run_cli("renderer", "check", "--config", STAGE_TWO_CONFIG, "--records", folder / "bad-records")
+    assert result.returncode == 2 and "stage is 2; the training renderer is at stage 3" in result.stderr
 
     result = run_cli("renderer", "check", "--config", folder / "missing.json", "--records", folder / "bad-records")
     assert result.returncode == 2 and "cannot be read" in result.stderr

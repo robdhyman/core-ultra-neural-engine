@@ -1,7 +1,8 @@
 """Tests of the training renderer, through its public draw function only.
 
 Every test draws with `training_renderer.draw` (and reads a scene with
-`elements_of`, a string with `text_of`, or an image with `to_rgba8`). The
+`elements_of`, a string with `text_of`, an elevation with `shadow_of`, or an
+image with `to_rgba8`). The
 judges are not the renderer: finite differences taken here, the runtime
 renderer's image of the same scene, and cover counted from sample points by
 this file.
@@ -16,7 +17,7 @@ import torch
 from core_ultra import runtime_renderer, training_renderer, typography
 from core_ultra import scene as scene_schema
 from core_ultra.documents_adapter import BoundElement
-from core_ultra.training_renderer import Elements, Text, draw, elements_of, text_of, to_rgba8
+from core_ultra.training_renderer import Elements, Text, draw, elements_of, shadow_of, text_of, to_rgba8
 
 F64 = torch.float64
 ATTRIBUTES = ("box", "fill", "corner_radius", "opacity")
@@ -1119,6 +1120,424 @@ def test_text_on_the_apple_gpu_path_agrees_with_the_cpu_forward_and_backward(row
         assert torch.allclose(ours.cpu().double(), theirs, rtol=2e-3, atol=2e-3), attribute
 
 
+# --- the shadow ----------------------------------------------------------------------------------
+#
+# A row here is (box, corner radius, opacity, shadow colour, shadow offset,
+# shadow blur): an element with no fill, so that only its shadow is drawn.
+
+SHADOWED = (
+    ([4.37, 3.83, 22.21, 13.12], 3.3, 0.97, [0.1, 0.1, 0.15, 0.6], [0.4, 1.7], 3.4),
+    ([14.31, 9.72, 18.44, 11.27], 0.4, 0.9, [0.3, 0.1, 0.05, 0.8], [-1.6, 2.4], 1.3),
+    ([9.53, 6.26, 20.18, 15.09], 6.2, 0.7, [0.1, 0.2, 0.5, 0.7], [2.2, -0.9], 5.1),
+)
+SHADOWED_PAST_THE_VIEWPORT = (
+    ([-5.42, 6.37, 14.81, 10.26], 3.2, 0.9, [0.4, 0.1, 0.1, 0.9], [1.1, 2.1], 3.2),
+    ([13.33, -4.61, 12.72, 10.44], 2.6, 0.9, [0.1, 0.4, 0.1, 0.9], [-0.7, 1.4], 2.3),
+    ([31.27, 20.66, 13.38, 11.73], 4.1, 0.9, [0.1, 0.1, 0.4, 0.9], [0.6, 3.3], 4.8),
+)
+# Numbers chosen so that no corner radius is on its bound of zero, and no
+# pixel's centre on a line that runs in from a corner at 45 degrees, where the
+# nearest side changes and a gradient is one-sided.
+SHADOW_ATTRIBUTES = ("box", "corner_radius", "opacity", "shadow_colour", "shadow_offset", "shadow_blur")
+BLACK = [0.0, 0.0, 0.0, 1.0]
+
+
+def shadowed(*rows, dtype=F64, device="cpu") -> Elements:
+    """Elements from (box, corner radius, opacity, shadow colour, shadow offset, shadow blur) rows, without a fill."""
+    tensor = lambda values: torch.tensor(values, dtype=dtype, device=device)  # noqa: E731
+    return Elements(
+        box=tensor([row[0] for row in rows]),
+        fill=torch.zeros(len(rows), 4, dtype=dtype, device=device),
+        corner_radius=tensor([row[1] for row in rows]),
+        opacity=tensor([row[2] for row in rows]),
+        shadow_colour=tensor([row[3] for row in rows]),
+        shadow_offset=tensor([row[4] for row in rows]),
+        shadow_blur=tensor([row[5] for row in rows]),
+    )
+
+
+def cast(*rows, dtype=F64, device="cpu") -> Elements:
+    """Elements from (box, fill, corner radius, opacity, elevation) rows: each
+    element's shadow is what its elevation casts."""
+    plain = elements(*[row[:4] for row in rows], dtype=dtype, device=device)
+    return Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, **shadow_of(torch.tensor([row[4] for row in rows], dtype=dtype, device=device)))
+
+
+def lifted_scene(viewport, *rows) -> scene_schema.Scene:
+    """A validated scene from (box, fill, corner radius, opacity, elevation) rows: the first is the root."""
+    scene = scene_of(viewport, *[row[:4] for row in rows]).to_json()
+    for item, row in zip(scene["elements"], rows):
+        item["style"]["elevation"] = row[4]
+    return scene_schema.validate(scene, [], viewport)
+
+
+def shadow_leaves(given: Elements) -> list[torch.Tensor]:
+    return [getattr(given, name).detach().clone().requires_grad_(True) for name in SHADOW_ATTRIBUTES]
+
+
+def with_shadow(given: Elements, tensors: list[torch.Tensor]) -> Elements:
+    """`given` with these tensors for its box, corner radius, opacity and its shadow's three."""
+    box, radius, opacity, colour, offset, blur = tensors
+    return Elements(box, given.fill, radius, opacity, shadow_colour=colour, shadow_offset=offset, shadow_blur=blur)
+
+
+def stated_fall(box: list[float], radius: float, offset: list[float], blur: float, pixels: tuple[int, int], side: int = 16) -> np.ndarray:
+    """The fall of alpha the runtime renderer states for a shadow, as a share
+    of its full alpha: 1 where the distance d from the moved outline is at
+    or below -blur, 0 where d >= blur, a smoothstep between. Each pixel's
+    mean, from side by side sample points. Everything is in pixels."""
+    width, height = pixels
+    xs = (np.arange(width * side) + 0.5) / side
+    ys = (np.arange(height * side) + 0.5) / side
+    left, top, wide, high = box[0] + offset[0], box[1] + offset[1], box[2], box[3]
+    dx = np.abs(xs - (left + wide / 2))[None, :] - (wide / 2 - radius)
+    dy = np.abs(ys - (top + high / 2))[:, None] - (high / 2 - radius)
+    distance = np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) + np.minimum(np.maximum(dx, dy), 0) - radius
+    along = np.clip((blur - distance) / (2 * blur), 0, 1)
+    return (along * along * (3 - 2 * along)).reshape(height, side, width, side).mean(axis=(1, 3))
+
+
+def moved_shadows(rows):
+    """The rows with every number changed a little: a target to differ from."""
+    return [
+        ([x + 0.7, y - 0.4, w + 0.9, h - 0.6], r * 0.8, o - 0.1, [min(c + 0.07, 0.98) for c in colour], [across - 0.5, down + 0.6], blur * 0.8 + 0.3)
+        for (x, y, w, h), r, o, colour, (across, down), blur in rows
+    ]
+
+
+def test_an_elevation_casts_a_black_shadow_moved_down_by_half_of_it_with_a_blur_of_it():
+    """The runtime renderer's rule, read from what `shadow_of` gives, and its
+    alpha, read from the runtime renderer."""
+    given = shadow_of(torch.tensor([3.0, 0.0, -1.5, 12.0], dtype=F64))
+    assert given["shadow_colour"].tolist() == [[0, 0, 0, runtime_renderer.SHADOW_ALPHA], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, runtime_renderer.SHADOW_ALPHA]]
+    assert given["shadow_offset"].tolist() == [[0, 1.5], [0, 0], [0, 0], [0, 6.0]]
+    assert given["shadow_blur"].tolist() == [3.0, 0.0, 0.0, 12.0]
+    assert set(given) == {"shadow_colour", "shadow_offset", "shadow_blur"}
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0, 3.5])
+@pytest.mark.parametrize("radius", [0.0, 2.0, 6.0])
+@pytest.mark.parametrize("elevation", [2.0, 4.0, 12.0])
+def test_a_shadow_is_the_fall_of_alpha_the_runtime_renderer_states(scale, radius, elevation):
+    """The visual presets' elevations, on a square corner and on round ones:
+    the stated shadow, from sample points taken by this file, with nothing
+    else drawn."""
+    box, viewport = [15.37, 9.21, 26.44, 18.83], (56, 52)
+    ours = draw(cast((box, [0, 0, 0, 0], radius, 1.0, elevation)), viewport, scale)
+    pixels = (int(viewport[0] * scale), int(viewport[1] * scale))
+    stated = runtime_renderer.SHADOW_ALPHA * stated_fall([value * scale for value in box], radius * scale, [0, elevation / 2 * scale], elevation * scale, pixels)
+    # A pixel's share is taken along one direction, which is off at a corner:
+    # most at a square corner of a blur of two pixels, the smallest here.
+    sharp = radius == 0 and elevation * scale < 5
+    assert np.abs(ours[..., 3].numpy() - stated).max() < (0.016 if sharp else 0.006)
+    assert np.abs(ours[..., 3].numpy() - stated).mean() < 0.0005
+    # Black and nothing else: the colour channels are premultiplied.
+    assert ours[..., :3].abs().max() == 0
+    # Its full alpha deep inside, where there is such a place, and nothing far outside.
+    if elevation == 2.0:
+        assert ours[int(19 * scale), int(28 * scale), 3].item() == pytest.approx(runtime_renderer.SHADOW_ALPHA, abs=1e-12)
+    assert ours[0, 0, 3] == 0
+
+
+def test_a_shadow_is_drawn_under_its_own_fill_and_fades_with_the_elements_opacity():
+    row = ([8.0, 6.0, 20.0, 10.0], [0.2, 0.6, 0.8, 1.0], 0.0, 1.0, 4.0)
+    image = draw(cast(row), VIEWPORT)
+    # The fill, wherever the element is; under its lower edge, the shadow moved down.
+    assert image[10, 18].tolist() == [0.2, 0.6, 0.8, 1.0]
+    below, above = image[17, 18], image[4, 18]
+    assert below[:3].abs().max() == 0 and 0.1 < below[3] < 0.24
+    assert 0 < above[3] < below[3]
+    half = draw(cast((*row[:3], 0.5, row[4])), VIEWPORT)
+    assert torch.allclose(half[17, 18], below * 0.5, atol=1e-15)
+    # A colour of its own, and its alpha.
+    plain = elements(row[:4])
+    coloured = Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, shadow_colour=torch.tensor([[0.8, 0.2, 0.4, 0.5]], dtype=F64), shadow_offset=torch.tensor([[0.0, 2.0]], dtype=F64), shadow_blur=torch.tensor([4.0], dtype=F64))
+    pixel = draw(coloured, VIEWPORT)[17, 18]
+    assert torch.allclose(pixel, torch.tensor([0.8, 0.2, 0.4, 1.0], dtype=F64) * below[3] / 0.24 * 0.5, atol=1e-15)
+
+
+def test_elements_without_a_shadow_are_drawn_as_they_were_before_there_were_shadows():
+    plain = elements(*OVERLAPPING)
+    no_elevation = cast(*[(*row, 0.0) for row in OVERLAPPING])
+    no_alpha = Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, shadow_colour=torch.zeros(4, 4, dtype=F64), shadow_offset=torch.ones(4, 2, dtype=F64), shadow_blur=torch.full((4,), 3.0, dtype=F64))
+    for scale in (1.0, 2.0):
+        assert torch.equal(draw(no_elevation, VIEWPORT, scale), draw(plain, VIEWPORT, scale))
+        assert torch.equal(draw(no_alpha, VIEWPORT, scale), draw(plain, VIEWPORT, scale))
+
+
+def test_a_shadow_agrees_with_the_runtime_renderer():
+    """Elements at an opacity of 1 with the visual presets' elevations, on
+    square corners and on round ones, on whole numbers and off them. (Under
+    an opacity below 1 the runtime renderer's shadow is not the one it
+    states, which is issue #46.)"""
+    rows = (
+        ([0, 0, 96, 64], [0.95, 0.95, 0.9, 1], 0, 1, 0),
+        ([6, 5, 30, 18], [1, 1, 1, 1], 0, 1, 2),
+        ([44.6, 5.2, 22.3, 16.8], [0.9, 0.3, 0.2, 0.5], 6, 1, 4),
+        ([8, 32, 34, 18], [0.2, 0.4, 0.8, 0.8], 8, 1, 8),
+        ([54, 30, 32, 16], [1, 1, 1, 1], 0, 1, 12),
+        ([72.4, 6.3, 18.2, 12.6], [0.1, 0.1, 0.12, 1], 5, 1, 3),
+    )
+    scene = lifted_scene((96, 64), *rows)
+    for scale in (1.0, 2.0):
+        ours = draw(elements_of(scene, F64), (96, 64), scale).numpy() * 255
+        theirs = premultiplied(runtime_renderer.draw(scene, scale))
+        assert np.abs(ours - theirs).max() < 6
+        assert np.abs(ours - theirs).mean() < 0.6
+
+
+def test_a_scenes_shadows_are_read_from_its_elevations_in_drawing_order():
+    rows = (([1.0, 1.0, 38.0, 26.0], [1, 1, 1, 1], 2.0, 1.0, 0.0), ([6.0, 5.0, 20.0, 12.0], [0.2, 0.4, 0.8, 1], 3.0, 0.9, 4.0))
+    given = elements_of(lifted_scene(VIEWPORT, *rows), F64)
+    assert given.shadow_blur.tolist() == [0.0, 4.0]
+    assert given.shadow_offset.tolist() == [[0.0, 0.0], [0.0, 2.0]]
+    assert given.shadow_colour.tolist() == [[0, 0, 0, 0], [0, 0, 0, runtime_renderer.SHADOW_ALPHA]]
+    assert torch.equal(draw(given, VIEWPORT), draw(cast(*rows), VIEWPORT))
+
+
+def test_a_blur_is_used_from_zero_up_and_a_shadow_without_one_is_the_outline_itself():
+    # Upright edges, and a corner of which one side is on a whole number:
+    # there a share taken along one direction is the true one.
+    box, colour = [4.3, 5.0, 20.6, 9.0], [0.3, 0.1, 0.5, 0.8]
+    sharp = draw(shadowed((box, 0.0, 1.0, colour, [1.2, 2.0], 0.0)), VIEWPORT)
+    assert torch.allclose(sharp, draw(elements(([5.5, 7.0, 20.6, 9.0], colour, 0.0, 1.0)), VIEWPORT), atol=1e-12)
+    assert torch.equal(draw(shadowed((box, 0.0, 1.0, colour, [1.2, 2.0], -1.5)), VIEWPORT), sharp)
+    # A wider blur spreads the same alpha further: along a row through the
+    # middle, whose two edges are upright, the alpha's sum does not change.
+    sums = [draw(shadowed((box, 0.0, 1.0, colour, [1.2, 2.0], blur)), VIEWPORT)[11, :, 3].sum().item() for blur in (0.0, 0.7, 2.6, 4.0)]
+    assert sums == pytest.approx([0.8 * 20.6] * 4, abs=1e-12)
+
+
+def test_deep_inside_a_shadow_a_pixel_has_its_full_alpha_in_32_bit_floats():
+    """As wide as a screen: deep inside, the share is 1 to the last bit."""
+    given = shadowed(([20.0, 4.0, 900.0, 40.0], 6.0, 1.0, [0.0, 0.0, 0.0, 0.5], [0.0, 3.0], 6.0), dtype=torch.float32)
+    image = draw(given, (960, 54))
+    assert image.dtype == torch.float32 and (image[20:34, 40:900, 3] == 0.5).all()
+
+
+@pytest.mark.parametrize("rows", [SHADOWED, SHADOWED_PAST_THE_VIEWPORT], ids=["overlapping", "past the viewport"])
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+def test_a_shadows_gradients_agree_with_finite_differences_on_the_cpu_in_64_bit_floats(rows, scale):
+    """Elements with no fill: whatever reaches a box, a corner radius or an
+    opacity reaches it through the shadow."""
+    given = shadowed(*rows)
+    target = draw(shadowed(*moved_shadows(rows)), VIEWPORT, scale)
+    weights = torch.rand(target.shape, generator=torch.Generator().manual_seed(4), dtype=F64) * 2 - 1
+    scalars = {
+        "squared difference from a target image": lambda tensors: ((draw(with_shadow(given, tensors), VIEWPORT, scale) - target) ** 2).sum(),
+        "weighted sum of the image": lambda tensors: (draw(with_shadow(given, tensors), VIEWPORT, scale) * weights).sum(),
+    }
+    for name, scalar in scalars.items():
+        tensors = shadow_leaves(given)
+        analytic = torch.autograd.grad(scalar(tensors), tensors)
+        numeric = central_differences(scalar, tensors)
+        for attribute, ours, theirs in zip(SHADOW_ATTRIBUTES, analytic, numeric):
+            assert theirs.abs().max() > 1e-3, f"{attribute} does not move the {name}"
+            assert torch.allclose(ours, theirs, rtol=1e-6, atol=1e-5), f"{attribute}, {name}: {(ours - theirs).abs().max()}"
+
+
+def test_a_shadows_side_exactly_on_a_pixels_centre_has_its_gradient():
+    """A box on whole numbers with an offset of a unit and a half, as an
+    elevation of 3 gives a true scene: the shadow's upper and lower sides run
+    through pixel centres. The shadow is smooth there, so a central
+    difference is right, and the gradient must be too."""
+    given = shadowed(([6.0, 5.0, 21.0, 10.0], 2.0, 0.9, [0.1, 0.1, 0.2, 0.7], [0.0, 1.5], 3.0))
+    target = draw(shadowed(([6.6, 5.3, 21.4, 9.6], 1.6, 0.8, [0.2, 0.1, 0.3, 0.8], [0.4, 2.0], 2.6)), VIEWPORT)
+    scalar = lambda tensors: ((draw(with_shadow(given, tensors), VIEWPORT) - target) ** 2).sum()  # noqa: E731
+    tensors = shadow_leaves(given)
+    analytic = torch.autograd.grad(scalar(tensors), tensors)
+    numeric = central_differences(scalar, tensors)
+    for attribute, ours, theirs in zip(SHADOW_ATTRIBUTES, analytic, numeric):
+        assert theirs.abs().max() > 1e-3, attribute
+        assert torch.allclose(ours, theirs, rtol=1e-6, atol=1e-5), f"{attribute}: {(ours - theirs).abs().max()}"
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+def test_an_elevations_gradient_agrees_with_finite_differences_through_the_rule(scale):
+    """What a scene model gives is the elevation: its gradient is the
+    offset's and the blur's, through `shadow_of`."""
+    rows = [(row[0], [0, 0, 0, 0], row[1], row[2]) for row in SHADOWED]
+    plain = elements(*rows)
+    given = lambda elevation: Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, **shadow_of(elevation))  # noqa: E731
+    target = draw(given(torch.tensor([4.1, 2.2, 7.3], dtype=F64)), VIEWPORT, scale)
+    scalar = lambda tensors: ((draw(given(tensors[0]), VIEWPORT, scale) - target) ** 2).sum()  # noqa: E731
+    elevation = torch.tensor([3.3, 1.7, 6.4], dtype=F64, requires_grad=True)
+    (ours,) = torch.autograd.grad(scalar([elevation]), elevation)
+    (theirs,) = central_differences(scalar, [elevation])
+    assert theirs.abs().min() > 1e-3
+    assert torch.allclose(ours, theirs, rtol=1e-6, atol=1e-5), (ours - theirs).abs().max()
+
+
+def test_an_elevation_of_zero_casts_nothing_and_has_no_gradient():
+    """A stated limit: no shadow is drawn at zero or below it and a whole one
+    just above, so the picture cannot say that an elevation of zero should
+    rise. The number is in the computation, and its gradient is zero."""
+    plain = elements(([8.4, 6.3, 20.6, 12.2], [0, 0, 0, 0], 3.2, 0.9))
+    given = lambda elevation: Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, **shadow_of(elevation))  # noqa: E731
+    target = draw(given(torch.tensor([4.0], dtype=F64)), VIEWPORT)
+    for height, expected in ((0.0, "zero"), (-2.0, "zero"), (0.5, "non-zero"), (3.0, "non-zero")):
+        elevation = torch.tensor([height], dtype=F64, requires_grad=True)
+        assert state(render_loss(given(elevation), target), elevation) == expected, height
+    assert draw(given(torch.tensor([0.0], dtype=F64)), VIEWPORT).abs().max() == 0
+    # Just above zero: the whole shadow, under the element.
+    assert draw(given(torch.tensor([1e-9], dtype=F64)), VIEWPORT)[12, 18, 3].item() == pytest.approx(0.9 * runtime_renderer.SHADOW_ALPHA)
+
+
+SHADOW_MOVES = {
+    "position": (([6.3, 5.2, 18.4, 12.6], 3.2, 1.0, BLACK, [0.0, 2.0], 4.0), ([8.9, 7.4, 18.4, 12.6], 3.2, 1.0, BLACK, [0.0, 2.0], 4.0)),
+    "offset": (([8.3, 6.2, 20.4, 11.6], 3.2, 1.0, [0, 0, 0, 0.5], [-2.1, 0.6], 3.0), ([8.3, 6.2, 20.4, 11.6], 3.2, 1.0, [0, 0, 0, 0.5], [1.7, 3.2], 3.0)),
+    "colour": (([8.3, 6.2, 20.4, 11.6], 3.2, 1.0, [0.6, 0.2, 0.3, 0.3], [0.0, 2.0], 4.0), ([8.3, 6.2, 20.4, 11.6], 3.2, 1.0, [0.1, 0.3, 0.6, 0.8], [0.0, 2.0], 4.0)),
+    "opacity": (([8.3, 6.2, 20.4, 11.6], 3.2, 0.3, BLACK, [0.0, 2.5], 5.0), ([8.3, 6.2, 20.4, 11.6], 3.2, 0.95, BLACK, [0.0, 2.5], 5.0)),
+    "blur": (([8.3, 6.2, 20.4, 11.6], 3.2, 1.0, [0, 0, 0, 0.6], [0.0, 2.0], 1.2), ([8.3, 6.2, 20.4, 11.6], 3.2, 1.0, [0, 0, 0, 0.6], [0.0, 2.0], 6.4)),
+    # By the rule: the offset is half the blur at both ends, and so all the way.
+    "elevation": (([8.3, 5.2, 20.4, 10.6], 3.2, 1.0, [0, 0, 0, 0.24], [0.0, 1.0], 2.0), ([8.3, 5.2, 20.4, 10.6], 3.2, 1.0, [0, 0, 0, 0.24], [0.0, 4.5], 9.0)),
+}
+
+
+@pytest.mark.parametrize("name", SHADOW_MOVES)
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+def test_moving_a_shadow_toward_its_target_lowers_the_render_loss(name, scale):
+    start, end = (shadowed(row) for row in SHADOW_MOVES[name])
+    target = draw(end, VIEWPORT, scale)
+    losses = []
+    for step in range(9):
+        along = step / 8
+        tensors = [(getattr(start, attribute) * (1 - along) + getattr(end, attribute) * along).requires_grad_(True) for attribute in SHADOW_ATTRIBUTES]
+        loss = render_loss(with_shadow(start, tensors), target, scale)
+        losses.append(loss.item())
+        if step < 8:
+            found = torch.autograd.grad(loss, tensors, allow_unused=True)
+            toward = sum((gradient * (getattr(end, attribute) - getattr(start, attribute))).sum() for attribute, gradient in zip(SHADOW_ATTRIBUTES, found))
+            assert toward.item() < 0, f"at step {step} the gradient does not point toward the target"
+    assert all(later < earlier for earlier, later in zip(losses, losses[1:])), losses
+    assert losses[-1] == 0.0
+
+
+def test_gradient_descent_on_the_render_loss_brings_an_elevation_to_its_targets():
+    """A panel over a page, lifted by 2 where its target is lifted by 7: the
+    elevation alone is learned, through the rule."""
+    page, panel = ([0.0, 0.0, 40.0, 28.0], [0.95, 0.95, 0.92, 1.0], 0.0, 1.0), ([8.3, 4.2, 22.4, 11.6], [1.0, 1.0, 1.0, 1.0], 3.2, 1.0)
+    plain = elements(page, panel)
+    given = lambda elevation: Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, **shadow_of(torch.stack([torch.zeros((), dtype=F64), elevation])))  # noqa: E731
+    target = draw(given(torch.tensor(7.0, dtype=F64)), VIEWPORT)
+    elevation = torch.tensor(2.0, dtype=F64, requires_grad=True)
+    optimiser = torch.optim.Adam([elevation], lr=0.05)
+    schedule = torch.optim.lr_scheduler.StepLR(optimiser, step_size=200, gamma=0.1)
+    for _ in range(600):
+        optimiser.zero_grad()
+        render_loss(given(elevation), target).backward()
+        optimiser.step()
+        schedule.step()
+    assert elevation.item() == pytest.approx(7.0, abs=0.05)
+
+
+def test_a_shadow_apart_from_its_target_under_an_opaque_element_or_without_opacity_or_alpha_has_zero_gradients():
+    # A band that runs past the top and bottom of the viewport, apart from
+    # its target: only its upright sides are in the picture. Moving it
+    # changes which pixels differ and not how much, and so does its blur.
+    target = draw(shadowed(([28.7, -30.0, 7.6, 90.0], 2.2, 0.9, BLACK, [0.0, 1.5], 2.0)), VIEWPORT)
+    tensors = shadow_leaves(shadowed(([6.4, -30.0, 7.6, 90.0], 2.2, 0.9, BLACK, [0.0, 1.5], 2.0)))
+    given = shadowed(([6.4, -30.0, 7.6, 90.0], 2.2, 0.9, BLACK, [0.0, 1.5], 2.0))
+    loss = render_loss(with_shadow(given, tensors), target)
+    (box,) = torch.autograd.grad(loss, tensors[0], retain_graph=True)
+    assert box[0, [0, 1, 3]].abs().max().item() <= 1e-12 and box[0, 2].abs().item() > 1e-6
+    assert [state(loss, number) for number in tensors[1:]] == ["zero", "non-zero", "non-zero", "zero", "zero"]
+    # Zero, and yet the image depends on where the shadow is and how blurred.
+    weights = torch.rand(target.shape, generator=torch.Generator().manual_seed(1), dtype=F64)
+    image = (draw(with_shadow(given, tensors), VIEWPORT) * weights).sum()
+    assert state(image, tensors[0]) == "non-zero" and state(image, tensors[4]) == "non-zero" and state(image, tensors[5]) == "non-zero"
+    # The same loss with the blur cut out of the computation is something else.
+    assert state(render_loss(with_shadow(given, [*tensors[:5], tensors[5].detach()]), target), tensors[5]) == "disconnected"
+
+    # Under an opaque element that hides the whole shadow.
+    target = draw(shadowed(*SHADOWED[:2]), VIEWPORT)
+    covered = shadow_leaves(shadowed(([14.4, 10.3, 12.6, 8.2], 2.2, 0.9, BLACK, [0.0, 1.5], 3.0)))
+    cover = shadowed(([6.2, 4.1, 30.5, 22.6], 0.0, 1.0, [0, 0, 0, 0], [0.0, 0.0], 0.0))
+    both = Elements(
+        torch.cat([covered[0], cover.box]),
+        torch.tensor([[0, 0, 0, 0], [0.2, 0.4, 0.8, 1.0]], dtype=F64),
+        torch.cat([covered[1], cover.corner_radius]),
+        torch.cat([covered[2], cover.opacity]),
+        shadow_colour=torch.cat([covered[3], cover.shadow_colour]),
+        shadow_offset=torch.cat([covered[4], cover.shadow_offset]),
+        shadow_blur=torch.cat([covered[5], cover.shadow_blur]),
+    )
+    assert [state(render_loss(both, target), number) for number in covered] == ["zero"] * 6
+
+    # Without opacity: only the opacity would show it. Without alpha: only the alpha.
+    row = ([8.4, 7.3, 20.6, 14.2], 3.2, 0.0, [0.1, 0.1, 0.2, 0.8], [0.5, 2.0], 4.0)
+    unseen = shadow_leaves(shadowed(row))
+    assert [state(render_loss(with_shadow(shadowed(row), unseen), target), number) for number in unseen] == ["zero", "zero", "non-zero", "zero", "zero", "zero"]
+    row = ([8.4, 7.3, 20.6, 14.2], 3.2, 0.9, [0.1, 0.1, 0.2, 0.0], [0.5, 2.0], 4.0)
+    unseen = shadow_leaves(shadowed(row))
+    assert [state(render_loss(with_shadow(shadowed(row), unseen), target), number) for number in unseen] == ["zero", "zero", "zero", "non-zero", "zero", "zero"]
+
+
+def test_scenes_with_shadows_in_a_batch_are_drawn_as_they_are_alone():
+    first, second = shadowed(*SHADOWED[:2]), shadowed(*SHADOWED_PAST_THE_VIEWPORT[:2])
+    names = ("box", "fill", *SHADOW_ATTRIBUTES[1:])
+    together = Elements(**{name: torch.stack([getattr(first, name), getattr(second, name)]) for name in names})
+    batch = draw(together, VIEWPORT, 2.0)
+    assert torch.equal(batch[0], draw(first, VIEWPORT, 2.0))
+    assert torch.equal(batch[1], draw(second, VIEWPORT, 2.0))
+
+
+def test_draw_refuses_a_shadow_it_cannot_read():
+    good = shadowed(*SHADOWED)
+    plain = (good.box, good.fill, good.corner_radius, good.opacity)
+    with pytest.raises(ValueError, match="together or not at all"):
+        draw(Elements(*plain, shadow_colour=good.shadow_colour, shadow_blur=good.shadow_blur), VIEWPORT)
+    with pytest.raises(ValueError, match="shadow_colour is"):
+        draw(Elements(*plain, shadow_colour=good.shadow_colour[:, :3], shadow_offset=good.shadow_offset, shadow_blur=good.shadow_blur), VIEWPORT)
+    with pytest.raises(ValueError, match="shadow_offset is"):
+        draw(Elements(*plain, shadow_colour=good.shadow_colour, shadow_offset=good.shadow_blur, shadow_blur=good.shadow_blur), VIEWPORT)
+    with pytest.raises(ValueError, match="shadow_blur is"):
+        draw(Elements(*plain, shadow_colour=good.shadow_colour, shadow_offset=good.shadow_offset, shadow_blur=good.shadow_blur[:2]), VIEWPORT)
+
+
+def test_no_number_of_a_shadow_gives_a_gradient_that_is_not_finite():
+    """A blur of zero, one below zero, one far wider than the box, a box on
+    whole numbers whose corners' lines run through pixel centres, a box of
+    no size and a corner radius past its bound."""
+    rows = (
+        ([4.3, 5.2, 20.6, 9.4], 2.0, 1.0, [0.1, 0.1, 0.1, 0.8], [0.0, 0.0], 0.0),
+        ([6.0, 8.0, 12.0, 8.0], 0.0, 1.0, [0.1, 0.1, 0.1, 0.8], [0.0, 2.0], 4.0),
+        ([8.0, 3.0, 12.0, 8.0], 0.0, 1.0, [0.1, 0.1, 0.1, 0.8], [1.0, 1.0], -1.0),
+        ([20.0, 10.0, 0.0, 6.0], 1.0, 1.0, [0.1, 0.1, 0.1, 0.8], [0.0, 1.0], 2.0),
+        ([22.0, 12.0, 9.0, 6.0], 30.0, 1.0, [0.1, 0.1, 0.1, 0.8], [0.0, 1.0], 60.0),
+    )
+    for dtype in (F64, torch.float32):
+        given = shadowed(*rows, dtype=dtype)
+        tensors = shadow_leaves(given)
+        image = draw(with_shadow(given, tensors), VIEWPORT)
+        assert torch.isfinite(image).all() and image.min() >= 0 and image.max() <= 1
+        for gradient in torch.autograd.grad((image**2).sum(), tensors):
+            assert torch.isfinite(gradient).all()
+    # The box of no size casts nothing.
+    assert draw(shadowed(rows[3]), VIEWPORT).abs().max() == 0
+
+
+@needs_apple_gpu
+@pytest.mark.parametrize("rows", [SHADOWED, SHADOWED_PAST_THE_VIEWPORT], ids=["overlapping", "past the viewport"])
+def test_a_shadow_on_the_apple_gpu_path_agrees_with_the_cpu_forward_and_backward(rows):
+    for scale in (1.0, 2.0):
+        with torch.no_grad():
+            on_gpu = draw(shadowed(*rows, dtype=torch.float32, device="mps"), VIEWPORT, scale)
+            on_cpu = draw(shadowed(*rows), VIEWPORT, scale)
+        assert on_gpu.device.type == "mps" and on_gpu.dtype == torch.float32
+        assert (on_gpu.cpu().double() - on_cpu).abs().max().item() < 1e-4
+    target = draw(shadowed(*moved_shadows(rows)), VIEWPORT)
+    given = shadowed(*rows)
+    on_cpu = shadow_leaves(given)
+    wanted = torch.autograd.grad(((draw(with_shadow(given, on_cpu), VIEWPORT) - target) ** 2).sum(), on_cpu)
+    given = shadowed(*rows, dtype=torch.float32, device="mps")
+    on_gpu = shadow_leaves(given)
+    found = torch.autograd.grad(((draw(with_shadow(given, on_gpu), VIEWPORT) - target.float().to("mps")) ** 2).sum(), on_gpu)
+    for attribute, ours, theirs in zip(SHADOW_ATTRIBUTES, found, wanted):
+        assert ours.device.type == "mps"
+        assert torch.allclose(ours.cpu().double(), theirs, rtol=2e-3, atol=2e-3), attribute
+
+
 # --- what the module says of itself -----------------------------------------------------------
 
 
@@ -1136,12 +1555,34 @@ def test_the_starting_support_matrix_names_every_primitive_and_claims_only_what_
     assert text["gradients"] == ("x", "y", "width", "height", "text_colour", "opacity", "type_size")
     # Font choice, shaping and line wrapping are stated as not differentiable.
     assert text["not_differentiable"][:3] == ("font choice", "shaping", "line wrapping")
-    assert not rows["shadow"]["drawn"] and rows["shadow"]["gradients"] == ()
-    assert training_renderer.NOT_DRAWN == ("shadow",)
-    assert training_renderer.STAGE == 2
+    shadow = rows["shadow"]
+    assert shadow["drawn"] and shadow["stage"] == 3
+    # Offset, colour and opacity, as the spec lists them; the blur, whose own
+    # check passes; the scene's one value for all of it; and the element's.
+    assert shadow["gradients"] == ("shadow_offset", "shadow_colour", "shadow_blur", "elevation", "x", "y", "width", "height", "corner_radius", "opacity")
+    assert shadow["not_differentiable"] == ("drawing order",)
+    # Every primitive of the scene schema is drawn: this is the last stage.
+    assert all(row["drawn"] for row in rows.values()) and training_renderer.NOT_DRAWN == ()
+    assert training_renderer.STAGE == 3
 
 
 def test_the_limits_of_text_are_written_down():
     limits = " ".join(training_renderer.LIMITS)
     for stated in ("one font, Inter", "nine weights", "type weight receive no gradient", "Nothing is wrapped, elided or clipped", "texels to the em", "stroke's width", "runtime renderer's rule", "type size at or below zero", "no glyph"):
         assert stated in limits, stated
+
+
+def test_the_limits_of_a_shadow_are_written_down():
+    limits = " ".join(training_renderer.LIMITS)
+    for stated in ("elevation at or below zero casts no shadow and receives no gradient", "blur is used from zero up", "taken along the direction to the outline's nearest point", "45 degrees", "not pulled toward it", "pays for a shadow"):
+        assert stated in limits, stated
+
+
+def test_what_the_render_loss_cannot_see_is_written_down():
+    """For the report: where the picture is not the runtime renderer's, what
+    receives no gradient, and what neither renderer draws."""
+    unseen = training_renderer.NOT_SEEN
+    assert {line.split(":")[0] for line in unseen} == {"Drawn, but not as the runtime renderer draws it", "No gradient", "Drawn by neither renderer"}
+    stated = " ".join(unseen)
+    for effect in ("32 nested outlines", "issue #46", "its tangent", "softer, by about a texel", "8 bits a channel", "drawing order", "type weight", "elevation of zero", "under an opaque element", "does not find one", "clipping"):
+        assert effect in stated, effect

@@ -1,14 +1,15 @@
 """The training renderer: a scene's numbers as tensors, drawn so that gradients reach them.
 
-Drawing is PyTorch and nothing else, and it is built in stages. This is stage
-2: the rounded rectangle with fill and opacity, the border, and text. `SUPPORT`
-says, for every primitive of the scene schema, whether it is drawn and which
-attributes receive gradients; `core-ultra renderer check` verifies each of
-those cells and writes the support matrix. A stage is used in training only
-after its checks pass.
+Drawing is PyTorch and nothing else, and it was built in stages. This is stage
+3, the last: the rounded rectangle with fill and opacity, the border, text,
+and the shadow. `SUPPORT` says, for every primitive of the scene schema,
+whether it is drawn and which attributes receive gradients; `core-ultra
+renderer check` verifies each of those cells and writes the support matrix. A
+stage is used in training only after its checks pass.
 
 What is drawn, per element, in the order the elements are given:
 
+- a shadow (below), under everything else of the element;
 - the box as a rounded rectangle, filled with `fill`;
 - a border in `border_colour`: what lies between the box's outline and the
   outline of the box `border_width` in from every side, whose corner radius
@@ -16,11 +17,32 @@ What is drawn, per element, in the order the elements are given:
   runtime renderer fills, not a stroke;
 - the element's text, in `text_colour` at `type_size`, from a mask (below).
 
-`opacity` multiplies the alpha of the element's own fill, border and text.
+`opacity` multiplies the alpha of the element's own shadow, fill, border and
+text.
 
-Shadows are not drawn (`NOT_DRAWN`). An image from this renderer is therefore
-the runtime renderer's image only for a scene without them, and
-`renderer check` measures how closely.
+Every primitive of the scene schema is drawn: `NOT_DRAWN` is empty. `NOT_SEEN`
+lists where an image from this renderer is still not the runtime renderer's,
+and what of a scene a loss over its pixels cannot teach; `renderer check`
+measures how closely the two renderers agree.
+
+Shadow. A shadow has three values of its own: a colour, an offset and a blur.
+It is cast by the element's own outline, moved by the offset. With d the
+distance from that moved outline (negative inside it), the shadow's alpha is
+the colour's alpha where d <= -blur, zero where d >= blur, and falls between
+the two as a smoothstep of d. That is the shadow the runtime renderer states
+and draws as 32 nested outlines; here it is the smooth fall those outlines
+step along. A scene has one value for it, the elevation, and `shadow_of` is
+the runtime renderer's rule, written again here: an element of elevation e
+above zero casts a black shadow of alpha `SHADOW_ALPHA`, moved down by e / 2,
+with a blur of e, and an element of no elevation casts none. Gradients reach
+an elevation through the offset and the blur it sets.
+
+A pixel's shadow is the mean of that fall over the pixel, taken along the
+direction to the outline's nearest point as if the outline were straight
+there. Where the outline is straight and upright that is the true mean,
+whatever the blur, a blur of zero included. At a corner it is close when the
+blur is two pixels or more, and `renderer check` measures what it costs
+below that.
 
 Text. The strings are supplied, never predicted, and nothing about which
 glyphs are drawn or where they sit in their line carries a gradient. A text
@@ -100,7 +122,9 @@ from torch import Tensor
 
 from core_ultra.scene import Scene
 
-STAGE = 2
+STAGE = 3
+# The alpha of the shadow an elevation casts: the runtime renderer's, written again.
+SHADOW_ALPHA = 0.24
 # Texels to the em in a text's mask, unless a caller asks for another.
 MASK_SIZE = 128
 # How far, in reference units (hundredths of an em), a chord may be from the
@@ -144,12 +168,50 @@ SUPPORT: tuple[dict[str, object], ...] = (
     {
         "primitive": "shadow",
         "stage": 3,
-        "drawn": False,
-        "gradients": (),
-        "not_differentiable": (),
+        "drawn": True,
+        # Its own three values; the scene's one value, which sets the offset
+        # and the blur by `shadow_of`; and the element's values that shape and
+        # fade it. The blur is here because its check passes.
+        "gradients": ("shadow_offset", "shadow_colour", "shadow_blur", "elevation", "x", "y", "width", "height", "corner_radius", "opacity"),
+        "not_differentiable": ("drawing order",),
     },
 )
 NOT_DRAWN = tuple(str(row["primitive"]) for row in SUPPORT if not row["drawn"])
+
+# What a loss over this renderer's pixels cannot see: where its image is not
+# the runtime renderer's, which of a scene's values it gives no gradient to,
+# and what neither renderer draws. `renderer check` writes this list into its
+# record beside the agreement it measured, for the report.
+NOT_SEEN = (
+    "Drawn, but not as the runtime renderer draws it: a shadow is the smooth fall of alpha the runtime renderer "
+    "states, where the runtime renderer draws 32 nested outlines, each a step in alpha.",
+    "Drawn, but not as the runtime renderer draws it: over something painted, and under an element whose "
+    "opacity is below 1, a shadow is the stated shadow, composited once. The runtime renderer paints each of its "
+    "32 faint outlines into 8 bits a channel, which rounds each: over a painted backdrop, a dark one most, and "
+    "under an opacity, its shadow is lighter or darker than the stated one over its whole area, and at an "
+    "opacity of about 0.1 it is missing (issue #46).",
+    "Drawn, but not as the runtime renderer draws it: a shadow's fall across a pixel is taken along one "
+    "direction, which is off on the pixels of a corner, most at a square corner of a shadow whose blur is under "
+    "about two pixels.",
+    "Drawn, but not as the runtime renderer draws it: a corner's arc is its tangent, so a corner of radius under "
+    "about two pixels is too full on its own few pixels, a border's corners and a shadow's included.",
+    "Drawn, but not as the runtime renderer draws it: a text's edges are softer, by about a texel of its mask.",
+    "Drawn, but not as the runtime renderer draws it: nothing is rounded to 8 bits a channel.",
+    "No gradient: drawing order, and so which element is whose parent. The elements are composited in the order "
+    "given.",
+    "No gradient: an element's type, identity, role, binding and state. Neither renderer draws them, so two scenes "
+    "that differ only in these are one picture.",
+    "No gradient: the text itself, the font, the type weight, shaping and line wrapping. The strings are "
+    "supplied, and a weight picks one of nine masks.",
+    "No gradient: an elevation of zero. No shadow is drawn and nothing in the picture says one should be, so an "
+    "elevation is learned from the picture only once it is above zero.",
+    "No gradient: whatever lies under an opaque element or outside the viewport, and every value but the "
+    "opacity of an element whose opacity is zero.",
+    "No gradient: the position, size and corner radius of an element none of whose edges, ink or shadow falls on "
+    "a pixel that differs from the target. The picture refines a place; it does not find one.",
+    "Drawn by neither renderer: clipping, wrapping or elision of text, images, icons, gradients of colour, and "
+    "any effect the scene schema has no value for.",
+)
 
 # What a caller must know before taking a loss through `draw`. Each is the
 # renderer's true behaviour, covered by a test, and not a fault to repair.
@@ -189,6 +251,23 @@ LIMITS = (
     "whole image.",
     "Every element pays for a border and every element with text for its text, whatever their values: a border "
     "of no width costs what a border costs.",
+    "A shadow is drawn for every element that is given one, under its own fill: with a fill that is not opaque, "
+    "or an opacity below 1, the shadow shows through the element, as it does in the runtime renderer.",
+    "An elevation at or below zero casts no shadow and receives no gradient: `shadow_of` gives it a colour of no "
+    "alpha, as the runtime renderer draws none. An elevation just above zero casts a whole shadow of alpha "
+    "`SHADOW_ALPHA` under the element, so the picture jumps there wherever the element does not hide it.",
+    "A shadow's blur is used from zero up: below zero it is drawn as zero and receives no gradient. A blur of "
+    "zero is the outline itself with a hard edge. Through a straight upright edge, a blur smaller than the "
+    "edge's distance to the sides of the pixel it crosses changes no pixel and has no gradient.",
+    "A shadow's fall across a pixel is taken along the direction to the outline's nearest point, as if the "
+    "outline were straight there. At a corner that is not the true mean over the pixel: most at a square corner "
+    "of a shadow whose blur is under about two pixels, where the pixels of the corner are too dark.",
+    "Inside an outline the direction to its nearest point turns on the lines that run in from its corners, at "
+    "45 degrees: a pixel whose centre is on one, and within the blur of the edge, has a one-sided gradient.",
+    "A shadow's offset and blur receive a gradient only from pixels where the shadow's fall and the target "
+    "differ: like a box, a shadow that does not touch its target is not pulled toward it.",
+    "A shadow of a box with a width or height at or below zero is not drawn.",
+    "Every element pays for a shadow when shadows are given, whatever its elevation, as it pays for a border.",
     "Colour channels and opacity are used as given, in or out of 0 to 1.",
     "Drawing order is the order the elements are given in and receives no gradient.",
 )
@@ -240,11 +319,16 @@ class Elements:
     - `text_colour`: (..., N, 4), as `fill`;
     - `type_size`: (..., N), in viewport units to the em;
     - `text`: N entries, each element's `Text` or None for an element
-      without text.
+      without text;
+    - `shadow_colour`: (..., N, 4), as `fill`;
+    - `shadow_offset`: (..., N, 2), how far right and down the shadow is
+      moved, in viewport units;
+    - `shadow_blur`: (..., N), in viewport units.
 
     The border's two are given together or not at all; without them no
     element has a border. The text's three likewise; without them no element
-    has text.
+    has text. The shadow's three likewise; without them no element has a
+    shadow. `shadow_of` gives the three an elevation casts.
     """
 
     box: Tensor
@@ -256,11 +340,35 @@ class Elements:
     text_colour: Tensor | None = None
     type_size: Tensor | None = None
     text: tuple[Text | None, ...] | None = None
+    shadow_colour: Tensor | None = None
+    shadow_offset: Tensor | None = None
+    shadow_blur: Tensor | None = None
+
+
+def shadow_of(elevation: Tensor) -> dict[str, Tensor]:
+    """The shadow an elevation casts, as the three fields of `Elements`.
+
+    `elevation` is (..., N), in viewport units. Above zero: black at alpha
+    `SHADOW_ALPHA`, moved down by half the elevation, with a blur of the
+    elevation, which is the runtime renderer's rule. At or below zero: a
+    colour of no alpha, no offset and no blur, so nothing is drawn and the
+    elevation receives no gradient. Above zero, gradients reach the
+    elevation through the offset and the blur.
+    """
+    lifted = elevation > 0
+    height = torch.where(lifted, elevation, torch.zeros_like(elevation))
+    nothing = torch.zeros_like(elevation)
+    return {
+        "shadow_colour": torch.stack([nothing, nothing, nothing, lifted.to(elevation.dtype) * SHADOW_ALPHA], dim=-1),
+        "shadow_offset": torch.stack([nothing, height / 2], dim=-1),
+        "shadow_blur": height,
+    }
 
 
 def elements_of(scene: Scene, dtype: torch.dtype = torch.float32, device: torch.device | str = "cpu", mask_size: int = MASK_SIZE) -> Elements:
     """A validated scene's elements as tensors, in the scene's drawing order,
-    each bound element's text as a mask of `mask_size` texels to the em."""
+    each bound element's text as a mask of `mask_size` texels to the em and
+    each element's elevation as the shadow it casts."""
     if not isinstance(scene, Scene):
         raise TypeError("elements_of reads a validated Scene; pass the candidate through scene.validate")
 
@@ -281,6 +389,7 @@ def elements_of(scene: Scene, dtype: torch.dtype = torch.float32, device: torch.
             None if element.bound is None else text_of(element.bound.text, element.bound.role, element.style.type_weight, dtype, device, mask_size)
             for element in elements
         ),
+        **shadow_of(tensor([element.style.elevation for element in elements])),
     )
 
 
@@ -438,6 +547,14 @@ def draw(elements: Elements, viewport: tuple[float, float], scale: float = 1.0) 
             )
         if len(text) != box.shape[-2]:
             raise ValueError(f"text has {len(text)} entries for {box.shape[-2]} elements; it has one for each, None where an element has no text")
+    shadow_colour, shadow_offset, shadow_blur = elements.shadow_colour, elements.shadow_offset, elements.shadow_blur
+    if len({shadow_colour is None, shadow_offset is None, shadow_blur is None}) != 1:
+        raise ValueError("shadow_colour, shadow_offset and shadow_blur are given together or not at all")
+    if shadow_colour is not None and (shadow_colour.shape != box.shape or shadow_offset.shape != (*box.shape[:-1], 2) or shadow_blur.shape != box.shape[:-1]):
+        raise ValueError(
+            f"shadow_colour is (..., N, 4), shadow_offset is (..., N, 2) and shadow_blur is (..., N); "
+            f"got {tuple(shadow_colour.shape)}, {tuple(shadow_offset.shape)} and {tuple(shadow_blur.shape)} for a box of {tuple(box.shape)}"
+        )
     if not (isinstance(scale, (int, float)) and math.isfinite(scale) and scale > 0):
         raise ValueError(f"scale is {scale!r}; it is a finite number above zero")
     viewport_width, viewport_height = viewport
@@ -456,6 +573,12 @@ def draw(elements: Elements, viewport: tuple[float, float], scale: float = 1.0) 
         left, top, wide, high = (box[..., index, part, None, None] * scale for part in range(4))
         round_by = radius[..., index, None, None] * scale
         fades = opacity[..., index, None, None]
+        if shadow_colour is not None:
+            # Under the element's own fill: the outline moved by the offset.
+            across, down = (shadow_offset[..., index, part, None, None] * scale for part in range(2))
+            blur = _from_zero(shadow_blur[..., index, None, None]) * scale
+            shaded = _shadow(centre_x, centre_y, left + across, top + down, wide, high, round_by, blur)
+            image = _over(image, shadow_colour[..., index, None, None, :], shaded * fades)
         covered = _coverage(centre_x, centre_y, left, top, wide, high, round_by)
         image = _over(image, fill[..., index, None, None, :], covered * fades)
         if border_colour is not None:
@@ -554,6 +677,47 @@ def _coverage(centre_x: Tensor, centre_y: Tensor, left: Tensor, top: Tensor, wid
     return torch.where(corner & (arc < box), arc, box)
 
 
+def _shadow(centre_x: Tensor, centre_y: Tensor, left: Tensor, top: Tensor, wide: Tensor, high: Tensor, radius: Tensor, blur: Tensor) -> Tensor:
+    """How much of a shadow's full alpha each pixel has, 0 to 1. Everything is
+    in pixels, and the box is the shadow's own: the element's, moved.
+
+    The fall is a function of the distance from the rounded rectangle's
+    outline, and a pixel's share is its mean over one pixel's width of that
+    distance about the pixel's centre.
+    """
+    radius = _bounded(radius, wide, high)
+    # How far the pixel's centre is past the centre of the nearest corner's
+    # circle, on each axis; negative where it is not past it.
+    past_x = (centre_x - (left + wide / 2)).abs() - (wide / 2 - radius)
+    past_y = (centre_y - (top + high / 2)).abs() - (high / 2 - radius)
+    # Inside the box that joins the corners' centres the nearest edge is a
+    # side; outside it, the nearest point is on a side or on a corner's arc.
+    # Told apart by a test and not by clamping the sum of the two, whose
+    # gradient is zero for a pixel whose centre is exactly on a side.
+    within = (past_x <= 0) & (past_y <= 0)
+    distance = torch.where(within, torch.maximum(past_x, past_y), _length(past_x.clamp(min=0), past_y.clamp(min=0))) - radius
+    # Deeper inside than the fall reaches, the share is 1 at any depth. Taken
+    # at the least such depth, it is the difference of two small numbers and
+    # not of two large ones, which 32-bit floats would round.
+    distance = torch.maximum(distance, -(blur + 0.5))
+    share = _fall_beyond(distance - 0.5, blur) - _fall_beyond(distance + 0.5, blur)
+    return torch.where((wide > 0) & (high > 0), share, torch.zeros_like(share))
+
+
+def _fall_beyond(distance: Tensor, blur: Tensor) -> Tensor:
+    """The area under a shadow's fall from `distance` outward.
+
+    The fall is 1 at `-blur` and inside it, 0 at `blur` and outside it, and
+    a smoothstep between: with u = (blur - distance) / (2 blur), it is
+    u * u * (3 - 2 u), whose area from `distance` outward is
+    2 blur * (u ** 3 - u ** 4 / 2). With no blur it is a hard edge at zero.
+    """
+    across = torch.where(blur > 0, blur, torch.ones_like(blur))
+    along = ((blur - distance) / (2 * across)).clamp(0, 1)
+    between = 2 * blur * (along**3 - along**4 / 2)
+    return torch.where(distance >= blur, torch.zeros_like(between), torch.where(distance <= -blur, -distance, between))
+
+
 def _bounded(radius: Tensor, wide: Tensor, high: Tensor) -> Tensor:
     """A corner radius kept in 0 to half the box's shorter side."""
     return torch.minimum(radius.clamp(min=0), (torch.minimum(wide, high) / 2).clamp(min=0))
@@ -583,7 +747,8 @@ def _half_plane(inside: Tensor, normal_x: Tensor, normal_y: Tensor) -> Tensor:
 
 def _from_zero(value: Tensor) -> Tensor:
     """`value` kept at zero or above. The gradient passes at zero itself, so a
-    border of no width can be learned wider, and not below it."""
+    border of no width can be learned wider, and not below it. A shadow's
+    blur is kept the same way."""
     return torch.where(value >= 0, value, torch.zeros_like(value))
 
 
