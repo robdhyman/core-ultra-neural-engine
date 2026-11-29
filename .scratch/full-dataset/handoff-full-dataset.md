@@ -18,13 +18,11 @@ Written 2026-11-28 for Rob. The full account is in [records/milestones/S2.md](..
 
 - **A picture**: [long-lists.png](long-lists.png), the twelve-document list in each of the eight layout families, across the four presets and six of the ten window sizes. It is the one thing in the full dataset that the pilot gallery could not show you.
 
-## This generation is not the final one
+## It was generated twice
 
-You decided on 2026-11-28, in the form from the session on #13, that the two drawing faults it found (#40, thin borders; #41, text) are fixed in one pull request before the full dataset is frozen, and that #11 holds its final generation until that merges. I learned of it after this dataset was generated.
+You decided on 2026-11-28, in the form from the session on #13, that the two drawing faults it found (#40, thin borders; #41, text) are fixed before the full dataset is frozen, and that #11 holds its final generation until that merges. I had generated the dataset before I read that. The fix merged as pull request #43; this branch then took `main` in and the dataset was generated again.
 
-So pull request #42 is a **draft**. Everything in it that you would review stands: the rules, the configuration, the code, the tests, and the decisions below. What will change is the pictures, and with them the manifest's hash and possibly a few counts.
-
-When the pull request for #40 and #41 has merged, the remaining step is mechanical and takes about twenty minutes of machine time: put this branch on top of `main`, generate the dataset again, run `data check` and the tests, bring the figures in the record up to date, and mark #42 ready. Tell this session to go ahead, or any session: the commands are at the end of this note.
+What is in git now is that second generation, on the corrected drawing. All 12,600 examples kept their scene data, their window size and their part; only the pictures changed, and with them the manifest's hash. Nothing waits on you but the review of pull request #42.
 
 ## Decisions I made that you may want to overrule
 
@@ -60,24 +58,6 @@ uv run core-ultra data check artifacts/datasets/full-v1
 
 The first takes about five minutes and must print the manifest hash the pull request states. The second takes about as long again and proves that nothing related is divided between two parts.
 
-## To finish, after the pull request for #40 and #41 has merged
-
-In the worktree of this branch. The old folder is removed first because a dataset is never overwritten.
-
-```bash
-git fetch origin && git rebase origin/main
-```
-
-```bash
-rm -rf artifacts/datasets/full-v1 && uv run core-ultra data generate --config configs/data/full-v1.json
-```
-
-```bash
-uv run core-ultra data check artifacts/datasets/full-v1 && uv run pytest
-```
-
-The rebase stops twice, at the comment above `GENERATOR_VERSION` in `src/core_ultra/generator.py` and in `docs/roadmap.md`; both sides' sentences are kept. After the second command the manifest's hash and the counts of the splits are read off its output into the record, and the pull request is marked ready.
-
 ## Next
 
-First the final generation, once #40 and #41 have merged. Then issue #15, the first network on the tiny dataset. The first full training run (#20) has its data and waits on #15, #16, #17 and #19.
+Issue #15, the first network on the tiny dataset. The first full training run (#20) has its data and waits on #15, #16, #17 and #19.
