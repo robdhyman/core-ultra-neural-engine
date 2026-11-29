@@ -27,8 +27,9 @@ A dataset record keeps five things apart:
 Sessions. Each scenario of the configuration is a script
 (`core_ultra.scripted_session`), run `sessions_per_scenario` times. A session
 is one run of the application in one design, and a design is chosen whole
-(`sessions`): one layout family, one visual preset, one viewport size and one
-content length, never a factor value or a token on its own. A record's id is
+(`sessions`): one layout family, one visual preset and one viewport size,
+never a factor value or a token on its own, with one content length to write
+in. A record's id is
 `<scenario>-<run>.<moment>`.
 
 Viewport sizes. `viewport_choice` is `dealt` (the sizes are dealt out in turn,
@@ -65,6 +66,14 @@ the configuration's seed and the session's id. The same configuration
 therefore gives the same bytes, and `check` proves it for a written dataset by
 generating it again.
 
+Splits. A configuration may name split rules under `splits`
+(`core_ultra.splits`). Every record then has one split, written in its entry
+of the manifest and never in the record, with the hash that its
+near-duplicates share; the manifest names the rules by hash and counts each
+split; and a dataset in which related records would be divided between two
+splits is not written. A configuration that names no rules gives the bytes it
+gave before there were any. The stress-test set is in no split.
+
 `record_problems` is the check that no model input holds the target or any
 diagnostic metadata, and that the target passes the validators. The generator
 runs it on every record before writing it, and `check` runs it on every record
@@ -92,6 +101,7 @@ from typing import Any
 from core_ultra import design as design_source
 from core_ultra import documents_adapter, layout_family, model_inputs, reference_layout, runtime_renderer
 from core_ultra import scene as scene_schema, scripted_session, validators
+from core_ultra import splits as split_rules
 from core_ultra.documents_adapter import BoundElement
 from core_ultra.kernel import ApplicationState, Document
 from core_ultra.scene_session import Conditioning, RenderingMode, SceneInvalid, SceneSession, TextNotDrawable
@@ -108,6 +118,9 @@ GENERATOR_NAME = "core-ultra data generate"
 # runtime renderer as issue #37 left it, with a corner's arc as chords and a
 # border as what lies between two outlines, so every image differs and every
 # record hash with it. Model inputs and targets do not.
+# Splits (issue #11) did not need a new version: what they add to a manifest
+# is added only when the configuration names split rules, so every dataset
+# without them keeps its bytes.
 GENERATOR_VERSION = 4  # 4 writes what 3 wrote; thin borders (issue #40) and text (issue #41) are drawn to their true cover, so images differ
 RECORD_SCHEMA_VERSION = 1
 MANIFEST_SCHEMA_VERSION = 1
@@ -130,9 +143,9 @@ BREAKS = ("remove", "duplicate", "retext", "rebind", "resize", "move", "cover", 
 _CONFIG_FIELDS = (
     "kind", "name", "version", "note", "seed", "design", "layout", "layout_families", "visual_presets",
     "viewports", "viewport_choice", "pixels_per_viewport_unit", "sessions_per_scenario", "scenarios", "content",
-    "content_lengths", "stress_tests",
+    "content_lengths", "stress_tests", "splits",
 )  # fmt: skip
-_OPTIONAL_FIELDS = ("note", "viewport_choice", "content_lengths", "stress_tests")
+_OPTIONAL_FIELDS = ("note", "viewport_choice", "content_lengths", "stress_tests", "splits")
 _STRESS_CASE_FIELDS = ("name", "why", "script", "layout_family", "visual_preset", "viewport", "content", "break", "expect")
 # Names the model inputs use. A diagnostic name must never be one of them.
 _INPUT_WORDS = frozenset({*scripted_session.ACTIONS, *documents_adapter.ROLES, *documents_adapter.STATES, *documents_adapter.RELATIONS})
@@ -174,6 +187,9 @@ class Config:
     viewport_choice: str = "dealt"
     content_lengths: Mapping[str, Content] = dataclasses.field(default_factory=dict)
     stress_tests: tuple[StressTest, ...] = ()
+    # The split rules the configuration names, and the path it names them by.
+    splits: split_rules.SplitRules | None = None
+    splits_file: str | None = None
 
 
 @dataclass(frozen=True)
@@ -330,6 +346,15 @@ def parse_config(data: bytes) -> Config:
                 if made.name in {other.name for other in stress_tests}:
                     problems.append(f"stress_tests: two cases are named {made.name!r}")
                 stress_tests.append(made)
+
+    rules = None
+    if "splits" in raw:
+        try:
+            rules = split_rules.load(_repository_file(raw["splits"], "splits"))
+        except (ConfigError, split_rules.SplitRulesError) as error:
+            problems += [f"splits: {problem}" for problem in error.problems]
+        if rules is not None and isinstance(raw["layout_families"], list) and isinstance(raw["visual_presets"], list):
+            problems += [f"splits: {problem}" for problem in split_rules.fits(rules, raw["layout_families"], raw["visual_presets"])]
     if problems:
         raise ConfigError(problems)
 
@@ -353,6 +378,8 @@ def parse_config(data: bytes) -> Config:
         viewport_choice=choice,
         content_lengths=content_lengths,
         stress_tests=tuple(stress_tests),
+        splits=rules,
+        splits_file=raw.get("splits"),
     )
 
 
@@ -434,9 +461,9 @@ def sessions(config: Config) -> tuple[Session, ...]:
     """Every scripted session of the configuration, each with its design.
 
     A design is chosen whole: one layout family (a declared combination of
-    factor values), one visual preset (a declared set of token values), one
-    viewport size and one content length. No factor value and no token is
-    drawn on its own. The families, presets, sizes and lengths are each put in
+    factor values), one visual preset (a declared set of token values) and
+    one viewport size, with one content length to write in. No factor value
+    and no token is drawn on its own. The families, presets, sizes and lengths are each put in
     a seeded order and dealt out in turn, so the sessions cover each list
     evenly; each time the pairing of families and presets would repeat, the
     presets move on by one, so a family meets every preset in turn.
@@ -564,6 +591,8 @@ def generate(config: Config) -> Iterator[tuple[str, bytes]]:
     ran: list[Session] = []
     refused: list[Session] = []
     seen: dict[str, list[str]] = {}
+    # What the splits are counted by, for each record, when the configuration names split rules.
+    facets: dict[str, dict[str, Any]] = {}
     _, _, order, _ = _dealt(config)
     used: Counter = Counter()
     for session in sessions(config):
@@ -657,6 +686,18 @@ def generate(config: Config) -> Iterator[tuple[str, bytes]]:
                 }
             )
             _see(seen, session, family, moment)
+            if config.splits is not None:
+                entries[-1]["near_duplicate_sha256"] = split_rules.near_duplicate_key(record["inputs"])
+                facets[record_id] = {
+                    "content_length": session.content_length,
+                    "density": family.design_condition.density,
+                    "element_states": sorted({element.state for element in moment.bound_elements}),
+                }
+
+    if config.splits is not None:
+        assignment = split_rules.assign(config.splits, (split_rules.design_of(entry) for entry in entries))
+        for entry in entries:
+            entry["split"] = assignment[split_rules.design_of(entry)]
 
     stress = []
     for case in config.stress_tests:
@@ -664,7 +705,19 @@ def generate(config: Config) -> Iterator[tuple[str, bytes]]:
         stress.append(entry)
         yield from files
 
-    yield MANIFEST_NAME, _json_bytes(_manifest(config, ran, refused, entries, rejected, stress, seen))
+    manifest = _manifest(config, ran, refused, entries, rejected, stress, seen)
+    if config.splits is not None:
+        conditions = {name: config.layout.family(name).design_condition.to_json() for name in config.layout_families}
+        manifest["splits"] = split_rules.summary(config.splits, config.splits_file, entries, facets, conditions, config.visual_presets, stress)
+        divided = [
+            relation.replace("_", " ")
+            for relation, counted in manifest["splits"]["related_records"].items()
+            if counted["groups_divided_between_splits"]
+        ]
+        if divided or manifest["splits"]["stress_tests"]["records_in_a_split"]:
+            what = "divide records related by " + ", ".join(divided) if divided else "put a stress test in a split"
+            raise ConfigError([f"splits: the split rules {what}, so the dataset was not written"])
+    yield MANIFEST_NAME, _json_bytes(manifest)
 
 
 def _see(seen: dict[str, list[str]], session: Session, family: layout_family.LayoutFamily, moment: Moment) -> None:
@@ -1158,6 +1211,7 @@ def check(folder: str | Path) -> list[str]:
 
     problems: list[str] = []
     listed = {MANIFEST_NAME, CONFIG_NAME}
+    read: dict[str, Any] = {}
     for kind, items in (("record", entries), ("stress test", stress)):
         for record_id, record_file, record_sha256, image_file, image_sha256 in items:
             for name, sha256 in ((record_file, record_sha256), (image_file, image_sha256)):
@@ -1176,6 +1230,7 @@ def check(folder: str | Path) -> list[str]:
             if kind == "record":
                 found = record_problems(record, config.design if config else None, config.layout if config else None)
                 image = record.get("reference_image") if isinstance(record, dict) else None
+                read[record_id] = record
             else:
                 found = stress_problems(record, config) if config else []
                 image = record.get("image") if isinstance(record, dict) else None
@@ -1191,6 +1246,12 @@ def check(folder: str | Path) -> list[str]:
 
     if config is None:
         return [*problems, f"{unusable}, so no target was put before the validators, no stress test was judged again and the dataset cannot be generated again"]
+    # The splits are judged on what is written, before the dataset is made again.
+    if config.splits is not None or "splits" in manifest:
+        if config.splits is None:
+            problems.append("the manifest has splits and the configuration names no split rules")
+        else:
+            problems += [f"splits: {problem}" for problem in split_rules.problems(manifest, read, config.splits)]
     try:
         for name, data in generate(config):
             path = folder / name

@@ -1,6 +1,6 @@
 # Roadmap
 
-Written 2026-11-26, from the spec ([issue #1](https://github.com/robdhyman/core-ultra-neural-engine/issues/1)), the state of issues #2 to #24 and #32 and their blocked-by links on GitHub, and the milestone records in `records/milestones/`. Terms are explained in [the designers' guide to S0 to S2](milestones-s0-s2-for-designers.md).
+Written 2026-11-26 and brought up to date on 2026-11-28, when S2 closed, from the spec ([issue #1](https://github.com/robdhyman/core-ultra-neural-engine/issues/1)), the state of issues #2 to #24 and #32 and their blocked-by links on GitHub, and the milestone records in `records/milestones/`. Terms are explained in [the designers' guide to S0 to S2](milestones-s0-s2-for-designers.md).
 
 This roadmap gives order, not dates. The spec makes no time estimate that is not backed by a measurement, and the only one so far is the training step in S0.
 
@@ -12,12 +12,12 @@ The spec has six milestones and 23 work issues, and four issues were added: #32 
 | --- | --- | --- | --- |
 | S0, environment and measurement | Proof that this Mac can train the planned network | #2, #3 | **Done** |
 | S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37, #40, #41 | **Done** |
-| S2, generator and pilot | Design system, training data, a pilot gallery, the full dataset | #6 to #11, #32 | **Started.** 5 of 7 done. #10 waits on Rob |
+| S2, generator and pilot | Design system, training data, a pilot gallery, the full dataset | #6 to #11, #32 | **Done** |
 | S3, training renderer | A second renderer the network can learn through | #12 to #14 | **Started.** 1 of 3 done. #13 can start now |
 | S4, structure-only baseline | The first trained network, and the baseline result | #15 to #17, #19, #20 | Not started. #15 can start now |
 | S5, comparison | The second training method, the hand-written test set, the report | #18, #21 to #24 | Not started. #22 can start now |
 
-Counted by issue: 13 done, 14 not started. No network has been trained yet.
+Counted by issue: 15 done, 12 not started. No network has been trained yet.
 
 ## The map
 
@@ -47,8 +47,8 @@ flowchart TD
         i8["#8 Layout families and validators"]:::done
         i9["#9 Pilot dataset and gallery"]:::done
         i32["#32 Scene export as editable SVG"]:::done
-        i10["#10 Rob reviews the pilot gallery"]:::rob
-        i11["#11 Frozen splits and full dataset"]:::waiting
+        i10["#10 Rob reviews the pilot gallery"]:::done
+        i11["#11 Frozen splits and full dataset"]:::done
     end
     subgraph S3["S3 Training renderer"]
         i12["#12 Stage 1: rounded rectangles"]:::done
@@ -106,6 +106,8 @@ Green is done. Blue can start now. Grey is waiting on something. Pink is a decis
 | #32 | `scene export`: any scene written as an SVG of separate named objects, with text as text, made to be opened in a design tool. No design tool has been tried yet. `scene compare` measures the SVG against the runtime renderer: on the tiny dataset the mean difference is 0.43 levels of 255, nearly all of it text. Eight SVGs were handed to Rob with a note for #10 that lists what the scene schema cannot express | [S2 record so far](../records/milestones/S2.md), [hand-off note](../.scratch/scene-export/handoff-scene-as-svg.md) |
 | #8 | Eight layout families, each a different arrangement of the screen, varying in seven layout settings, grouping and alignment among them; designs sampled as whole sets with a window size that fits; six validators that reject broken examples and record why; and a labelled stress-test set of 20 examples that are wrong on purpose. A dataset of 358 examples across all eight families, with 525 tests | [S2 record so far](../records/milestones/S2.md) |
 | #9 | The pilot: 476 examples from 32 sessions, with each of the eight layout families in each of the four presets, none rejected and no coverage gap. `data gallery` builds a local review page from it: every picture labelled, a coverage summary, and the rejected screens and the stress-test set shown apart. `measure generation` measured 22 ms and 69 KiB an example | [S2 record so far](../records/milestones/S2.md), [hand-off note](../.scratch/pilot-gallery/handoff-pilot-gallery.md) |
+| #10 | Rob looked at the pilot gallery and said go | Decided 2026-11-27 |
+| #11 | The split rules, frozen before any training, and the full dataset: 12,600 examples from 540 sessions, with every kind of session in every layout family and preset, lists of up to twelve documents and ten window sizes. Each example is in one of five parts: `train` (44%), `validation`, `test`, six held-out pairings of a family and a preset, and two layout families held out whole. All examples of one family, preset and window size stay in one part, so no look-alike of a learned example is ever a test example; `data check` proves it from the files. Generated after #40 and #41, on the corrected drawing | [S2 record](../records/milestones/S2.md), [hand-off note](../.scratch/full-dataset/handoff-full-dataset.md) |
 | #12 | The training renderer, stage 1: a second renderer, in PyTorch, that draws rounded rectangles so that a picture-based loss can teach the network. `renderer check` proves its learning signal: right against a slow independent calculation for all seven of its numbers, the same on the Mac's GPU as on its CPU, and zero only where it should be. It also found that the runtime renderer draws rounded corners slightly off, which is [#37](https://github.com/robdhyman/core-ultra-neural-engine/issues/37). Borders, text and shadows are not drawn yet | [S3 record so far](../records/milestones/S3.md) |
 | #37 | The runtime renderer's rounded corners, which #12 found up to 31 levels of 255 off, are now within 3 of the share of each pixel the corner covers, and a border's corner is no longer cut off. Qt was drawing each corner as a few straight pieces. Every reference image changed, so the pilot and families datasets, the gallery and the design sheet were written again before the full dataset exists | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-corners/handoff-runtime-corners.md) |
 | #40 | A border thin enough that both its edges cross one pixel, about a pixel and a half or less, was filled too full by the runtime renderer: up to 21 levels of 255 on the corners of a one-pixel border, and far more below a pixel. #13 found it. It is now within 5 levels of the share of each pixel the border covers. Every reference image changed again, so the pilot and families datasets, the gallery and the design sheet were written again, with #41, before the full dataset is frozen | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-border-ring/handoff-thin-border.md) |
@@ -113,37 +115,35 @@ Green is done. Blue can start now. Grey is waiting on something. Pink is a decis
 
 ## Next
 
-In the order they unlock:
+The data side is finished: the full dataset exists and its split rules are frozen. What is ready now is all on the model side:
 
-1. **#10, Rob's go.** Ready now that #9 is done: the pilot gallery is built. Nothing is scaled up until Rob has looked at it and said go. He also opens the exported SVGs here and revisits the questions under "After this spec".
-2. **#12, training renderer stage 1.** Done on 2026-11-27; see the table above. **#13, borders and text**, is ready in its place.
-3. **#15, the scene model fits a tiny set.** Ready now. The first network, taught to reproduce the tiny dataset that #7 left.
-5. **#32, scene export as editable SVG.** Done; see the table above. It trained nothing and changed no schema. It exists so that Rob sees the scene as an editable vector document before #10, and so that the gaps in the scene schema are known before #11 freezes the dataset.
+1. **#15, the scene model fits a tiny set.** Ready now, and the head of the longest chain. The first network, taught to reproduce the tiny dataset that #7 left.
+2. **#13, training renderer stage 2: borders and text.** Ready now.
+3. **#22, the hand-authored evaluation set.** Ready now.
 
-The spec lets S3 proceed alongside S2, so #13 and #15 can run while #10 waits. #22, the hand-authored evaluation set, waited on #9 and can start too.
+#20, the first full training run, has the dataset it needs. It now waits on #19 alone, and through it on #15, #16 and #17.
 
 ## Later
 
-- **S2 closes with #11.** After Rob's go, the rules for splitting data into training and test sets are frozen, and the full dataset is generated.
 - **S3 closes with #14.** Borders and text (#13), then shadows (#14), each added alone and checked before the next.
 - **S4, the first trained network.** A small network learns a tiny set (#15), runs inside the app's drawing path as D, Neural Scene (#16), gets its measuring tools (#17), and the whole pipeline is made to run in minutes as a smoke test (#19). Then the baseline is trained three times on the full dataset (#20).
 - **S5, the comparison.** The picture-based training method is proven on the tiny set (#18) and trained three times on the full dataset (#21). About 24 hand-written scenes test the network outside the generator's own style (#22), and Rob reviews them (#23). The comparison report (#24) ends the spec.
 
-## The two points that wait on Rob
+## The points that wait on Rob
 
 | Issue | Decision | What it holds up |
 | --- | --- | --- |
-| #10 | Do the pilot examples look coherent enough to scale? Seen as SVG, is the scene the editable document Rob expected? | #11 (full dataset), and through it every full training run |
+| #10 | Do the pilot examples look coherent enough to scale? **Decided: go, on 2026-11-27.** | Nothing now |
 | #23 | Is the hand-authored evaluation set acceptable? | #24 (the comparison report) |
+| #40, #41 | Are the thin-border and text faults fixed, and when? **Decided on 2026-11-28: at once, before the full dataset is frozen. Done the same day.** | Nothing now |
 
 ## The longest chains
 
-With #9 done, the data chain has five issues left and the model chain seven. Both end at #24:
+With #11 done, the data chain is finished up to the first full training run, and the model chain is the one that decides how soon the report comes. It has seven issues left:
 
-- **Data:** #10 → #11 → #20 → #21 → #24
 - **Model:** #15 → #16 → #17 → #19 → #20 → #21 → #24
 
-They meet at #20, the first full training run, which needs both the full dataset (#11) and the smoke test (#19). The second full run (#21) also needs the finished training renderer (#14).
+#20, the first full training run, needed both the full dataset (#11, done) and the smoke test (#19). The second full run (#21) also needs the finished training renderer (#14).
 
 ## After this spec
 
@@ -164,12 +164,15 @@ Recorded 2026-11-26. These are questions, not milestones: none has a ticket, and
 
 These come from the S1 and S2 records and are not yet assigned beyond what is noted:
 
-- **Nothing scrolls**, and a screen holds at most 32 bound elements (21 list rows). Since #8 the generator stays inside that: its longest scripted list has nine documents, and a longer one is rejected with its reason. The limit itself has not moved.
+- **Nothing scrolls**, and a screen holds at most 32 bound elements (21 list rows). The generator stays inside that: the full dataset's longest list has twelve documents, which is what the roomiest design holds. The limit itself has not moved.
 - **Text fit is checked since #8**, by the generator's validators. A screen whose text does not fit is never a training example. Nothing wraps or truncates text, so long titles are simply left out of the data.
 - **Roomier presets need larger windows.** Since #8 a session is given a window size in which all its screens pass the validators, and the sizes it was refused are recorded.
-- **Eight layout families since #8.** Since #9 the pilot has every family in every preset, one session for each pairing. Each scenario still meets only four of the eight families.
+- **Eight layout families since #8, six to train on since #11.** Two are held out whole, and with them 29 pairings of layout settings that no trained family has. In the full dataset every scenario meets every family in every preset, but for four sessions that fit no window size.
+- **Less than half of the full dataset is trained on**: 5,576 of 12,600 examples. `validation` and `test` are 5% and 7% and uneven, so a result broken down by layout family there rests on four to eight sessions.
+- **A full training run must start from new weights.** The tiny dataset that #15 and #18 fit holds `top-bar-list-left` in `calm-blue`, which the full dataset holds out as a pair. Whether that is enough to train on is not known until #20.
+- **Settings are chosen on designs like the trained ones.** No unseen family or pairing is in `validation`. The held-out parts are for measuring a result, and the report has to say how often they were opened.
 - **A coverage gap does not fail the generator.** It is recorded and printed, and the gallery names every declared value no example shows. The pilot has none.
-- **The pilot's lists are short.** Its longest has seven documents, in four of the eight families. #11 decides what the full dataset adds.
+- **Lists are still mostly short.** The full dataset has lists of up to twelve documents in every family, but 57% of its examples show two rows or fewer, because a session builds its list one document at a time.
 - **The stress-test set's expected reasons belong to one seed.** Another seed writes other titles, and a case can then be rejected for one reason more or fewer, which stops the run until the case is restated.
 - **The network is told a text's width at one font weight.** Text drawn at another weight is not exactly that width scaled, so a small error in such widths is built in.
 - **Whether each preset, and each pairing of preset and layout family, looks intentional** is judged at #10, in the pilot gallery.

@@ -104,6 +104,26 @@ _Avoid_: Text size, verbosity
 The dataset of 200 to 500 dataset records, across every layout family and every visual preset, that is generated and looked at before anything is scaled.
 _Avoid_: Sample set, trial run, preview
 
+**Full dataset**:
+The dataset of 5,000 to 20,000 dataset records that the scene model is trained and measured on, generated once the pilot has been judged. Every one of its dataset records has a split.
+_Avoid_: Training set, corpus, production data
+
+**Split rules**:
+The versioned file that decides which split every dataset record belongs to. It is frozen before any training on the full dataset: a dataset's manifest names it by hash, and a changed rule is a new version of the file.
+_Avoid_: Split config, partition scheme
+
+**Split**:
+One of the five named parts of a dataset that the split rules put its dataset records in: `train`, `validation`, `test`, `held-out-pairs` and `held-out-families`. `train` and `validation` are the training splits; the other three are opened to measure a result and for nothing else. All dataset records of one design share a split. The stress-test set is in no split.
+_Avoid_: Fold, partition, subset
+
+**Design**:
+One layout family in one visual preset at one viewport size. A scripted session runs in one design, and a design is the unit of a split. The content length a session writes in is not part of its design.
+_Avoid_: Cell, combination, configuration
+
+**Near-duplicate**:
+One of two or more dataset records whose model inputs are equal once the length and the measured width of every bound element's text are left out: the same bound elements in the same states in the same design, with other text. Near-duplicates always share a split.
+_Avoid_: Twin, copy, repeat
+
 **Review gallery**:
 The local page built from a written dataset for a person to judge: every reference image with its labels, a coverage summary, and what the validators rejected shown apart. It judges nothing and nothing is measured with it.
 _Avoid_: Viewer, dashboard, report, contact sheet
