@@ -624,6 +624,78 @@ def test_fill_border_and_corner_radius_are_drawn(kernel, session, frame):
     assert close_to(pixel_at(rounder, left + 10.5, box["y"] + 10.5), green)
 
 
+def counted_cover(box: tuple[float, float, float, float], radius: float, scale: float, top: int, left: int, size: int) -> np.ndarray:
+    """The share of each pixel inside a rounded rectangle, for the `size` by
+    `size` pixels whose first is at row `top`, column `left`.
+
+    Counted from 1024 points a pixel, no two of them in one column or one row
+    of the pixel, so an upright edge is right to one part in 1024. It shares
+    nothing with the runtime renderer.
+    """
+    points = 1024
+    x, y, width, height = (value * scale for value in box)
+    radius *= scale
+    stride = next(step for step in range(round(points * 0.618), points + 1) if math.gcd(step, points) == 1)
+    index = np.arange(points)
+    across = left + np.arange(size)[None, :, None] + (index + 0.5) / points
+    down = top + np.arange(size)[:, None, None] + ((index * stride) % points + 0.5) / points
+    dx = np.abs(across - (x + width / 2)) - (width / 2 - radius)
+    dy = np.abs(down - (y + height / 2)) - (height / 2 - radius)
+    inside = (dx <= radius) & (dy <= radius) & ~((dx > 0) & (dy > 0) & (dx * dx + dy * dy > radius * radius))
+    return inside.mean(axis=2)[..., None]
+
+
+def top_right_corner(frame, element_id: str, reach: float, scale: float) -> tuple[tuple[float, float, float, float], int, int, int]:
+    """An element's box, and the window of pixels from one unit outside its top
+    right corner to `reach` units inside it: first row, first column, size."""
+    box = structural(stored(frame), element_id)["box"]
+    size = math.ceil((reach + 2) * scale)
+    top = int((box["y"] - 1) * scale)
+    left = math.ceil((box["x"] + box["width"] + 1) * scale) - size
+    return (box["x"], box["y"], box["width"], box["height"]), top, left, size
+
+
+@pytest.mark.parametrize("scale", SCALES)
+@pytest.mark.parametrize("radius", (2.4, 6.1, 12.0, 30.0))
+def test_a_rounded_corner_covers_each_pixel_by_the_share_of_it_inside_the_arc(kernel, session, frame, scale, radius):
+    green = [0.1, 0.7, 0.3, 1.0]
+    page = np.array(backdrop(frame, "s.root")) * 255
+    # The list's top right corner: nothing else is drawn within 30 units of it.
+    box, top, left, size = top_right_corner(frame, "s.list", radius, scale)
+    window = (slice(top, top + size), slice(left, left + size), slice(0, 3))
+
+    drawn = restyled(kernel, session, frame, "s.list", scale=scale, fill=green, border_width=0.0, corner_radius=radius, elevation=0.0)
+    cover = counted_cover(box, radius, scale, top, left, size)
+    expected = page * (1 - cover) + np.array(green[:3]) * 255 * cover
+
+    assert 0 < cover.mean() < 1
+    # Within the renderer's rounding on a straight edge, whatever the radius and the scale.
+    assert np.abs(drawn.image[window] - expected).max() <= 4
+
+
+@pytest.mark.parametrize("scale", SCALES)
+@pytest.mark.parametrize("radius", (0.0, 1.0, 2.0, 12.0))
+def test_a_border_lies_between_the_outline_and_the_outline_one_border_in(kernel, session, frame, scale, radius):
+    """At a square corner, at a corner rounder than the border is wide, and at
+    the two kinds between: a radius under half the border and one under all of it."""
+    green, violet, border = [0.1, 0.7, 0.3, 1.0], [0.5, 0.2, 0.8, 1.0], 3.0
+    page = np.array(backdrop(frame, "s.root")) * 255
+    box, top, left, size = top_right_corner(frame, "s.list", max(radius, border) + 2, scale)
+    window = (slice(top, top + size), slice(left, left + size), slice(0, 3))
+
+    drawn = restyled(
+        kernel, session, frame, "s.list", scale=scale, fill=green, border_colour=violet, border_width=border, corner_radius=radius, elevation=0.0
+    )
+    outline = counted_cover(box, radius, scale, top, left, size)
+    one_border_in = (box[0] + border, box[1] + border, box[2] - 2 * border, box[3] - 2 * border)
+    ring = outline - counted_cover(one_border_in, max(radius - border, 0.0), scale, top, left, size)
+    # The fill is drawn, then the border over it.
+    filled = page * (1 - outline) + np.array(green[:3]) * 255 * outline
+    expected = filled * (1 - ring) + np.array(violet[:3]) * 255 * ring
+
+    assert np.abs(drawn.image[window] - expected).max() <= 4
+
+
 def test_opacity_blends_an_element_with_what_is_behind_it(kernel, session, frame):
     page = np.array(backdrop(frame, "s.root"))
     red = [0.9, 0.1, 0.1, 1.0]

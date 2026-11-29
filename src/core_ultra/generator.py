@@ -104,7 +104,11 @@ GENERATOR_NAME = "core-ultra data generate"
 # Version 2 runs every validator, chooses fitting viewport sizes and writes
 # the stress-test set. What it adds to a record and to the manifest is added
 # beside what version 1 wrote, so the two schema versions stand.
-GENERATOR_VERSION = 2
+# Version 3 writes what version 2 wrote. Its reference images are drawn by the
+# runtime renderer as issue #37 left it, with a corner's arc as chords and a
+# border as what lies between two outlines, so every image differs and every
+# record hash with it. Model inputs and targets do not.
+GENERATOR_VERSION = 3
 RECORD_SCHEMA_VERSION = 1
 MANIFEST_SCHEMA_VERSION = 1
 STRESS_SCHEMA_VERSION = 1

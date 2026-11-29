@@ -20,30 +20,30 @@
     {
       "visual_preset": "calm-blue",
       "file": "calm-blue.png",
-      "sha256": "d51f7f5f605ab78eed13a1eb7a5b1e2f41ab8230cec643bdb35fef61be75042c",
+      "sha256": "1fec2e811d6cb1ee67408fb3b4e6a3de01d8657484f968fe9c3d903e62d0d11a",
       "scene_sha256": "6f0a60d726f08e88fb61fee6567d3e91459f8774a51bd33b72e976fbbdc317d4"
     },
     {
       "visual_preset": "warm-paper",
       "file": "warm-paper.png",
-      "sha256": "66b758d142a151962ee2a1401bea8ba6172c9693d413ed218f48b7433fb51527",
+      "sha256": "e69ec177d0ea57c6c46cda85f25983558545a9c5f7201a489723f16be602ded8",
       "scene_sha256": "3931f49dd2d7bb11cd70745925e25ffe5ca6316379c752182a06c07f116bb285"
     },
     {
       "visual_preset": "night-teal",
       "file": "night-teal.png",
-      "sha256": "f521f420219604323a8478bf44d976203b2bce2bfc9f1a774d8480fe90aad077",
+      "sha256": "66045585bee916240c154e6668c740714e9091b0846a8e035680f5cddb8d8970",
       "scene_sha256": "b85721b929ee3fc17159f6b37b92a9cf6a8c4d130dc920122eb6d009c0dda304"
     },
     {
       "visual_preset": "dense-ink",
       "file": "dense-ink.png",
-      "sha256": "e1566ec24a0950dce40433b2603e2d51df1a7e47c4de8041f36402d8be2282f8",
+      "sha256": "2bb8ccb96f09d139ec18e15d968e2d011d7b23c3401b35f28f0194218c482d73",
       "scene_sha256": "4eb6089cbd6878d5f54f7342d72e8cb667b7e139a94dbb22f752d08bfc9991b4"
     }
   ],
   "sheet": {
     "file": "all-presets.png",
-    "sha256": "165c065b71ef5ca09fb247dc3392d4d0721103ec92b1f218788f09ad2723dfd4"
+    "sha256": "3e15c39adc0c58be52b938297f85846ba5ed38d5c54233a63622095958f0bb17"
   }
 }

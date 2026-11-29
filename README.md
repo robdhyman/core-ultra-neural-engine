@@ -169,7 +169,7 @@ artifacts/galleries/pilot-v2/
 uv run core-ultra renderer check
 ```
 
-`renderer check` verifies the training renderer on the known scenes of a check configuration and writes one record that holds the support matrix. It takes about seven seconds. A stage of the training renderer is used in training only after this passes. See [Training renderer](#training-renderer).
+`renderer check` verifies the training renderer on the known scenes of a check configuration and writes one record that holds the support matrix. It takes about nine seconds. A stage of the training renderer is used in training only after this passes. See [Training renderer](#training-renderer).
 
 | Option | Effect |
 | --- | --- |
@@ -414,22 +414,23 @@ uv run core-ultra scene compare artifacts/datasets/tiny-v1
 | `--out FILE` | Also write the comparison as a JSON record. An existing file with other contents is never overwritten. |
 | `--json` | Print the comparison as JSON instead of text. |
 
-Measured on the tiny dataset, 82 records at one pixel per viewport unit, with Qt 6.12.0 ([the record](records/measurements/scene-export/tiny-v1.json)). The mean absolute difference is in levels of 255, over every channel of every pixel; each cell is the mean over records, then the largest record.
+Measured on the tiny dataset, 82 records at one pixel per viewport unit, with Qt 6.12.0, on 2026-11-28 ([the record](records/measurements/scene-export/tiny-v1-20261128.json); [the one before issue #37](records/measurements/scene-export/tiny-v1.json) changed how the runtime renderer draws corners and borders). The mean absolute difference is in levels of 255, over every channel of every pixel; each cell is the mean over records, then the largest record.
 
 | | Records | Mean absolute difference | Pixels differing by more than 16 levels |
 | --- | --- | --- | --- |
-| Whole scene | 82 | 0.433, 1.121 | 0.73%, 1.54% |
-| The same, every text emptied | 82 | 0.015, 0.046 | 0.0006%, 0.0027% |
-| Whole, text on one line only | 75 | 0.374, 0.606 | 0.66%, 0.97% |
-| Whole, text on several lines | 7 | 1.058, 1.121 | 1.44%, 1.54% |
+| Whole scene | 82 | 0.435, 1.128 | 0.73%, 1.56% |
+| The same, every text emptied | 82 | 0.018, 0.053 | 0.006%, 0.023% |
+| Whole, text on one line only | 75 | 0.377, 0.612 | 0.67%, 0.98% |
+| Whole, text on several lines | 7 | 1.063, 1.128 | 1.46%, 1.56% |
 
-Nearly all of the difference is text. The runtime renderer fills glyph outlines shaped once at a pinned optical size; an SVG rasteriser draws the font its own way. Qt's SVG module also ignores the position of a `<tspan>`, so it draws text on several lines as one line at the top left corner. A browser places those lines correctly.
+Nearly all of the difference is text. The runtime renderer fills glyph outlines shaped once at a pinned optical size; an SVG rasteriser draws the font its own way. Qt's SVG module also ignores the position of a `<tspan>`, so it draws text on several lines as one line at the top left corner. A browser places those lines correctly. With every text emptied the difference was 0.015 before issue #37 and is 0.018 after it: the runtime renderer's corners moved to within 3 levels of the share of each pixel the arc covers, and Qt's SVG module still draws a corner its own way.
 
 Limits of this version:
 
 - The numbers say how Qt's SVG module draws the export. No design tool was opened to check what it makes of the file.
 - A shadow is a blur, the nearest thing SVG has to the runtime renderer's shadow, and it is cast by the rectangle's own paint. An element with elevation and a fill alpha of 0 would get no shadow in the SVG; the tiny dataset has none.
 - A border with an alpha below 1, or an element with a border and an opacity below 1, is drawn slightly differently in the border's band, because the SVG has no fill under the outer half of the stroke.
+- A corner radius above zero and under half the border width is written with a square corner, because the stroke's own corner radius cannot go below zero. The runtime renderer rounds the border's outer edge there. No visual preset has such an element.
 - A colour is written to the nearest of 256 levels a channel.
 - The font is named, not embedded. A machine without Inter draws the text in another font.
 - A character XML cannot hold (a control character other than tab and line feed) is refused, not dropped.
@@ -464,7 +465,7 @@ Drawing order is the scene's tree and never receives a gradient. A scene with bo
 - **Zero gradients.** Cases where a gradient is rightly zero, such as an element that does not touch its target, each told apart from a computation the number is no part of.
 - **Agreement.** Each scene drawn by the runtime renderer too, and both compared with exact cover counted from sample points.
 
-Measured on 2026-11-27 (`records/renderer/20261127T100441Z-stage-1-6b5d299af418.json`): every cell verified. Without a corner radius the two renderers agree within 2.1 levels of 255. With one they differ by up to 34 levels on a few corner pixels, most of it the runtime renderer's ([#37](https://github.com/robdhyman/core-ultra-neural-engine/issues/37)); the training renderer's own error is up to 17 levels on corners of under about two pixels' radius.
+Measured on 2026-11-28 (`records/renderer/20261129T000447Z-stage-1-6b5d299af418.json`): every cell verified. The two renderers agree within 2.1 levels of 255 without a corner radius and within 4.0 where every corner radius is 2.4 units or more. Where a radius is under about two pixels they differ by up to 16 levels on corner pixels, which is the training renderer's own error. The runtime renderer is within 2.9 levels of exact cover in every scene; before [#37](https://github.com/robdhyman/core-ultra-neural-engine/issues/37) it was up to 31 on rounded corners.
 
 What a caller must know, from `training_renderer.LIMITS`:
 
