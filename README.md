@@ -169,11 +169,11 @@ artifacts/galleries/pilot-v2/
 uv run core-ultra renderer check
 ```
 
-`renderer check` verifies the training renderer on the known scenes of a check configuration and writes one record that holds the support matrix. It takes about nine seconds. A stage of the training renderer is used in training only after this passes. See [Training renderer](#training-renderer).
+`renderer check` verifies the training renderer on the known scenes of a check configuration and writes one record that holds the support matrix. It takes about seventy seconds. A stage of the training renderer is used in training only after this passes. See [Training renderer](#training-renderer).
 
 | Option | Effect |
 | --- | --- |
-| `--config PATH` | Check configuration. Default: `configs/renderer/check-v1.json`. |
+| `--config PATH` | Check configuration. Default: `configs/renderer/check-v3.json`. Versions 1 and 2 are kept as the earlier checks ran them: 1 is of stage 1 and is refused; 2 has no text scenes, so it fails with text's cells not run. |
 | `--records DIR` | Folder the records are written under. Default: `records`. |
 | `--json` | Print the record as JSON instead of text. |
 
@@ -437,41 +437,48 @@ Limits of this version:
 
 ## Training renderer
 
-The training renderer ([training_renderer.py](src/core_ultra/training_renderer.py)) is the second renderer: PyTorch, so that a loss over pixels can pass gradients back to a scene's numbers. It is built in stages, and this is stage 1.
+The training renderer ([training_renderer.py](src/core_ultra/training_renderer.py)) is the second renderer: PyTorch, so that a loss over pixels can pass gradients back to a scene's numbers. It is built in stages, and this is stage 2.
 
 ```python
 import torch
 from core_ultra import training_renderer
 
-elements = training_renderer.elements_of(frame.scene)   # box, fill, corner radius and opacity, in drawing order
+elements = training_renderer.elements_of(frame.scene)   # each element's numbers and its text as a mask, in drawing order
 image = training_renderer.draw(elements, (960, 540), scale=1.0)   # (540, 960, 4), RGBA premultiplied by alpha
 loss = (image - target_image).abs().mean()               # the render loss; target_image is drawn the same way
 ```
 
-| Primitive | Drawn | Gradients reach |
-| --- | --- | --- |
-| Rounded rectangle with fill and opacity | Yes | Position, size, corner radius, fill, opacity |
-| Border | No, stage 2 (#13) | |
-| Text | No, stage 2 (#13) | |
-| Shadow | No, stage 3 (#14) | |
+| Primitive | Drawn | Gradients reach | No gradient, by design |
+| --- | --- | --- | --- |
+| Rounded rectangle with fill and opacity | Yes, stage 1 | Position, size, corner radius, fill, opacity | Drawing order |
+| Border | Yes, stage 2 | Width and colour; through it the element's position, size, corner radius and opacity | Drawing order |
+| Text | Yes, stage 2 | Position, colour, opacity, type size | Font choice (the type weight included), shaping, line wrapping, drawing order |
+| Shadow | No, stage 3 (#14) | | |
 
-Drawing order is the scene's tree and never receives a gradient. A scene with borders, text or shadows is drawn without them.
+Drawing order is the scene's tree and never receives a gradient. A scene with shadows is drawn without them.
 
-`renderer check` verifies what the table claims and writes it as the support matrix, each cell marked verified or not:
+A border is what the runtime renderer fills: what lies between an element's outline and the outline one border width in.
+
+Text is the application's strings and nothing else. `text_of` makes each text once into a mask, a small picture of its lines in Inter at the nearest of nine weights, 128 texels to the em, and keeps it. `draw` lays the mask into the element's box by the runtime renderer's rule and takes each pixel's share of it, which is smooth in where the text is and how large. So gradients reach the element's position, its type size, its text colour and its opacity. They never reach which glyphs are drawn, where the glyphs sit in their line, or the type weight, and nothing is wrapped, elided or clipped.
+
+`renderer check` verifies what the table claims and writes it as the support matrix, each cell marked verified or not. Every scene of its configuration is about one primitive drawn alone (a border on an element with no fill, text on an element with neither fill nor border), or about all of them together, and a primitive's cells are verified from its own scenes:
 
 - **Finite differences.** On the CPU in 64-bit floats, autograd's gradient for every number of every element against a central difference.
 - **Apple GPU path.** In 32-bit floats, in a process of its own: the forward pass alone against the CPU's image, then the backward pass against the CPU's gradients. Operations PyTorch has not built for the Apple GPU, and any that fall back to the CPU, are listed. There are none.
-- **Moves.** An element moved toward its target in steps: the render loss falls at every step and is zero on the target.
-- **Zero gradients.** Cases where a gradient is rightly zero, such as an element that does not touch its target, each told apart from a computation the number is no part of.
-- **Agreement.** Each scene drawn by the runtime renderer too, and both compared with exact cover counted from sample points.
+- **Moves.** An element, a border or a text moved toward its target in steps: the render loss falls at every step and is zero on the target.
+- **Zero gradients.** Cases where a gradient is rightly zero, such as a text that does not touch its target or the colour of a border of no width, each told apart from a computation the number is no part of.
+- **Agreement.** Each scene drawn by the runtime renderer too, and both compared with exact cover counted from sample points, for each primitive.
 
-Measured on 2026-11-28 (`records/renderer/20261129T000447Z-stage-1-6b5d299af418.json`): every cell verified. The two renderers agree within 2.1 levels of 255 without a corner radius and within 4.0 where every corner radius is 2.4 units or more. Where a radius is under about two pixels they differ by up to 16 levels on corner pixels, which is the training renderer's own error. The runtime renderer is within 2.9 levels of exact cover in every scene; before [#37](https://github.com/robdhyman/core-ultra-neural-engine/issues/37) it was up to 31 on rounded corners.
+Measured on 2026-11-28 (`records/renderer/20261129T015623Z-stage-2-6b5d299af418.json`): every cell of all three primitives verified, 3,492 numbers against finite differences. Against exact cover the training renderer is within 16 levels of 255 for fills and borders, on the few pixels of a corner under about two pixels' radius, and within 33 for text, 14 at one pixel per unit, which is the softness of a text's mask. Against the runtime renderer it differs by more, and almost all of that is the runtime renderer: it fills a border about a pixel wide or thinner too full, by up to 141 levels ([#40](https://github.com/robdhyman/core-ultra-neural-engine/issues/40)), and text by up to 77 where a glyph's contours overlap ([#41](https://github.com/robdhyman/core-ultra-neural-engine/issues/41)). Both were found by this check, neither reaches training, and both are to be fixed before the full dataset.
 
 What a caller must know, from `training_renderer.LIMITS`:
 
 - A gradient in position, size or corner radius comes only from pixels the outline crosses. An element that shares no differing pixel with its target is not pulled toward it.
-- A corner radius past half the box's shorter side is drawn as that half and receives no gradient.
-- A box with a width or height at or below zero draws nothing.
+- A text is pulled toward its target, along its line, only from within about a stroke's width of it.
+- A corner radius past half the box's shorter side is drawn as that half and receives no gradient. A border width below zero, or one that already fills the outline, receives none either; a border of no width does.
+- A box with a width or height at or below zero draws nothing, and a type size at or below zero draws no text.
+- Text is a little softer than the runtime renderer's, by about a texel of its mask.
+- The type weight receives no gradient: it picks one of nine masks.
 - Colour channels and opacity are used as given; nothing is clamped or refused, because a training step cannot stop to refuse a prediction.
 
 The full account is [records/milestones/S3.md](records/milestones/S3.md).
