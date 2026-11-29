@@ -5,6 +5,15 @@ hinting, at one reference size, and kept as glyph outlines. Because nothing is
 hinted or rounded, a line at any type size is the reference line scaled, so a
 measured width and a drawn width cannot disagree.
 
+A line's outline is kept as Qt can fill it exactly: every curve cut into
+straight chords, none further than `CURVE_FLATNESS` of a reference unit from
+its curve, and the overlaps of its contours removed, so that no point is
+inside two of them. Given the font's own contours Qt fills a pixel that two
+overlapping contours cross too full, and draws a curve as a few straight
+pieces: up to 77 levels of 255 from the share of a pixel the glyphs cover,
+measured in issue #41. The ink is the same ink; a line's advance, ascent and
+descent are read from the layout and are not touched.
+
 Qt runs on its off-screen platform: no window is ever created.
 
 The font is Inter, read from the file in `assets/fonts/inter/` and from
@@ -24,19 +33,24 @@ dates), and anything else is refused.
 
 from __future__ import annotations
 
+import math
 import os
 import struct
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication, QPainterPath, QRawFont, QTextLayout, QTextOption
+from PySide6.QtCore import QByteArray, QPointF, Qt
+from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication, QPainterPath, QPolygonF, QRawFont, QTextLayout, QTextOption
 
 FONT_FAMILY = "Inter"
 FONT_FILE = Path(__file__).parent / "assets" / "fonts" / "inter" / "Inter[opsz,wght].ttf"
 OPTICAL_SIZE = 16.0
 _REFERENCE_SIZE = 100
+# In reference units, of which a line is `_REFERENCE_SIZE` to its type size:
+# at a type size of 25 this is 1/1024 of a viewport unit, the runtime
+# renderer's own flatness for a corner.
+CURVE_FLATNESS = 1 / 256
 
 _application: QGuiApplication | None = None
 
@@ -48,7 +62,8 @@ class TextNotDrawable(Exception):
 @dataclass(frozen=True)
 class ShapedLine:
     """One line of text at the reference size. `outline` has its origin at the
-    line's top left corner and must not be modified."""
+    line's top left corner and must not be modified. It is closed outlines of
+    straight lines, no two of which overlap, as the top of this file says."""
 
     outline: QPainterPath
     advance: float
@@ -129,7 +144,55 @@ def shape(text: str, weight: float) -> ShapedLine:
             if glyph == 0:
                 raise TextNotDrawable(f"{FONT_FAMILY} has no glyph for a character of {text!r}")
             outline.addPath(raw_font.pathForGlyph(glyph).translated(position))
-    return ShapedLine(outline, line.naturalTextWidth(), line.ascent(), line.descent())
+    return ShapedLine(_as_chords(outline).simplified(), line.naturalTextWidth(), line.ascent(), line.descent())
+
+
+def _as_chords(path: QPainterPath) -> QPainterPath:
+    """The path with every curve cut into chords at equal steps along it, none
+    further than `CURVE_FLATNESS` from the curve, filled by the same rule.
+
+    A cubic curve cut into n chords is at most its largest second difference
+    times 3 / (4 n squared) from them.
+    """
+    move_to, curve_to = QPainterPath.ElementType.MoveToElement, QPainterPath.ElementType.CurveToElement
+    cut = QPainterPath()
+    cut.setFillRule(path.fillRule())
+    contour: list[QPointF] = []
+
+    def close() -> None:
+        if len(contour) >= 3:
+            cut.addPolygon(QPolygonF(contour))
+            cut.closeSubpath()
+
+    index, count = 0, path.elementCount()
+    while index < count:
+        element = path.elementAt(index)
+        if element.type == move_to:
+            close()
+            contour = [QPointF(element.x, element.y)]
+        elif element.type == curve_to:
+            start, (first, second, end) = contour[-1], (path.elementAt(index + step) for step in range(3))
+            bend = max(
+                math.hypot(start.x() - 2 * first.x + second.x, start.y() - 2 * first.y + second.y),
+                math.hypot(first.x - 2 * second.x + end.x, first.y - 2 * second.y + end.y),
+            )
+            chords = max(math.ceil(math.sqrt(0.75 * bend / CURVE_FLATNESS)), 1)
+            for step in range(1, chords):
+                t = step / chords
+                a, b, c, d = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t**3
+                contour.append(
+                    QPointF(
+                        a * start.x() + b * first.x + c * second.x + d * end.x,
+                        a * start.y() + b * first.y + c * second.y + d * end.y,
+                    )
+                )
+            contour.append(QPointF(end.x, end.y))
+            index += 2
+        else:
+            contour.append(QPointF(element.x, element.y))
+        index += 1
+    close()
+    return cut
 
 
 def reference_scale(type_size: float) -> float:

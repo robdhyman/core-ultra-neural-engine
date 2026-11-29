@@ -419,16 +419,16 @@ uv run core-ultra scene compare artifacts/datasets/tiny-v1
 | `--out FILE` | Also write the comparison as a JSON record. An existing file with other contents is never overwritten. |
 | `--json` | Print the comparison as JSON instead of text. |
 
-Measured on the tiny dataset, 82 records at one pixel per viewport unit, with Qt 6.12.0, on 2026-11-28 ([the record](records/measurements/scene-export/tiny-v1-20261128.json); [the one before issue #37](records/measurements/scene-export/tiny-v1.json) changed how the runtime renderer draws corners and borders). The mean absolute difference is in levels of 255, over every channel of every pixel; each cell is the mean over records, then the largest record.
+Measured on the tiny dataset, 82 records at one pixel per viewport unit, with Qt 6.12.0, on 2026-11-28 ([the record](records/measurements/scene-export/tiny-v1-issue-41.json), made after issues #40 and #41 changed how the runtime renderer draws thin borders and text; [the one after issue #37](records/measurements/scene-export/tiny-v1-20261128.json) and [the one before it](records/measurements/scene-export/tiny-v1.json) are kept). The mean absolute difference is in levels of 255, over every channel of every pixel; each cell is the mean over records, then the largest record.
 
 | | Records | Mean absolute difference | Pixels differing by more than 16 levels |
 | --- | --- | --- | --- |
-| Whole scene | 82 | 0.435, 1.128 | 0.73%, 1.56% |
-| The same, every text emptied | 82 | 0.018, 0.053 | 0.006%, 0.023% |
+| Whole scene | 82 | 0.436, 1.128 | 0.74%, 1.57% |
+| The same, every text emptied | 82 | 0.018, 0.053 | 0.005%, 0.023% |
 | Whole, text on one line only | 75 | 0.377, 0.612 | 0.67%, 0.98% |
-| Whole, text on several lines | 7 | 1.063, 1.128 | 1.46%, 1.56% |
+| Whole, text on several lines | 7 | 1.064, 1.128 | 1.46%, 1.57% |
 
-Nearly all of the difference is text. The runtime renderer fills glyph outlines shaped once at a pinned optical size; an SVG rasteriser draws the font its own way. Qt's SVG module also ignores the position of a `<tspan>`, so it draws text on several lines as one line at the top left corner. A browser places those lines correctly. With every text emptied the difference was 0.015 before issue #37 and is 0.018 after it: the runtime renderer's corners moved to within 3 levels of the share of each pixel the arc covers, and Qt's SVG module still draws a corner its own way.
+Nearly all of the difference is text. The runtime renderer fills glyph outlines shaped once at a pinned optical size, with their curves cut into chords and their overlaps removed so that each pixel is covered by the share of it inside the glyphs (issue #41); an SVG rasteriser draws the font its own way. Qt's SVG module also ignores the position of a `<tspan>`, so it draws text on several lines as one line at the top left corner. A browser places those lines correctly. With every text emptied the difference was 0.015 before issue #37 and is 0.018 after it: the runtime renderer's corners moved to within 3 levels of the share of each pixel the arc covers, and Qt's SVG module still draws a corner its own way.
 
 Limits of this version:
 
