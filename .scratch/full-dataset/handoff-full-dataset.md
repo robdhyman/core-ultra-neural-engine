@@ -60,6 +60,24 @@ uv run core-ultra data check artifacts/datasets/full-v1
 
 The first takes about five minutes and must print the manifest hash the pull request states. The second takes about as long again and proves that nothing related is divided between two parts.
 
+## To finish, after the pull request for #40 and #41 has merged
+
+In the worktree of this branch. The old folder is removed first because a dataset is never overwritten.
+
+```bash
+git fetch origin && git rebase origin/main
+```
+
+```bash
+rm -rf artifacts/datasets/full-v1 && uv run core-ultra data generate --config configs/data/full-v1.json
+```
+
+```bash
+uv run core-ultra data check artifacts/datasets/full-v1 && uv run pytest
+```
+
+The rebase stops twice, at the comment above `GENERATOR_VERSION` in `src/core_ultra/generator.py` and in `docs/roadmap.md`; both sides' sentences are kept. After the second command the manifest's hash and the counts of the splits are read off its output into the record, and the pull request is marked ready.
+
 ## Next
 
 First the final generation, once #40 and #41 have merged. Then issue #15, the first network on the tiny dataset. The first full training run (#20) has its data and waits on #15, #16, #17 and #19.
