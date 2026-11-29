@@ -1,0 +1,19 @@
+{
+  "kind": "split-rules",
+  "name": "core-ultra-splits",
+  "version": 1,
+  "note": "The split rules of the full dataset, version 1, frozen on 2026-11-28 before any training on it. A design is one layout family in one visual preset at one viewport size, and a dataset record's split is decided by its design and by nothing else of the record, so a scripted session, the pointer states of one application state, records with identical model inputs and near-duplicates (model inputs equal once the length and measured width of every text are left out) always share a split. Two layout families are held out whole, `top-bar-list-right` and `left-rail-list-left`: they differ from each other in every design factor, and without them every value of navigation position, panel arrangement, density and grouping is still in exactly two of the six families that are trained on. Of the other three factors, loose spacing, the notification at the lower left and centred alignment are each left in one trained family. Six pairs of layout family and visual preset are held out, one for each family that is trained on, so that the family and the preset are each trained on and never together; every pairing of a visual preset with a factor value that two or more trained families share is still trained on, and three pairings with a value that one trained family has are not: `dense-ink` with centred alignment, `night-teal` with the notification at the lower left and `warm-paper` with loose spacing. Of what is left, each pair of layout family and visual preset gives every record of one viewport size to `test` and of another to `validation`, ranked by a hash of the seed, the pair and the size among the sizes the dataset gave that pair. `train` and `validation` are the training splits; `test`, `held-out-pairs` and `held-out-families` are opened to measure a result and for nothing else. The stress-test set is in no split. A changed rule is a new version of this file, never an edit to this one: a dataset's manifest names it by hash.",
+  "seed": 20261128,
+  "held_out_families": [
+    "top-bar-list-right",
+    "left-rail-list-left"
+  ],
+  "held_out_pairs": [
+    {"layout_family": "top-bar-list-left", "visual_preset": "calm-blue"},
+    {"layout_family": "top-bar-list-top", "visual_preset": "dense-ink"},
+    {"layout_family": "left-rail-list-right", "visual_preset": "dense-ink"},
+    {"layout_family": "left-rail-list-top", "visual_preset": "warm-paper"},
+    {"layout_family": "bottom-bar-list-right", "visual_preset": "warm-paper"},
+    {"layout_family": "bottom-bar-list-left", "visual_preset": "night-teal"}
+  ]
+}

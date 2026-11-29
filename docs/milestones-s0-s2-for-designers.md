@@ -1,12 +1,12 @@
 # The first three milestones, explained for designers
 
-Written 2026-11-26. This merges the three milestone records ([S0](../records/milestones/S0.md), [S1](../records/milestones/S1.md), [S2](../records/milestones/S2.md)) into one document and rewrites them in plain language for a UX designer. The facts and numbers are the records'. The explanations and comparisons to design practice are added here. The records stay the source of truth, and they hold the file hashes and test names this version leaves out.
+Written 2026-11-26 and finished on 2026-11-28, when S2 closed. This merges the three milestone records ([S0](../records/milestones/S0.md), [S1](../records/milestones/S1.md), [S2](../records/milestones/S2.md)) into one document and rewrites them in plain language for a UX designer. The facts and numbers are the records'. The explanations and comparisons to design practice are added here. The records stay the source of truth, and they hold the file hashes and test names this version leaves out.
 
 ## The short version
 
 - **S0 (done).** We checked that one MacBook can train the planned neural network. It can, with room to spare, so nothing was rented in the cloud.
 - **S1 (done).** We built a small documents app and a way to draw its whole interface from a structured description, with no neural network involved yet. This hand-built version is the answer key the network will later be graded against.
-- **S2 (started, not finished).** We wrote an original design system as tokens, kept it in sync with the code automatically, and drew the same screen in four different looks. We then built the first working path for training data: simulated sessions use the app, and every screen they reach is saved as a training example. Then came eight different arrangements of the screen, checks that throw out broken examples and say why, and a labelled set of examples that are broken on purpose. Then a pilot of 476 examples, with every arrangement in every look, and a gallery page to review it in. The rest of S2 (Rob's review of that gallery, then the full dataset) is still to come.
+- **S2 (done).** We wrote an original design system as tokens, kept it in sync with the code automatically, and drew the same screen in four different looks. We then built the first working path for training data: simulated sessions use the app, and every screen they reach is saved as a training example. Then came eight different arrangements of the screen, checks that throw out broken examples and say why, and a labelled set of examples that are broken on purpose. Then a pilot of 476 examples, with every arrangement in every look, and a gallery page to review it in. Rob reviewed the gallery and said go. Last came the full dataset of 12,600 examples, and the rules, fixed in advance, for which of them the network may learn from and which are kept back to test it.
 
 No neural network has been trained yet. Everything here is groundwork.
 
@@ -426,6 +426,66 @@ Measured on this Mac, three runs: the pilot takes 10.5 seconds to generate, whic
 - **Text was cramped in one pairing, and that is fixed.** A second check of all 476 pictures, pixel by pixel, found no text that overflows. It did find text 3 to 4 units from the edge of its field or row in `dense-ink` at compact density. Rob chose a floor: compact may not bring text closer than 6 units to its edge. That is layout version 4, and the pilot is now version 2. Only the 36 `dense-ink` compact examples changed. One field there keeps the preset's own height, which leaves 5.1 units.
 - **Only the hand-built drawing is shown.** There is no network yet, so nothing in the gallery was predicted.
 
+## S2, concluded: the full dataset, and what is kept back for testing
+
+*Covers issues #10 and #11.*
+
+Rob looked at the pilot gallery and said go on 2026-11-27. Two things followed: the full set of examples was generated, and the rules for dividing it were fixed before any network sees it.
+
+### Why the data is divided at all
+
+A network is judged on examples it did not learn from. If it is tested on what it studied, a good score only shows a good memory. So part of the data is kept back. The rules for what is kept back are written down and fixed first, so that nobody can later pick the test that flatters the result. A fingerprint of the rules file is stored with the dataset; changing a rule means a new, numbered version.
+
+### The five parts
+
+| Part | What is in it | Share of the 12,600 |
+| --- | --- | --- |
+| `train` | What the network learns from | 44% |
+| `validation` | Used while training, to choose between versions of the network | 5% |
+| `test` | Arrangements and looks the network trained on, at a window size it has not seen them at | 7% |
+| `held-out-pairs` | Six pairings of an arrangement and a look. The network sees the arrangement and the look, never together | 19% |
+| `held-out-families` | Two of the eight arrangements, never seen at all: top bar with the list on the right, and left rail with the list beside it | 25% |
+
+The last two are the hard tests, and the last is the one the final report is about: can the network lay out an arrangement it never met?
+
+The two arrangements kept back were not picked by taste. They are the pair that differ from each other in every one of the seven layout settings, and that leave every setting's values evenly spread among the six the network does learn from.
+
+### Look-alikes stay together
+
+Every simulated session starts from the same empty screen. Two sessions in the same arrangement, look and window size therefore begin with identical examples, and stay nearly identical for a while. If one session went to `train` and the other to `test`, the network would be tested on screens it had in effect already seen.
+
+So the examples are not divided session by session. They are divided by design: one arrangement in one look at one window size is always kept whole, in one part. In the full dataset 30% of the examples have such a look-alike in another session, and none of them is separated from it. A check that can be run at any time proves this from the files themselves.
+
+The 20 broken-on-purpose examples are in none of the five parts.
+
+### What the full dataset adds to the pilot
+
+- **12,600 examples**, from 540 simulated sessions. The spec asks for 5,000 to 20,000.
+- **Every kind of session in every arrangement and every look.** There are 17 kinds of session now, each run 32 times, which is the fewest runs in which each kind meets each of the 32 pairings. In the pilot each kind met four of the eight arrangements.
+- **Longer lists.** Up to twelve documents, in every arrangement. The pilot stopped at seven, in half of them.
+- **More editing in a list that is not short**: renaming, editing, saving, sorting and filtering with five to eight documents present.
+- **Ten window sizes** in place of five. The five new ones lie between the pilot's, in the same three proportions.
+- **Nothing was thrown out.** Four sessions could not be run: in the arrangement with the list as a grid across the top, a title of three or four words is wider than a cell at every window size.
+
+The size was not picked as a round number. It follows from running each kind of session once in each pairing. Half as many runs would leave each kind of session out of half the pairings; twice as many would pass the spec's upper limit. Time and disk do not limit it: the whole dataset generates in about five minutes and takes 960 MiB.
+
+### How it was checked
+
+- **39 new tests.** They work out for themselves, from the rules file and the example files, which part every example belongs in and which examples are look-alikes, and compare that with what the tool wrote.
+- **Leaks were planted on purpose.** In a copy of a small dataset, examples were moved between parts by hand in four different ways, and the check had to name each one.
+- **49 deliberate breakages** of the new code, one at a time. 47 made a test fail at once; the other two now have a test that does.
+- **An independent review** read the code and tried to break it. It found that the check trusted the dataset's index for some facts where it should read the example files themselves, and seven parts of the check that no test covered. All are fixed.
+- **The full dataset was checked as written**: every file against its fingerprint, every example against every rule, and a second generation that gave the same bytes.
+
+### Known limits
+
+- **Less than half of the examples are learned from.** A quarter is the two unseen arrangements and a fifth is the six unseen pairings.
+- **`validation` and `test` are small**, 5% and 7%, and uneven: which window size each pairing gives up was drawn by a fixed rule, not balanced.
+- **Lists are still mostly short.** 57% of the examples show two rows or fewer, because every session builds its list one document at a time.
+- **Five of the ten window sizes were not in the gallery Rob judged.** They are drawn by the same code under the same checks.
+- **A known drawing fault is in the pictures.** A border about one pixel wide is drawn slightly too heavy at rounded corners (issue #40). What the network learns from is the scene data, which is not affected.
+- **Whether 5,576 learning examples are enough is not known** until the first full training run.
+
 ## Where a designer's eye is needed
 
 These come straight from the limits above. They are the open questions closest to design work:
@@ -440,7 +500,6 @@ These come straight from the limits above. They are the open questions closest t
 
 ## What comes next
 
-- **Issue #10.** Rob's go or no-go on the pilot gallery. Nothing is scaled up before it.
-- **Issue #11**, after a go: the rules for splitting the data are frozen and the full dataset is generated.
-- **Issue #12** can run alongside: the first stage of the training renderer, covering rounded rectangles.
-- **Issue #15** can also start: the first network, taught to reproduce the tiny set.
+- **Issue #15**: the first network, taught to reproduce the tiny set. It heads the chain that leads to the first full training run (issue #20).
+- **Issue #13** runs alongside: the second stage of the training renderer, covering borders and text.
+- **Issue #22** can start: about 24 screens written by hand, to test the network outside the generator's own style.
