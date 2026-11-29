@@ -27,7 +27,7 @@ draws a curve it is given as 2 to 16 straight pieces whatever its size, which
 is up to 36 levels of 255 from the share of a pixel the arc covers; a polygon
 it draws to within about 3. Measured in issue #37. A box without a corner
 radius is the plain rectangle. A shadow's outlines are left to Qt's curves:
-the shadow is within about 2 levels of the one described below as it is.
+the shadow is within 3 levels of the one described below as it is.
 
 Text. Where text sits in its box is a rule of this renderer, not a scene
 value. A text-area's text is one line per line feed, the first line half a
@@ -45,8 +45,8 @@ alpha across it, so it is vectors like everything else and is the same shadow
 at every scale. The rings are painted into a layer of their own, 16 bits a
 channel, and the layer is put on the image once, under the element's opacity:
 the shadow is the one described over any backdrop and at any opacity, to
-within about 2 levels. Measured in issue #46. A shadow is not part of the
-shape that is hit.
+within 3 levels. Measured in issue #46. A shadow is not part of the shape
+that is hit.
 """
 
 from __future__ import annotations
@@ -335,9 +335,10 @@ def _shadow_outline(element: Element, along: float) -> QPainterPath:
     ends, an elevation outside the moved outline, and 1 where it is full, an
     elevation inside. Empty where the element is too thin to have one.
 
-    Qt's own curve, not chords: each ring is so faint, and so near the alpha
-    of the ring beside it, that the shadow is as near the one described either
-    way, and chords more than double the time of a draw.
+    Qt's own curve, not chords. A ring is faint and its outer outline is the
+    next ring's inner one, so what Qt gets wrong on a curve is all but taken
+    off again. Measured in issue #46: with chords the shadow is no nearer the
+    one described, and a draw takes a tenth to a quarter longer.
     """
     elevation = element.style.elevation
     distance = elevation - along * 2 * elevation
