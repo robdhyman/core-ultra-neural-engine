@@ -277,7 +277,7 @@ def measure(config: dict[str, Any], checkpoint: str | Path, doctor_report: dict[
             "torch_threads": result["torch_threads"],
             "scale": config["scale"],
             "passes": config["passes"],
-            "reference_layout_engine_loaded": result["reference_layout_engine_loaded"],
+            "generator_modules_loaded": result["generator_modules_loaded"],
             "load_seconds": result["load_seconds"],
             "first_frame": {"seconds": first_frame["seconds"], "valid": first_frame["valid"]},
             "frames": {"asked": len(samples), "valid": len(samples) - len(refused), "invalid": len(refused)},

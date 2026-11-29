@@ -35,12 +35,20 @@ write:
   scene model does not write a drawing order; this rule is the same for every
   scene and reads nothing from a true scene.
 
-This module does not load the reference layout engine, and neither does
-anything it imports.
+What the model is told about the visual preset is its token values
+(`preset_tokens`), read from the design's generator configuration by this
+module: the nine token groups of one preset and nothing else. How an element
+is styled in each state, the configuration's components, is what the scene
+model has learned, and is not read.
+
+This module loads neither the reference layout engine nor the design source's
+module (`core_ultra.design`, which resolves every component), and neither
+does anything it imports.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -51,9 +59,41 @@ from core_ultra import model_inputs, scene_model, training
 from core_ultra import scene as scene_schema
 from core_ultra.documents_adapter import BoundElement
 
-__all__ = ["NeuralSceneWriter", "load", "scene_from_output"]
+__all__ = ["DESIGN_CONFIG", "NeuralSceneWriter", "load", "preset_tokens", "scene_from_output"]
 
+DESIGN_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "design" / "v1.json"
 _COLOURS = 4 * len(scene_schema.COLOUR_FIELDS)
+
+
+def preset_tokens(name: str | None = None, config: str | Path | None = None) -> dict[str, dict[str, Any]]:
+    """The token values of a visual preset, as model inputs hold them: a
+    colour as [red, green, blue, alpha], a type token as [size, weight], every
+    other token a number. `name` is the preset's name in the design's
+    generator configuration, without one the configuration's default preset.
+
+    Only the preset's token groups are read. Raises `ValueError` for a name
+    that is not a preset, or a file that is not a design configuration
+    (`core-ultra design check` says what is wrong with one).
+    """
+    path = Path(config or DESIGN_CONFIG)
+    try:
+        raw = json.loads(path.read_bytes())
+        presets = raw["presets"]
+        name = raw["default_preset"] if name is None else name
+        if name not in presets:
+            raise ValueError(f"{name!r} is not a visual preset; the presets are {', '.join(presets)}")
+        stated = presets[name]
+        tokens: dict[str, dict[str, Any]] = {}
+        for group in model_inputs.TOKEN_GROUPS:
+            if group == "colours":
+                tokens[group] = {token: [int(value[1:3], 16) / 255, int(value[3:5], 16) / 255, int(value[5:7], 16) / 255, 1.0] for token, value in stated[group].items()}
+            elif group == "type":
+                tokens[group] = {token: [float(value["size"]), float(value["weight"])] for token, value in stated[group].items()}
+            else:
+                tokens[group] = {token: float(value) for token, value in stated[group].items()}
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"{path} cannot be read as a design configuration: {type(error).__name__}: {error}") from None
+    return tokens
 
 
 def scene_from_output(output: Mapping[str, torch.Tensor], bound_elements: Sequence[BoundElement], viewport: tuple[float, float]) -> dict[str, Any]:

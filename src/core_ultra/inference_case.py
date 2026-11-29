@@ -3,7 +3,8 @@
 `inference_measurement` starts one fresh interpreter for it
 (`python -m core_ultra.inference_case RESULT_PATH`, the case as JSON on
 stdin), so that the peak memory is this run's own and the process holds what a
-D, Neural Scene run holds: the reference layout engine is never loaded here.
+D, Neural Scene run holds: the reference layout engine and the design
+source's module are never loaded here.
 The application states are reached by running the case's scripted sessions on
 a real kernel; nothing is read from a dataset folder.
 """
@@ -21,6 +22,7 @@ from typing import Any
 from core_ultra.step_case import process_memory
 
 PHASES = ("inputs", "forward", "read", "validate", "draw")
+GENERATOR_MODULES = ("core_ultra.reference_layout", "core_ultra.generator", "core_ultra.design", "core_ultra.validators")
 
 
 def run_case(case: dict[str, Any]) -> dict[str, Any]:
@@ -32,7 +34,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
 
     import torch
 
-    from core_ultra import design, documents_adapter, layout_family, model_inputs, neural_scene, runtime_renderer, scene_model, scripted_session, typography
+    from core_ultra import documents_adapter, layout_family, neural_scene, runtime_renderer, scene_model, scripted_session, typography
     from core_ultra import scene as scene_schema
     from core_ultra.scene_session import Conditioning, RenderingMode, SceneInvalid, SceneSession
 
@@ -92,7 +94,6 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
     # The phases of a frame, by the same functions in the same order. The
     # clock is read between them, so these passes are never frame times.
     writer = neural_scene.load(case["checkpoint"])
-    design_source = design.load()
     phase_samples: dict[str, list[float]] = {phase: [] for phase in PHASES}
     encoded_states = []
     for index in range(max(case["phase_passes"], 1)):
@@ -100,7 +101,7 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         for state, conditioning in states:
             marks = [time.perf_counter()]
             bound = documents_adapter.describe(state)
-            tokens = model_inputs.preset_tokens(design_source.preset(conditioning.visual_preset))
+            tokens = neural_scene.preset_tokens(conditioning.visual_preset)
             encoded = writer.encode(bound, conditioning.viewport, layout.condition(conditioning.design_condition).to_json(), tokens)
             marks.append(time.perf_counter())
             output = writer.forward(encoded)
@@ -164,7 +165,8 @@ def run_case(case: dict[str, Any]) -> dict[str, Any]:
         "scenes": scenes,
         "phase_seconds": phase_samples,
         "forward": forward,
-        "reference_layout_engine_loaded": "core_ultra.reference_layout" in sys.modules,
+        # The teacher and the modules that hold it, had this process loaded any.
+        "generator_modules_loaded": sorted(name for name in GENERATOR_MODULES if name in sys.modules),
         "memory": {
             "process_footprint_at_start_bytes": footprint_at_start,
             "process_peak_footprint_bytes": memory_after_frames["peak_footprint_bytes"],

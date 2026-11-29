@@ -238,14 +238,16 @@ class SceneSession:
 
         if self._writer is None:
             raise ModeUnavailable(f"{mode.value} needs a scene model; this scene session was given no checkpoint")
-        # The design source and the layout configuration say what the
-        # conditioning names. The reference layout engine is not loaded.
-        from core_ultra import design, layout_family, model_inputs
+        # The conditioning names a visual preset and a design condition; the
+        # scene model is told their token values and factor values. Neither
+        # the reference layout engine nor the design source's module, which
+        # holds how each element is styled, is loaded.
+        from core_ultra import layout_family, neural_scene
 
-        preset = design.load().preset(conditioning.visual_preset)
+        tokens = neural_scene.preset_tokens(conditioning.visual_preset)
         layout = self._layout or layout_family.load()
         condition = layout.condition(conditioning.design_condition)
-        candidate = self._writer.write_scene(bound_elements, conditioning.viewport, condition.to_json(), model_inputs.preset_tokens(preset))
+        candidate = self._writer.write_scene(bound_elements, conditioning.viewport, condition.to_json(), tokens)
         return self._frame(bound_elements, conditioning, candidate, scale, mode.value, project=True)
 
     def frame_from_scene(

@@ -137,7 +137,8 @@ def test_every_frame_is_a_whole_frame_through_the_scene_session_on_the_cpu(recor
     assert measured["device"] == "cpu"
     assert measured["dtype"] == "float32"
     assert measured["torch_threads"] >= 1
-    assert measured["reference_layout_engine_loaded"] is False
+    # Neither the reference layout engine nor the design source's module.
+    assert measured["generator_modules_loaded"] == []
     frames = measured["frames"]
     assert frames["asked"] == STATES * (1 + SMALL_CONFIG["passes"])
     assert frames["valid"] + frames["invalid"] == frames["asked"]
@@ -334,7 +335,7 @@ def test_records_are_never_overwritten(run, record, tmp_path):
 
 # --- the committed measurement of issue #16 ----------------------------------------------
 
-COMMITTED = MEASUREMENTS / "20261129T202323Z-inference-v1-6b5d299af418.json"
+COMMITTED = MEASUREMENTS / "20261129T202644Z-inference-v1-6b5d299af418.json"
 FITTED_CHECKPOINT = REPO_ROOT / "artifacts" / "checkpoints" / "20261129T043403Z-tiny-fit-v1-6b5d299af418" / "manifest.json"
 
 
@@ -371,7 +372,8 @@ def test_the_committed_measurement_was_taken_on_ac_power_with_every_scene_valid_
     assert record["conditions"]["low_power_mode"] is False
     measured = record["measured"]
     assert measured["device"] == "cpu"
-    assert measured["reference_layout_engine_loaded"] is False
+    # Neither the reference layout engine nor the design source's module.
+    assert measured["generator_modules_loaded"] == []
     assert measured["frames"] == {"asked": 492, "valid": 492, "invalid": 0}
     assert measured["scenes"]["invalid"] == 0
     assert measured["frame_seconds"]["again"]["frames"] == 410

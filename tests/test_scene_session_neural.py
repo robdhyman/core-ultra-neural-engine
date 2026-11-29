@@ -20,6 +20,7 @@ import importlib.util
 import json
 import logging
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -29,7 +30,7 @@ import numpy as np
 import pytest
 from PySide6.QtGui import QGuiApplication
 
-from core_ultra import design, documents_adapter, generator, layout_family, model_inputs, neural_scene, runtime_renderer, scripted_session
+from core_ultra import design, documents_adapter, generator, layout_family, model_inputs, neural_scene, runtime_renderer, scene_model, scripted_session
 from core_ultra.scene_model import NotEncodable
 from core_ultra.scene_session import Conditioning, Frame, ModeUnavailable, RenderingMode, SceneInvalid, SceneSession, SessionReport
 from core_ultra.training import CheckpointError
@@ -404,11 +405,10 @@ def test_nothing_in_a_scene_is_changed_but_the_values_listed_as_projected(checkp
     differs only where a projection says so, by exactly what it says."""
     writer = neural_scene.load(checkpoint)
     layout = layout_family.load()
-    design_source = design.load()
     checked = moved = 0
     for record, frame in fitted.frames.items():
         state, conditioning = moments[record]
-        tokens = model_inputs.preset_tokens(design_source.preset(conditioning.visual_preset))
+        tokens = neural_scene.preset_tokens(conditioning.visual_preset)
         candidate = writer.write_scene(documents_adapter.describe(state), conditioning.viewport, layout.condition(conditioning.design_condition).to_json(), tokens)
         scene = frame.scene.to_json()
 
@@ -437,7 +437,7 @@ def test_a_refused_scene_is_the_scene_the_model_wrote_with_only_its_projections(
 
     state, conditioning = moments["first-documents-0.000"]
     writer = neural_scene.load(untrained)
-    tokens = model_inputs.preset_tokens(design.load().preset(conditioning.visual_preset))
+    tokens = neural_scene.preset_tokens(conditioning.visual_preset)
     bound = documents_adapter.describe(state)
     candidate = writer.write_scene(bound, conditioning.viewport, layout_family.load().condition(conditioning.design_condition).to_json(), tokens)
     projected, _ = scene_schema.project(candidate, conditioning.viewport)
@@ -546,7 +546,7 @@ session.frame(moment.state, conditioning, RenderingMode.A_REFERENCE)
 report["modules_after_a_reference"] = sorted(sys.modules)
 print(json.dumps(report))
 """
-TEACHER = ("core_ultra.reference_layout", "core_ultra.generator")
+TEACHER = ("core_ultra.reference_layout", "core_ultra.generator", "core_ultra.design", "core_ultra.validators")
 ENGINES = ("webengine", "webkit", "webview", "chromium")
 
 
@@ -592,7 +592,8 @@ def test_no_module_a_d_neural_scene_run_loads_imports_the_reference_layout_engin
         source = (REPO_ROOT / "src" / Path(*name.split("."))).with_suffix(".py").read_text()
         imports = [line for line in source.splitlines() if line.startswith(("import ", "from "))]
         assert imports, name
-        assert not [line for line in imports if "reference_layout" in line or "generator" in line], name
+        named = [line for line in imports if "reference_layout" in line or "generator" in line or "validators" in line or re.search(r"\bdesign\b", line)]
+        assert not named, name
 
 
 def test_no_browser_engine_is_imported_loaded_or_started_by_a_d_neural_scene_run(a_run):
@@ -725,3 +726,39 @@ def test_a_hit_on_a_drawn_row_is_the_binding_that_opens_that_document(fitted, mo
             assert hit.text == document.title
             asked += 1
     assert asked >= 20
+
+
+# --- conditioning --------------------------------------------------------------
+
+
+def test_the_scene_model_is_told_a_presets_token_values_as_the_generator_wrote_them(fitted, moments, records):
+    """D, Neural Scene reads a preset's tokens itself, without the design
+    source's module. They are the token values the generator put in the
+    dataset record's model inputs, for every preset, and the default preset is
+    the design's."""
+    seen = set()
+    for record, (_, conditioning) in moments.items():
+        assert neural_scene.preset_tokens(conditioning.visual_preset) == records[record]["inputs"]["visual_preset"]
+        seen.add(conditioning.visual_preset)
+    source = design.load()
+    assert seen == set(source.presets)
+    for name in (*source.presets, None):
+        assert neural_scene.preset_tokens(name) == model_inputs.preset_tokens(source.preset(name))
+    with pytest.raises(ValueError, match="is not a visual preset"):
+        neural_scene.preset_tokens("no-such-preset")
+
+
+def test_the_model_inputs_of_a_frame_are_the_dataset_records(checkpoint, moments, records):
+    """The scene model is asked at run time exactly what it was trained on:
+    the encoded inputs of a state are those of its dataset record."""
+    import torch
+
+    writer = neural_scene.load(checkpoint)
+    layout = layout_family.load()
+    for record in list(moments)[::7]:
+        state, conditioning = moments[record]
+        encoded = writer.encode(documents_adapter.describe(state), conditioning.viewport, layout.condition(conditioning.design_condition).to_json(), neural_scene.preset_tokens(conditioning.visual_preset))
+        expected = scene_model.encode_inputs(records[record]["inputs"], writer.model.vocabulary, writer.model.bound_positions)
+        assert encoded.keys() == expected.keys()
+        for name in expected:
+            assert torch.equal(encoded[name], expected[name]), (record, name)
