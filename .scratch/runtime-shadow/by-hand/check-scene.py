@@ -35,7 +35,7 @@ def main() -> None:
         runtime = np.concatenate([straight[..., :3] * straight[..., 3:] / 255, straight[..., 3:]], axis=-1)
         apart = np.abs(runtime - exact).max(axis=2)
         print(f"{name} at {scale:g}, {label}: largest {apart.max():.1f}, mean {np.abs(runtime - exact).mean():.3f}; pixels over 3 levels {int((apart > 3).sum())}, over 4 {int((apart > 4).sum())}")
-        for row, column in sorted(zip(*np.nonzero(apart > 3.3)), key=lambda at: -apart[at])[:6]:
+        for row, column in sorted(zip(*np.nonzero(apart > 4)), key=lambda at: -apart[at])[:12]:
             x, y = (column + 0.5) / scale, (row + 0.5) / scale
             inside = [e.id for e in scene.elements if e.x <= x <= e.x + e.width and e.y <= y <= e.y + e.height]
             shadowed = [e.id for e in scene.elements if e.style.elevation > 0 and e.x - e.style.elevation <= x <= e.x + e.width + e.style.elevation and e.y - e.style.elevation / 2 <= y <= e.y + e.height + 1.5 * e.style.elevation]

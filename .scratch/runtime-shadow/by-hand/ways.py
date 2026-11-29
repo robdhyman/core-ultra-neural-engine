@@ -16,6 +16,9 @@ in the repository is changed by importing this.
   alpha at its outer outline, which is what the nested outlines come to; or
   "mean", the mean of the stated alpha across the ring, the outlines then
   being at whole steps from d = e to d = -e.
+- The same rings with every outline's corners as chords, as the renderer
+  gives a fill's since issue #37, where the others leave a corner to Qt's
+  own curve.
 - `paint_nested_added(layers)`: those outlines at whole steps, each painted
   whole and added, with the alpha by which its ring's exceeds the last.
 - `whole_layer`: the script of issue #14, a 16-bit layer the size of the image.
@@ -114,7 +117,17 @@ def _summed(along: float) -> float:
     return ALPHA * (along**3 - along**4 / 2)
 
 
-def paint_rings(layers: int, value: str):
+def _outline_as_chords(element, distance: float) -> QPainterPath:
+    """The same outline with its corners as the chords the renderer gives a fill's (issue #37)."""
+    elevation = element.style.elevation
+    width, height = element.width + 2 * distance, element.height + 2 * distance
+    if width <= 0 or height <= 0:
+        return QPainterPath()
+    radius = max(element.style.corner_radius + distance, 0.0)
+    return QPainterPath(runtime_renderer._outline(element.x - distance, element.y + elevation / 2 - distance, width, height, radius))
+
+
+def paint_rings(layers: int, value: str, _outline=_outline):
     def paint(inner: QPainter, element) -> None:
         inner.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
         elevation = element.style.elevation
@@ -217,6 +230,7 @@ WAYS = {
     "reach, 16 bits, nested, added": through_a_layer(paint_nested_added(32), DEEP),
     "reach, 16 bits, 64 rings, mean value": rings(64, "mean", True),
     "reach, 16 bits, 16 rings, mean value": rings(16, "mean", True),
+    "reach, 16 bits, rings, mean value, chords": through_a_layer(paint_rings(32, "mean", _outline_as_chords), DEEP),
     "counted from 4 by 4 points": counted(4),
 }
 
