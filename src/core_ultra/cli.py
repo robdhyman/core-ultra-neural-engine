@@ -267,7 +267,7 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     renderer_check.add_argument(
-        "--config", type=Path, default=None, metavar="PATH", help="check configuration (default: configs/renderer/check-v1.json)"
+        "--config", type=Path, default=None, metavar="PATH", help="check configuration (default: configs/renderer/check-v3.json)"
     )
     renderer_check.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
     renderer_check.add_argument("--json", action="store_true", help="print the record as JSON instead of text")
