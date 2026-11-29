@@ -479,6 +479,10 @@ def _data_generate(args: argparse.Namespace) -> int:
     print(f"Stress-test set    {counts['stress_tests']} (rejected by the validators; never a training target)")
     for case in manifest["stress_tests"]["records"]:
         print(f"  {case['id']:<34} {', '.join(case['codes'])}")
+    if "splits" in manifest:
+        from core_ultra import splits
+
+        sys.stdout.write(splits.to_text(manifest["splits"]))
     print(f"Written to         {out}")
     print(f"Manifest           {manifest_path}")
     print(f"Manifest SHA-256   {hashlib.sha256(manifest_path.read_bytes()).hexdigest()}")

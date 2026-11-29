@@ -1,0 +1,13 @@
+{
+  "kind": "split-rules",
+  "name": "small-splits",
+  "version": 1,
+  "note": "Split rules for the tests of tests/test_cli_data_splits.py, which generate a dataset of four layout families and two visual presets: one family and one pair are held out. No dataset that is trained on names this file.",
+  "seed": 7,
+  "held_out_families": [
+    "top-bar-list-right"
+  ],
+  "held_out_pairs": [
+    {"layout_family": "left-rail-list-top", "visual_preset": "warm-paper"}
+  ]
+}
