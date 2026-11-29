@@ -1,0 +1,105 @@
+artifacts/datasets/pilot-v1/manifest.json
+  SHA-256 on origin/main: 5005bea49c4c22820fdeb631c74891adab49989edf32236c18fcec55c15b282f
+  SHA-256 now:            5001f76f57083037027a284d6bf6b976d9669c9ca0bf019b00af3c092a517417
+  6,853 values at 179 kinds of place; 808 differ, at 6 kinds of place
+    differs: .generator.version                                                 1 of       1
+    differs: .records[].image.sha256                                          300 of     476
+    differs: .records[].sha256                                                476 of     476
+    differs: .records_sha256                                                    1 of       1
+    differs: .stress_tests.records[].image.sha256                              10 of      10
+    differs: .stress_tests.records[].sha256                                    20 of      20
+    same:    .asset_provenance.design.sha256                                    1 of       1
+    same:    .asset_provenance.font.sha256                                      1 of       1
+    same:    .asset_provenance.layout.sha256                                    1 of       1
+    same:    .configuration.sha256                                              1 of       1
+    same:    .records[].inputs_sha256                                         476 of     476
+    same:    .records[].target_sha256                                         476 of     476
+  Shape: the same keys and list lengths
+  NOT EXPECTED: nothing
+
+artifacts/datasets/pilot-v2/manifest.json
+  SHA-256 on origin/main: 781d24f71efd4435a6025fdfb0d7ab120ddf3bfe57b39ec95f6b31e3155838ff
+  SHA-256 now:            215ae44115e739c369a1dcec32a8e77d3880f4866d20dafa2eecd5ab6aeae391
+  6,853 values at 179 kinds of place; 808 differ, at 6 kinds of place
+    differs: .generator.version                                                 1 of       1
+    differs: .records[].image.sha256                                          300 of     476
+    differs: .records[].sha256                                                476 of     476
+    differs: .records_sha256                                                    1 of       1
+    differs: .stress_tests.records[].image.sha256                              10 of      10
+    differs: .stress_tests.records[].sha256                                    20 of      20
+    same:    .asset_provenance.design.sha256                                    1 of       1
+    same:    .asset_provenance.font.sha256                                      1 of       1
+    same:    .asset_provenance.layout.sha256                                    1 of       1
+    same:    .configuration.sha256                                              1 of       1
+    same:    .records[].inputs_sha256                                         476 of     476
+    same:    .records[].target_sha256                                         476 of     476
+  Shape: the same keys and list lengths
+  NOT EXPECTED: nothing
+
+artifacts/datasets/families-v2/manifest.json
+  SHA-256 on origin/main: a5f0d9111bd911f9e36271d2dd5415731885ed7adf153d4c0ab0e6b839598083
+  SHA-256 now:            87781cc3621da73b3e54fbefa76c50a4ad9398646eae230ca12d33a367a5df7d
+  5,188 values at 179 kinds of place; 619 differ, at 6 kinds of place
+    differs: .generator.version                                                 1 of       1
+    differs: .records[].image.sha256                                          229 of     358
+    differs: .records[].sha256                                                358 of     358
+    differs: .records_sha256                                                    1 of       1
+    differs: .stress_tests.records[].image.sha256                              10 of      10
+    differs: .stress_tests.records[].sha256                                    20 of      20
+    same:    .asset_provenance.design.sha256                                    1 of       1
+    same:    .asset_provenance.font.sha256                                      1 of       1
+    same:    .asset_provenance.layout.sha256                                    1 of       1
+    same:    .configuration.sha256                                              1 of       1
+    same:    .records[].inputs_sha256                                         358 of     358
+    same:    .records[].target_sha256                                         358 of     358
+  Shape: the same keys and list lengths
+  NOT EXPECTED: nothing
+
+artifacts/datasets/full-v1/manifest.json
+  SHA-256 on origin/main: c3b80ecffe2a9a4f86d76384db52dfc66509a6c22491fe9cfb9bbad1bad17cb3
+  SHA-256 now:            2b838cf106fc7dfc8cc6217489c70f3306562382dcb5362cf7bc7a7f1d9ae2e7
+  194,972 values at 422 kinds of place; 20,800 differ, at 6 kinds of place
+    differs: .generator.version                                                 1 of       1
+    differs: .records[].image.sha256                                        8,168 of  12,600
+    differs: .records[].sha256                                             12,600 of  12,600
+    differs: .records_sha256                                                    1 of       1
+    differs: .stress_tests.records[].image.sha256                              10 of      10
+    differs: .stress_tests.records[].sha256                                    20 of      20
+    same:    .asset_provenance.design.sha256                                    1 of       1
+    same:    .asset_provenance.font.sha256                                      1 of       1
+    same:    .asset_provenance.layout.sha256                                    1 of       1
+    same:    .configuration.sha256                                              1 of       1
+    same:    .records[].inputs_sha256                                      12,600 of  12,600
+    same:    .records[].near_duplicate_sha256                              12,600 of  12,600
+    same:    .records[].target_sha256                                      12,600 of  12,600
+    same:    .splits.rules.sha256                                               1 of       1
+  Shape: the same keys and list lengths
+  NOT EXPECTED: nothing
+
+artifacts/galleries/pilot-v2/manifest.json
+  SHA-256 on origin/main: f7c8d9238d66cef94a5a56d911c5adb3cad6eed2564c3017fd62bd3086af8d8c
+  SHA-256 now:            9766709ee9bbde978a955a9a48f3c3aec606acbc42edf719edcb2df17ad1aa3d
+  1,080 values at 192 kinds of place; 325 differ, at 8 kinds of place
+    differs: .dataset.generator.version                                         1 of       1
+    differs: .dataset.manifest_sha256                                           1 of       1
+    differs: .files.images/*.png                                              300 of     476
+    differs: .files.index.html                                                  1 of       1
+    differs: .files.rejected/*.png                                              1 of       2
+    differs: .files.stress/*.png                                               10 of      10
+    differs: .shown_apart.stress_tests[].image.sha256                          10 of      10
+    differs: .shown_apart.viewports_refused[].image.sha256                      1 of       2
+  Shape: the same keys and list lengths
+  NOT EXPECTED: nothing
+
+records/design/v1/manifest.json
+  SHA-256 on origin/main: 9b22b38d0a4105c9b7166321c5c0f15bc11885a4aa0f1fecd29ec99fe91dc82d
+  SHA-256 now:            c93830bb3a9d081738c771322a050d960300e509fc6aaa5d5d91a64a65e64105
+  29 values at 17 kinds of place; 4 differ, at 2 kinds of place
+    differs: .images[].sha256                                                   3 of       4
+    differs: .sheet.sha256                                                      1 of       1
+    same:    .design.sha256                                                     1 of       1
+    same:    .font.sha256                                                       1 of       1
+    same:    .images[].scene_sha256                                             4 of       4
+  Shape: the same keys and list lengths
+  NOT EXPECTED: nothing
+

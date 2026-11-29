@@ -20,19 +20,19 @@
     {
       "visual_preset": "calm-blue",
       "file": "calm-blue.png",
-      "sha256": "78a55be457325c6e33fcc2d346ba19294a43373fa81f2a0067e80a86d9957cbe",
+      "sha256": "6f5ea9e4f61e32fa816cd34c51bba79ff675d82570e4c7284d8316d247bbefae",
       "scene_sha256": "6f0a60d726f08e88fb61fee6567d3e91459f8774a51bd33b72e976fbbdc317d4"
     },
     {
       "visual_preset": "warm-paper",
       "file": "warm-paper.png",
-      "sha256": "a0d78718c242d0b796c6c3023fa21a2fab939260f8cd02e18b1a942b5a401b60",
+      "sha256": "0a4c5086d7c8f54a07ca0795c8fccb596bfafa95c962dcd3876ba7374ca39cf1",
       "scene_sha256": "3931f49dd2d7bb11cd70745925e25ffe5ca6316379c752182a06c07f116bb285"
     },
     {
       "visual_preset": "night-teal",
       "file": "night-teal.png",
-      "sha256": "b32ff32c683afb7a69eb96e11ef63f1d2b5c694d998ed26a2b57cd87eebb7b7f",
+      "sha256": "fe363c4d5048529db1eee13abc562694fca8852c9a670b80a8368b367b8592e0",
       "scene_sha256": "b85721b929ee3fc17159f6b37b92a9cf6a8c4d130dc920122eb6d009c0dda304"
     },
     {
@@ -44,6 +44,6 @@
   ],
   "sheet": {
     "file": "all-presets.png",
-    "sha256": "6c833b1269aaf33f9ca5f4b1801c7c06b957ce05b854115311de8b12059c89d6"
+    "sha256": "24d0696cc8fa8ca73892c9e94507f2f07441fef7d2f4f772d289b81765910777"
   }
 }

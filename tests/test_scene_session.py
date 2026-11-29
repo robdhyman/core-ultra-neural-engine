@@ -797,6 +797,66 @@ def test_elevation_is_drawn_as_the_documented_shadow_at_any_size(kernel, session
     assert np.array_equal(raised.image[inside], flat.image[inside])
 
 
+DARK_PAGE, LIGHT_PAGE = [0.12, 0.16, 0.2, 1.0], [0.98, 0.95, 0.88, 1.0]
+LIFTED = {"x": 60.37, "y": 300.21, "width": 60.44, "height": 40.83}  # page and nothing else for 40 units around
+
+
+def lifted_alone(kernel, session, frame, page, elevation: float, opacity: float, scale: float):
+    """The workspace on a page of one colour with one more panel over the page,
+    below the list where nothing else is drawn: no fill, no border, a corner
+    radius of 6, so that only its shadow is drawn."""
+    candidate = stored(frame)
+    structural(candidate, "s.root")["style"]["fill"] = page
+    panel = copy.deepcopy(structural(candidate, "s.list"))
+    panel.update(id="s.lifted", box=dict(LIFTED))
+    panel["style"].update(fill=[0.0, 0.0, 0.0, 0.0], border_width=0.0, corner_radius=6.0, elevation=elevation, opacity=opacity)
+    candidate["elements"].append(panel)
+    return session.frame_from_scene(kernel.state(), CONDITIONING, candidate, scale=scale)
+
+
+def stated_shadow(box: dict, radius: float, elevation: float, scale: float, side: int = 8) -> tuple[tuple[slice, slice], np.ndarray]:
+    """The documented shadow of a rounded rectangle: the pixels it can reach,
+    and its alpha on each, the mean of `side` by `side` points of the pixel.
+
+    With d the distance from the outline moved down by half the elevation,
+    negative inside: 0.24 where d <= -elevation, nothing where d >= elevation,
+    a smoothstep between. It shares nothing with the runtime renderer.
+    """
+    top, bottom = int((box["y"] - elevation / 2) * scale) - 1, math.ceil((box["y"] + box["height"] + 1.5 * elevation) * scale) + 1
+    left, right = int((box["x"] - elevation) * scale) - 1, math.ceil((box["x"] + box["width"] + elevation) * scale) + 1
+    across = (left + (np.arange((right - left) * side) + 0.5) / side) / scale
+    down = (top + (np.arange((bottom - top) * side) + 0.5) / side) / scale
+    dx = np.abs(across - (box["x"] + box["width"] / 2))[None, :] - (box["width"] / 2 - radius)
+    dy = np.abs(down - (box["y"] + elevation / 2 + box["height"] / 2))[:, None] - (box["height"] / 2 - radius)
+    distance = np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) + np.minimum(np.maximum(dx, dy), 0) - radius
+    along = np.clip((elevation - distance) / (2 * elevation), 0, 1)
+    alpha = (0.24 * along * along * (3 - 2 * along)).reshape(bottom - top, side, right - left, side).mean(axis=(1, 3))
+    return (slice(top, bottom), slice(left, right)), alpha
+
+
+@pytest.mark.parametrize("scale", (0.5, *SCALES))
+@pytest.mark.parametrize("elevation", (2.0, 4.0, 12.0))
+@pytest.mark.parametrize(
+    "page, opacity",
+    ((DARK_PAGE, 1.0), (LIGHT_PAGE, 1.0), (LIGHT_PAGE, 0.9), (LIGHT_PAGE, 0.5), (LIGHT_PAGE, 0.1)),
+    ids=("dark-page", "light-page", "opacity-0.9", "opacity-0.5", "opacity-0.1"),
+)
+def test_a_shadow_is_the_documented_one_over_any_page_and_under_any_opacity(kernel, session, frame, page, opacity, elevation, scale):
+    """Over a dark page and a light one, and under an element's opacity (issue
+    #46): every pixel the shadow can reach, against the documented shadow at
+    its opacity, composited once over the page."""
+    drawn = lifted_alone(kernel, session, frame, page, elevation, opacity, scale)
+    window, alpha = stated_shadow(LIFTED, 6.0, elevation, scale)
+    paper = np.array(page[:3]) * 255
+    expected = paper * (1 - opacity * alpha[..., None])
+
+    # The case can fail: the documented shadow darkens the page by more than is allowed below.
+    assert (paper - expected).max() > 5
+    # The step between two of the shadow's outlines is under 3 levels, and the image holds whole levels.
+    assert np.abs(drawn.image[window][..., :3] - expected).max() <= 3
+    assert np.array_equal(drawn.image[window][..., 3], np.full(alpha.shape, 255))
+
+
 # --- runtime renderer: text -------------------------------------------------
 
 
