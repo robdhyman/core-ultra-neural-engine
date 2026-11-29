@@ -173,11 +173,11 @@ artifacts/galleries/pilot-v2/
 uv run core-ultra renderer check
 ```
 
-`renderer check` verifies the training renderer on the known scenes of a check configuration and writes one record that holds the support matrix. It takes about three and a half minutes. A stage of the training renderer is used in training only after this passes. See [Training renderer](#training-renderer).
+`renderer check` verifies the training renderer on the known scenes of a check configuration and writes one record that holds the support matrix. It takes about three and a half minutes. A stage of the training renderer is used in training only after this passes, and the record says which training renderer it checked: the stage, and the SHA-256 of `src/core_ultra/training_renderer.py`. `train` accepts a record only of that file as it is, so after any change to it the check is run again. See [Training renderer](#training-renderer).
 
 | Option | Effect |
 | --- | --- |
-| `--config PATH` | Check configuration. Default: `configs/renderer/check-v4.json`. Versions 1 to 3 are kept as the earlier checks ran them. Each is of an earlier stage and is refused. |
+| `--config PATH` | Check configuration. Default: `configs/renderer/check-v5.json`, which adds a scene whose elevations lie between 0 and 1, where a shadow fades in. Version 4 is the stage 3 check as it ran before [#51](https://github.com/robdhyman/core-ultra-neural-engine/issues/51). Versions 1 to 3 are kept as the earlier checks ran them; each is of an earlier stage and is refused. |
 | `--records DIR` | Folder the records are written under. Default: `records`. |
 | `--json` | Print the record as JSON instead of text. |
 
@@ -192,7 +192,7 @@ uv run core-ultra train --config configs/train/tiny-fit-v1.json --data artifacts
 `train` starts the scene model from new weights, at the size its scene-model configuration gives, and teaches it every record of a written dataset. There are two arms and one code, and the configuration alone says which runs. See [Scene model](#scene-model).
 
 - **Structure only.** A configuration whose `loss` holds `structure` alone, such as `configs/train/tiny-fit-v1.json`. No image is drawn and the training renderer is not loaded.
-- **Structure plus render.** A configuration whose `loss` also holds `weights` and `render`, such as `configs/train/tiny-render-fit-v2.json`. The loss is `w_structure * L_structure + w_render * L_render`. The render loss draws the predicted scene and the true scene with the training renderer and compares the two images pixel by pixel, each pixel weighted by element region. The configuration names a `renderer check` record by hash, and the run is refused before its first step unless that check passed for the training renderer's stage as it is now, at the scale asked for. The render weight can ramp up from zero (`ramp_steps`). [docs/scene-model.md](docs/scene-model.md#render-loss) says what is drawn and what is relaxed.
+- **Structure plus render.** A configuration whose `loss` also holds `weights` and `render`, such as `configs/train/tiny-render-fit-v3.json`. The loss is `w_structure * L_structure + w_render * L_render`. The render loss draws the predicted scene and the true scene with the training renderer and compares the two images pixel by pixel, each pixel weighted by element region. The configuration names a `renderer check` record by hash, and the run is refused before its first step unless that check passed for the training renderer as it is now, its stage and its source file, at the scale asked for. The render weight can ramp up from zero (`ramp_steps`). [docs/scene-model.md](docs/scene-model.md#render-loss) says what is drawn and what is relaxed.
 
 ```bash
 uv run core-ultra train --config configs/train/tiny-render-fit-v1.json --data artifacts/datasets/tiny-v1-generator-4
@@ -398,7 +398,7 @@ Projection happens only when asked for: `frame_from_scene(..., project=True)` mo
 Every style value: fill, text colour, border colour and width, corner radius, elevation, opacity, type size and type weight. The module docstring gives the exact rules, which the training renderer will have to match:
 
 - **Text.** A text-area draws one line per line feed. Any other text is one line on the box's vertical centre; a button's is centred. Where text sits is a rule of the renderer, not a scene value.
-- **Elevation.** A shadow: the element's own outline moved down by half the elevation, in black at alpha 0.24, fading to nothing over a band two elevations wide. It is drawn as vectors, so it is the same shadow at every scale, and it is put on the image once, under the element's opacity: over any backdrop and at any opacity it is that shadow to within 3 levels of 255. Until [#46](https://github.com/robdhyman/core-ultra-neural-engine/issues/46) was fixed it was up to 10 levels off over a dark page and missing at an opacity of 0.1.
+- **Elevation.** A shadow: the element's own outline moved down by half the elevation, in black at alpha 0.24, fading to nothing over a band two elevations wide. Below one unit of elevation it fades in: its alpha is 0.24 times the elevation, so an elevation of 0.005, as a scene model writes for a true zero, changes no pixel ([#51](https://github.com/robdhyman/core-ultra-neural-engine/issues/51)). No visual preset has an elevation between 0 and 2, so no reference image changed. It is drawn as vectors, so it is the same shadow at every scale, and it is put on the image once, under the element's opacity: over any backdrop and at any opacity it is that shadow to within 3 levels of 255. Until [#46](https://github.com/robdhyman/core-ultra-neural-engine/issues/46) was fixed it was up to 10 levels off over a dark page and missing at an opacity of 0.1.
 - **Scale.** `scale` is pixels per viewport unit. A scene is drawn at that size, never drawn small and enlarged, and `hit_test` takes viewport units whatever the scale.
 
 Limits of this version:
@@ -436,7 +436,7 @@ What the SVG holds ([scene_export.py](src/core_ultra/scene_export.py)):
 | Fill | `fill` as #RRGGBB, `fill-opacity` when the alpha is below 1, `fill="none"` when it is 0. |
 | Border | `stroke` and `stroke-width`. SVG strokes along the middle of an outline and the scene's border lies inside it, so a bordered rectangle is written half a border in from the box, with its radius smaller by the same amount. |
 | Opacity | `opacity` on the element's own rectangle and text, never on its group. |
-| Elevation | A filter on the rectangle: a blur of half the elevation, moved down by half the elevation, black at alpha 0.24. One filter for each elevation in the scene. |
+| Elevation | A filter on the rectangle: a blur of half the elevation, moved down by half the elevation, black at alpha 0.24, or at 0.24 times the elevation below one unit of elevation, as the runtime renderer fades a shadow in. One filter for each elevation in the scene. |
 | Text, type size, type weight | One `<text>` in Inter with `font-size` and `font-weight`, never outlines, on the baseline the runtime renderer uses. The weight is written at the nearest hundred, which is the weight the runtime renderer draws. A button's is anchored at the middle of its box. Text on several lines is one `<tspan>` for each line that says anything. |
 
 The application's binding, state and relationships are not written: SVG has no place for them.
@@ -518,7 +518,7 @@ loss = (image - target_image).abs().mean()               # the render loss; targ
 | Rounded rectangle with fill and opacity | Yes, stage 1 | Position, size, corner radius, fill, opacity | Drawing order |
 | Border | Yes, stage 2 | Width and colour; through it the element's position, size, corner radius and opacity | Drawing order |
 | Text | Yes, stage 2 | Position, colour, opacity, type size | Font choice (the type weight included), shaping, line wrapping, drawing order |
-| Shadow | Yes, stage 3 | Offset, colour, blur; the elevation, which sets the offset and the blur; through it the element's position, size, corner radius and opacity | Drawing order; an elevation of zero |
+| Shadow | Yes, stage 3 | Offset, colour, blur; the elevation, which sets the offset and the blur and, below one unit, the alpha; through it the element's position, size, corner radius and opacity | Drawing order; an elevation of zero |
 
 Drawing order is the scene's tree and never receives a gradient.
 
@@ -526,7 +526,7 @@ A border is what the runtime renderer fills: what lies between an element's outl
 
 Text is the application's strings and nothing else. `text_of` makes each text once into a mask, a small picture of its lines in Inter at the nearest of nine weights, 128 texels to the em, and keeps it. `draw` lays the mask into the element's box by the runtime renderer's rule and takes each pixel's share of it, which is smooth in where the text is and how large. So gradients reach the element's position, its type size, its text colour and its opacity. They never reach which glyphs are drawn, where the glyphs sit in their line, or the type weight, and nothing is wrapped, elided or clipped.
 
-A shadow is the one the runtime renderer states: the element's outline moved by an offset, its alpha falling to nothing as a smoothstep of the distance from that outline over a band two blurs wide. The runtime renderer draws it as 32 rings between nested outlines, each at the mean of that alpha across it; the training renderer draws the smooth fall those step along, each pixel's share taken in closed form. A scene holds one value for it, the elevation, and `shadow_of(elevation)` is the runtime renderer's rule, written again: black at alpha 0.24, moved down by half the elevation, with a blur of the elevation, and nothing at an elevation of zero. A caller that draws a prediction gives its predicted elevation to `shadow_of`, and the gradient reaches it through the offset and the blur.
+A shadow is the one the runtime renderer states: the element's outline moved by an offset, its alpha falling to nothing as a smoothstep of the distance from that outline over a band two blurs wide. The runtime renderer draws it as 32 rings between nested outlines, each at the mean of that alpha across it; the training renderer draws the smooth fall those step along, each pixel's share taken in closed form. A scene holds one value for it, the elevation, and `shadow_of(elevation)` is the runtime renderer's rule, written again: black, moved down by half the elevation, with a blur of the elevation, at alpha 0.24 from one unit of elevation up and 0.24 times the elevation below it, and nothing at an elevation of zero. A caller that draws a prediction gives its predicted elevation to `shadow_of`, and the gradient reaches it through the offset and the blur, and below one unit through the alpha. So an elevation written a hair above a true zero draws next to nothing and the picture pushes it down ([#51](https://github.com/robdhyman/core-ultra-neural-engine/issues/51)); until then both renderers drew a whole shadow there.
 
 `renderer check` verifies what the table claims and writes it as the support matrix, each cell marked verified or not. Every scene of its configuration is about one primitive drawn alone (a border on an element with no fill, text on an element with neither fill nor border, a shadow on an element with none of the three), or about all of them together, and a primitive's cells are verified from its own scenes:
 
@@ -545,7 +545,7 @@ What a caller must know, from `training_renderer.LIMITS`:
 - A text is pulled toward its target, along its line, only from within about a stroke's width of it.
 - A corner radius past half the box's shorter side is drawn as that half and receives no gradient. A border width below zero, or one that already fills the outline, receives none either; a border of no width does.
 - A box with a width or height at or below zero draws nothing, and a type size at or below zero draws no text.
-- An elevation of zero casts no shadow and receives no gradient: the picture cannot say that a shadow should appear. A blur below zero is drawn as zero.
+- An elevation of zero casts no shadow and receives no gradient: the picture cannot say that a shadow should appear. Above zero a shadow fades in, and is full from one unit of elevation; exactly there the alpha's gradient is one-sided. A blur below zero is drawn as zero.
 - A shadow's corner is a little too dark where its blur is under about two pixels, most at a square corner. The blur in pixels is the elevation times the scale the picture is drawn at.
 - Text is a little softer than the runtime renderer's, by about a texel of its mask.
 - The type weight receives no gradient: it picks one of nine masks.

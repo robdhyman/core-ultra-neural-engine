@@ -2,8 +2,11 @@
 
 A stage of the training renderer is used in training only after this passes.
 The check draws the known scenes of a check configuration
-(`configs/renderer/check-v4.json`) through `training_renderer.draw` and
-nothing else of that module, and writes one record.
+(`configs/renderer/check-v5.json`) through `training_renderer.draw` and
+nothing else of that module, and writes one record. The record says which
+training renderer it checked: the stage, and the hash of the module's source
+file (`training_renderer.source_sha256`). `render_loss.vouch` lets a render
+loss be trained through the renderer only on a record of the file as it is.
 
 Every scene, move and zero-gradient case names the primitive it is about. A
 scene about one primitive draws that primitive alone: a border's scene has
@@ -68,8 +71,8 @@ from typing import Any
 from core_ultra import apple_gpu_path, doctor
 
 KIND = "renderer-check"
-SCHEMA_VERSION = 3
-DEFAULT_CONFIG = Path("configs") / "renderer" / "check-v4.json"
+SCHEMA_VERSION = 4  # 4 adds `training_renderer_sha256` and, under `shadow`, the elevation a shadow is full from (issue #51)
+DEFAULT_CONFIG = Path("configs") / "renderer" / "check-v5.json"
 DEFAULT_RECORDS_ROOT = Path("records")
 CHECKS_DIR = Path("renderer")
 RECTANGLE = "rounded rectangle with fill and opacity"
@@ -115,9 +118,11 @@ DEFINITIONS = {
         "outlines being those typography.shape gives, each curve cut here into chords no further than "
         f"1/{_CHORDS_TO_A_UNIT} of a reference unit from it, and the lines placed by runtime_renderer.text_lines; a "
         "shadow's is not a count but a mean over the same sample points of the fall of alpha the runtime renderer "
-        "states: with d the distance from the element's outline moved down by half its elevation e, "
-        "runtime_renderer.SHADOW_ALPHA where d <= -e, zero where d >= e, a smoothstep between; then composited as "
-        "both renderers composite; computed here with numpy"
+        "states: with d the distance from the element's outline moved down by half its elevation e, the shadow's "
+        "full alpha where d <= -e, zero where d >= e, a smoothstep between, its full alpha being "
+        "runtime_renderer.SHADOW_ALPHA from an elevation of runtime_renderer.SHADOW_FULL_FROM up and that times "
+        "e over runtime_renderer.SHADOW_FULL_FROM below it; then composited as both renderers composite; computed "
+        "here with numpy"
     ),
     "primitive": (
         "what a scene, a move or a zero-gradient case is about. A scene about one primitive draws that primitive "
@@ -132,8 +137,8 @@ DEFINITIONS = {
     "elevation": (
         "the scene's one value for a shadow. Its gradient is taken through training_renderer.shadow_of, which gives "
         "the shadow's colour, offset and blur. A finite difference is taken only in an elevation above zero: at "
-        "zero no shadow is drawn and one appears whole just above it, so there the gradient must be exactly zero "
-        "and nothing is differenced"
+        "zero no shadow is drawn and the rule changes formula, so there the gradient must be exactly zero and "
+        "nothing is differenced. Below one unit a shadow fades in, and the elevation's gradient is its alpha's too"
     ),
     "shadow_over_paint_or_under_opacity": (
         "a row of the agreement in whose scene some element with an elevation above zero has an opacity below 1, "
@@ -644,7 +649,7 @@ def _finite_differences(entry: dict[str, Any], scale: float, config: dict[str, A
         if heights is None:
             continue
         # The elevation, through the rule that makes it a shadow. A difference
-        # is taken only above zero: at zero the picture jumps.
+        # is taken only above zero: at zero the rule changes formula.
         elevation = torch.tensor(heights, dtype=torch.float64, requires_grad=True)
         (ours,) = torch.autograd.grad(scalars.lifted(name, elevation), elevation)
         theirs = torch.zeros_like(ours)
@@ -1039,7 +1044,9 @@ def exact_cover(entry: dict[str, Any], scale: float, samples: int) -> Any:
             from core_ultra import runtime_renderer
 
             fall = shadow(element.x, element.y, element.width, element.height, style.corner_radius, style.elevation)
-            image = over(image, (0.0, 0.0, 0.0, runtime_renderer.SHADOW_ALPHA), fall, style.opacity)
+            # The stated rule, written here again: full from one unit up, in proportion below it.
+            full = runtime_renderer.SHADOW_ALPHA * min(style.elevation / runtime_renderer.SHADOW_FULL_FROM, 1.0)
+            image = over(image, (0.0, 0.0, 0.0, full), fall, style.opacity)
         outline = inside(element.x, element.y, element.width, element.height, style.corner_radius)
         image = over(image, style.fill, outline.mean(axis=2), style.opacity)
         if style.border_width > 0:
@@ -1244,6 +1251,8 @@ def check(config: dict[str, Any], doctor_report: dict[str, Any], progress: Progr
         },
         "torch": torch.__version__,
         "training_renderer_stage": training_renderer.STAGE,
+        # Which training renderer was checked: its source file's hash. `render_loss.vouch` asks for it.
+        "training_renderer_sha256": training_renderer.source_sha256(),
         "config": config,
         "config_sha256": hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
         "definitions": {**DEFINITIONS, "scalars": SCALARS},
@@ -1309,6 +1318,9 @@ def _shadow_settings() -> dict[str, Any]:
     return {
         "alpha": training_renderer.SHADOW_ALPHA,
         "runtime_renderer_alpha": runtime_renderer.SHADOW_ALPHA,
+        # The elevation from which a shadow has that alpha; below it, that alpha times the elevation over this.
+        "full_from_elevation": training_renderer.SHADOW_FULL_FROM,
+        "runtime_renderer_full_from_elevation": runtime_renderer.SHADOW_FULL_FROM,
         "colour": "black",
         "offset_in_elevations": [0.0, 0.5],
         "blur_in_elevations": 1.0,
@@ -1397,6 +1409,7 @@ def to_text(record: dict[str, Any]) -> str:
     config, gpu, sections = record["config"], record["apple_gpu_path"], record["sections_passed"]
     lines = [
         f"Training renderer  stage {record['training_renderer_stage']}, PyTorch {record['torch']}",
+        f"                   source SHA-256 {record['training_renderer_sha256']}",
         f"Configuration      {config['name']} version {config['version']}: {len(config['scenes'])} scenes at "
         + ", ".join(f"{scale:g}" for scale in config["scales"])
         + " pixels per viewport unit",
@@ -1474,7 +1487,8 @@ def to_text(record: dict[str, Any]) -> str:
         "",
         f"Text               {text['font']} at {len(text['weights'])} weights, from masks of {text['mask_texels_to_the_em']} texels to the em",
         "                   no gradient, by design: which glyphs, where they sit in their line, the type weight, wrapping",
-        f"Shadow             black at alpha {shadow['alpha']:g}, moved down by half the elevation, with a blur of the elevation",
+        f"Shadow             black at alpha {shadow['alpha']:g} from an elevation of {shadow['full_from_elevation']:g} up and in proportion below it,",
+        "                   moved down by half the elevation, with a blur of the elevation",
         "                   no gradient, by design: an elevation of zero, which casts none",
         "",
         "What the render loss cannot see",

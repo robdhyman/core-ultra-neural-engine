@@ -19,7 +19,8 @@ import pytest
 import torch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v4.json"
+CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v5.json"
+EARLIER_CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v4.json"
 STAGE_ONE_CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v1.json"
 STAGE_TWO_CONFIG = REPO_ROOT / "configs" / "renderer" / "check-v3.json"
 RECTANGLE = "rounded rectangle with fill and opacity"
@@ -125,6 +126,10 @@ def test_the_record_is_tied_to_a_doctor_record_saved_beside_it(run, record, fold
     assert json.loads(doctor_path.read_text())["environment_id"] == record["doctor"]["environment_id"]
     assert f"Doctor record      {doctor_path}" in run.stdout
     assert record["kind"] == "renderer-check" and record["training_renderer_stage"] == 3
+    # Which training renderer was checked: the hash of its source file, which `render_loss.vouch` asks for.
+    assert record["schema_version"] == 4
+    assert record["training_renderer_sha256"] == hashlib.sha256((REPO_ROOT / "src" / "core_ultra" / "training_renderer.py").read_bytes()).hexdigest()
+    assert f"source SHA-256 {record['training_renderer_sha256']}" in run.stdout
     assert record["config"] == json.loads(CONFIG.read_text())
 
 
@@ -349,6 +354,44 @@ def test_an_elevation_is_verified_through_the_rule_and_never_differenced_at_zero
     assert len(moves) == len(record["config"]["scales"]) and all(row["passed"] for row in moves)
 
 
+FADING = "shadow-fading-in"
+
+
+def test_a_scene_whose_elevations_lie_between_zero_and_one_is_checked_where_a_shadow_fades_in(record):
+    """Issue #51: below one unit of elevation a shadow's alpha is 0.24 times
+    the elevation, in both renderers. The check's scene of such elevations:
+    their gradients agree with finite differences, the two renderers agree
+    with each other and with the stated shadow, and the picture says which
+    way an elevation inside the fade should move."""
+    (entry,) = [entry for entry in record["config"]["scenes"] if entry["name"] == FADING]
+    elevations = [item["elevation"] for item in entry["elements"]]
+    assert len(elevations) == 4 and all(0 < elevation < 1 for elevation in elevations)
+    assert entry["primitive"] == "shadow" and not entry.get("on_kinks") and not entry.get("leaves_viewport")
+    rows = [row for row in record["finite_differences"]["rows"] if row["scene"] == FADING and row["attribute"] == "elevation"]
+    assert len(rows) == 2 * len(record["config"]["scales"])
+    assert all(row["passed"] and row["numbers"] == 4 and row["numbers_at_zero"] == 0 and row["largest_gradient"] > 1e-3 for row in rows)
+    agreed = [row for row in record["agreement"]["rows"] if row["scene"] == FADING]
+    assert [row["scale"] for row in agreed] == record["config"]["scales"]
+    for row in agreed:
+        assert row["shadow_over_paint_or_under_opacity"] is False
+        # At its full alpha the shadow of the least elevation here would be 50 levels from the stated one.
+        assert row["runtime_against_exact_cover"]["largest_difference"] < 3
+        assert row["training_against_runtime"]["largest_difference"] < 4
+    for name in ("shadow-fading-in", "shadow-fading-out"):
+        moves = [row for row in record["moves"] if row["name"] == name]
+        assert len(moves) == len(record["config"]["scales"]) and all(row["passed"] for row in moves)
+    assert "fades in" in record["definitions"]["elevation"]
+    assert any("fades in" in limit for limit in record["limits"])
+
+
+def test_the_earlier_configuration_of_this_stage_is_kept_as_it_ran_and_differs_in_the_fades_scene_and_moves_alone():
+    ours, theirs = json.loads(CONFIG.read_text()), json.loads(EARLIER_CONFIG.read_text())
+    assert (ours["version"], theirs["version"], ours["stage"], theirs["stage"]) == (5, 4, 3, 3)
+    assert [entry for entry in ours["scenes"] if entry["name"] != FADING] == theirs["scenes"]
+    assert [entry for entry in ours["moves"] if entry["name"] not in ("shadow-fading-in", "shadow-fading-out")] == theirs["moves"]
+    assert {key: value for key, value in ours.items() if key not in ("version", "about", "scenes", "moves")} == {key: value for key, value in theirs.items() if key not in ("version", "about", "scenes", "moves")}
+
+
 def test_a_shadow_of_no_elevation_has_a_gradient_in_nothing_but_the_alpha_it_does_not_have(record):
     """What tells "nothing to learn" from "nothing drawn": an elevation of
     zero casts no shadow, so where it would fall and how wide have no
@@ -365,6 +408,7 @@ def test_a_shadow_of_no_elevation_has_a_gradient_in_nothing_but_the_alpha_it_doe
 def test_the_record_says_what_a_shadow_is_drawn_from_and_what_the_render_loss_cannot_see(record):
     shadow = record["shadow"]
     assert shadow["alpha"] == shadow["runtime_renderer_alpha"] == 0.24
+    assert shadow["full_from_elevation"] == shadow["runtime_renderer_full_from_elevation"] == 1.0
     assert shadow["offset_in_elevations"] == [0.0, 0.5] and shadow["blur_in_elevations"] == 1.0 and shadow["runtime_renderer_outlines"] == 32
     unseen = record["not_seen_by_the_render_loss"]
     assert {line.split(":")[0] for line in unseen} == {"Drawn, but not as the runtime renderer draws it", "No gradient", "Drawn by neither renderer"}
@@ -438,7 +482,8 @@ def test_the_text_report_shows_the_matrix_the_checks_and_what_is_not_drawn(run):
     assert [line for line in lines if line in (*MATRIX, "together")] == [*MATRIX, "together"]
     assert "Not drawn by this stage, so not compared: nothing; every primitive of the scene schema is drawn" in out
     assert "Inter at 9 weights, from masks of 128 texels to the em" in out
-    assert "black at alpha 0.24, moved down by half the elevation, with a blur of the elevation" in out
+    assert "black at alpha 0.24 from an elevation of 1 up and in proportion below it," in out
+    assert "moved down by half the elevation, with a blur of the elevation" in out
     assert "shadow, on nothing at an opacity of 1" in out and "a shadow over paint or under an opacity below 1 (issue #46)" in out
 
 

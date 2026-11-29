@@ -1215,6 +1215,69 @@ def test_an_elevation_casts_a_black_shadow_moved_down_by_half_of_it_with_a_blur_
     assert set(given) == {"shadow_colour", "shadow_offset", "shadow_blur"}
 
 
+def test_a_shadow_fades_in_below_one_unit_of_elevation_and_is_full_from_there_up():
+    """Issue #51. The alpha is 0.24 times the elevation below one unit and
+    0.24 from one unit up, to the last bit in both float sizes; the offset
+    and the blur are half the elevation and the elevation at any elevation."""
+    assert training_renderer.SHADOW_FULL_FROM == runtime_renderer.SHADOW_FULL_FROM == 1.0
+    heights = [0.005, 0.25, 0.5, 1.0, 1.5, 2.0, 12.0]
+    for dtype in (F64, torch.float32):
+        given = shadow_of(torch.tensor(heights, dtype=dtype))
+        full = torch.tensor(0.24, dtype=dtype).item()
+        assert given["shadow_colour"][:, 3].tolist() == pytest.approx([0.0012, 0.06, 0.12, full, full, full, full], rel=1e-6)
+        assert given["shadow_colour"][3:, 3].tolist() == [full] * 4
+        assert given["shadow_colour"][:, :3].abs().max() == 0
+        assert given["shadow_offset"].tolist() == [[0, torch.tensor(height, dtype=dtype).item() / 2] for height in heights]
+        assert given["shadow_blur"].tolist() == torch.tensor(heights, dtype=dtype).tolist()
+    # The runtime renderer's own full alpha at each of these elevations.
+    assert shadow_of(torch.tensor(heights, dtype=F64))["shadow_colour"][:, 3].tolist() == pytest.approx([runtime_renderer.shadow_alpha(height) for height in heights], rel=1e-12)
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0, 3.5])
+def test_an_elevation_a_hair_above_zero_changes_no_pixel_by_half_a_level(scale):
+    """An elevation of 0.005, as a scene model writes for a true zero: under
+    elements with no fill, where nothing hides a shadow, on nothing and over
+    an opaque page, no channel of any pixel moves by half a level of 255."""
+    page = ([0.0, 0.0, 40.0, 28.0], [0.95, 0.95, 0.92, 1.0], 0.0, 1.0)
+    panels = (([8.3, 4.2, 22.4, 11.6], [0, 0, 0, 0], 3.2, 1.0), ([4.0, 18.0, 30.0, 6.0], [0, 0, 0, 0], 0.0, 1.0))
+    for rows in (panels, (page, *panels)):
+        lifted = [0.0] * (len(rows) - 2) + [0.005, 0.005]
+        flat = draw(cast(*[(*row, 0.0) for row in rows]), VIEWPORT, scale)
+        barely = draw(cast(*[(*row, height) for row, height in zip(rows, lifted)]), VIEWPORT, scale)
+        # Its full alpha is 0.0012, under a third of a level. At its full alpha of 0.24 it was 61 levels.
+        assert 0 < (barely - flat).abs().max().item() * 255 <= 0.5
+
+
+@pytest.mark.parametrize("elevation", [1.0, 1.5, 2.0, 12.0])
+def test_from_one_unit_of_elevation_up_the_shadow_is_the_one_drawn_before_there_was_a_fade(elevation):
+    """Black at alpha 0.24, moved down by half the elevation, with a blur of
+    the elevation, given here as a shadow's own three numbers: the same
+    image, bit for bit."""
+    row = ([8.3, 4.2, 22.4, 11.6], [0.2, 0.4, 0.8, 0.6], 3.2, 0.9)
+    stated = shadowed((row[0], row[2], row[3], [0.0, 0.0, 0.0, 0.24], [0.0, elevation / 2], elevation))
+    before = Elements(stated.box, elements(row).fill, stated.corner_radius, stated.opacity, shadow_colour=stated.shadow_colour, shadow_offset=stated.shadow_offset, shadow_blur=stated.shadow_blur)
+    for scale in (1.0, 2.0):
+        assert torch.equal(draw(cast((*row, elevation)), VIEWPORT, scale), draw(before, VIEWPORT, scale))
+
+
+def test_inside_the_fade_the_picture_pushes_an_elevation_written_above_a_true_zero_down():
+    """What the render loss needed (issue #18): a see-through panel whose
+    true elevation is zero, written at 0.005, costs next to nothing; written
+    at half a unit it costs, and the gradient says lower it."""
+    page, panel = ([0.0, 0.0, 40.0, 28.0], [0.95, 0.95, 0.92, 1.0], 0.0, 1.0), ([8.3, 4.2, 22.4, 11.6], [0, 0, 0, 0], 3.2, 1.0)
+    plain = elements(page, panel)
+    given = lambda elevation: Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, **shadow_of(torch.stack([torch.zeros((), dtype=F64), elevation])))  # noqa: E731
+    target = draw(given(torch.tensor(0.0, dtype=F64)), VIEWPORT)
+    cost = {}
+    for height in (0.005, 0.5):
+        elevation = torch.tensor(height, dtype=F64, requires_grad=True)
+        loss = render_loss(given(elevation), target)
+        (pull,) = torch.autograd.grad(loss, elevation)
+        cost[height] = loss.item()
+        assert pull.item() > 0
+    assert 0 < cost[0.005] < cost[0.5] / 50 and cost[0.5] > 1e-4
+
+
 @pytest.mark.parametrize("scale", [1.0, 2.0, 3.5])
 @pytest.mark.parametrize("radius", [0.0, 2.0, 6.0])
 @pytest.mark.parametrize("elevation", [2.0, 4.0, 12.0])
@@ -1353,15 +1416,17 @@ def test_a_shadows_side_exactly_on_a_pixels_centre_has_its_gradient():
 
 
 @pytest.mark.parametrize("scale", [1.0, 2.0])
-def test_an_elevations_gradient_agrees_with_finite_differences_through_the_rule(scale):
+@pytest.mark.parametrize("heights", [[3.3, 1.7, 6.4], [0.37, 0.83, 0.16]], ids=["full", "fading in"])
+def test_an_elevations_gradient_agrees_with_finite_differences_through_the_rule(scale, heights):
     """What a scene model gives is the elevation: its gradient is the
-    offset's and the blur's, through `shadow_of`."""
+    offset's and the blur's, through `shadow_of`, and below one unit the
+    alpha's too."""
     rows = [(row[0], [0, 0, 0, 0], row[1], row[2]) for row in SHADOWED]
     plain = elements(*rows)
     given = lambda elevation: Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, **shadow_of(elevation))  # noqa: E731
     target = draw(given(torch.tensor([4.1, 2.2, 7.3], dtype=F64)), VIEWPORT, scale)
     scalar = lambda tensors: ((draw(given(tensors[0]), VIEWPORT, scale) - target) ** 2).sum()  # noqa: E731
-    elevation = torch.tensor([3.3, 1.7, 6.4], dtype=F64, requires_grad=True)
+    elevation = torch.tensor(heights, dtype=F64, requires_grad=True)
     (ours,) = torch.autograd.grad(scalar([elevation]), elevation)
     (theirs,) = central_differences(scalar, [elevation])
     assert theirs.abs().min() > 1e-3
@@ -1369,9 +1434,9 @@ def test_an_elevations_gradient_agrees_with_finite_differences_through_the_rule(
 
 
 def test_an_elevation_of_zero_casts_nothing_and_has_no_gradient():
-    """A stated limit: no shadow is drawn at zero or below it and a whole one
-    just above, so the picture cannot say that an elevation of zero should
-    rise. The number is in the computation, and its gradient is zero."""
+    """A stated limit: no shadow is drawn at zero or below it, so the picture
+    cannot say that an elevation of zero should rise. The number is in the
+    computation, and its gradient is zero."""
     plain = elements(([8.4, 6.3, 20.6, 12.2], [0, 0, 0, 0], 3.2, 0.9))
     given = lambda elevation: Elements(plain.box, plain.fill, plain.corner_radius, plain.opacity, **shadow_of(elevation))  # noqa: E731
     target = draw(given(torch.tensor([4.0], dtype=F64)), VIEWPORT)
@@ -1379,8 +1444,12 @@ def test_an_elevation_of_zero_casts_nothing_and_has_no_gradient():
         elevation = torch.tensor([height], dtype=F64, requires_grad=True)
         assert state(render_loss(given(elevation), target), elevation) == expected, height
     assert draw(given(torch.tensor([0.0], dtype=F64)), VIEWPORT).abs().max() == 0
-    # Just above zero: the whole shadow, under the element.
-    assert draw(given(torch.tensor([1e-9], dtype=F64)), VIEWPORT)[12, 18, 3].item() == pytest.approx(0.9 * runtime_renderer.SHADOW_ALPHA)
+    # Just above zero: next to nothing, where there was a whole shadow under the element before the fade.
+    assert 0 < draw(given(torch.tensor([1e-9], dtype=F64)), VIEWPORT)[12, 18, 3].item() < 1e-9
+    # At one unit exactly the shadow is the full one, and its alpha has the gradient of a full shadow: none.
+    one = torch.tensor([1.0], dtype=F64, requires_grad=True)
+    (pull,) = torch.autograd.grad(shadow_of(one)["shadow_colour"].sum(), one)
+    assert pull.item() == 0.0
 
 
 SHADOW_MOVES = {
@@ -1574,7 +1643,7 @@ def test_the_limits_of_text_are_written_down():
 
 def test_the_limits_of_a_shadow_are_written_down():
     limits = " ".join(training_renderer.LIMITS)
-    for stated in ("elevation at or below zero casts no shadow and receives no gradient", "blur is used from zero up", "taken along the direction to the outline's nearest point", "45 degrees", "not pulled toward it", "pays for a shadow"):
+    for stated in ("elevation at or below zero casts no shadow and receives no gradient", "fades in", "one-sided at one unit", "blur is used from zero up", "taken along the direction to the outline's nearest point", "45 degrees", "not pulled toward it", "pays for a shadow"):
         assert stated in limits, stated
 
 

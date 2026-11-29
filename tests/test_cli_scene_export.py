@@ -231,7 +231,8 @@ def test_elevation_is_a_shadow_filter_written_from_the_scenes_value(records, exp
             shadow = filters[reference[5:-1]]
             used.add(reference[5:-1])
             # The runtime renderer's shadow: the outline moved down by half the
-            # elevation, black at alpha 0.24, fading over two elevations.
+            # elevation, black at alpha 0.24, fading over two elevations. A
+            # visual preset's elevation is 2 or more, where the alpha is full.
             assert number(shadow.find(f"{SVG}feGaussianBlur").get("stdDeviation")) == elevation / 2
             assert number(shadow.find(f"{SVG}feOffset").get("dy")) == elevation / 2
             assert float(shadow.find(f"{SVG}feOffset").get("dx", "0")) == 0
@@ -561,6 +562,33 @@ def test_elevations_that_are_written_alike_share_one_filter(records, tmp_path):
     assert len(ids) == len(set(ids))
     groups = groups_of(root)
     assert groups[lifted[0]["id"]].find(f"{SVG}rect").get("filter") == groups[lifted[1]["id"]].find(f"{SVG}rect").get("filter")
+
+
+def test_below_one_unit_of_elevation_a_shadow_filter_fades_in_as_the_runtime_renderers_shadow_does(records, tmp_path):
+    """Issue #51: the flood's opacity is 0.24 from an elevation of 1 up and
+    0.24 times the elevation below it; the blur and the offset are half the
+    elevation at any elevation."""
+    scene = copy.deepcopy(scene_of(next(item for item in records if item["diagnostics"]["visual_preset"] == "night-teal")))
+    lifted = [element for element in scene["elements"] if element["style"]["elevation"] > 0]
+    assert len(lifted) >= 2
+    flat = next(element for element in scene["elements"] if element["style"]["elevation"] == 0)
+    wanted = {lifted[0]["id"]: (0.5, "0.12"), lifted[1]["id"]: (1.0, "0.24"), flat["id"]: (0.005, "0.0012")}
+    for element in (lifted[0], lifted[1], flat):
+        element["style"]["elevation"] = wanted[element["id"]][0]
+    path = tmp_path / "scene.json"
+    path.write_text(json.dumps(scene))
+    result = run_cli("scene", "export", path, "--out", tmp_path / "scene.svg")
+    assert result.returncode == 0, result.stderr
+    root = ET.fromstring((tmp_path / "scene.svg").read_bytes())
+    filters = {node.get("id"): node for node in root.iter(f"{SVG}filter")}
+    groups = groups_of(root)
+    for identity, (elevation, opacity) in wanted.items():
+        shadow = filters[groups[identity].find(f"{SVG}rect").get("filter")[5:-1]]
+        assert shadow.find(f"{SVG}feFlood").get("flood-opacity") == opacity
+        assert number(shadow.find(f"{SVG}feGaussianBlur").get("stdDeviation")) == number(shadow.find(f"{SVG}feOffset").get("dy")) == elevation / 2
+    # Every other elevation of the scene is a visual preset's, of 2 or more: the full alpha, written as before.
+    others = {node.find(f"{SVG}feFlood").get("flood-opacity") for name, node in filters.items() if number(node.find(f"{SVG}feOffset").get("dy")) >= 1}
+    assert others <= {"0.24"}
 
 
 def test_a_weight_between_hundreds_is_written_as_the_weight_the_runtime_renderer_draws(records, tmp_path):

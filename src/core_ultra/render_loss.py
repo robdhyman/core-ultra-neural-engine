@@ -54,18 +54,13 @@ Further relaxations and limits, each also in `RELAXATIONS`:
 - The training renderer's own limits hold (`training_renderer.LIMITS`): an
   element is pulled toward its target only from pixels where the two pictures
   differ, a text along its line only from about a stroke's width.
-- An element's shadow is the one its elevation casts
-  (`training_renderer.shadow_of`), on both sides, but for one relaxation: **a
-  shadow fades in.** Both renderers draw a shadow at its full alpha for any
-  elevation above zero, so a scene's picture jumps at zero: an elevation of
-  0.005 puts a black copy of the element's shape, at alpha 0.24, under it.
-  A scene model writes such elevations for about half the elements whose
-  true elevation is zero. Here a shadow's alpha is multiplied by its
-  elevation over `SHADOW_FULL_FROM`, at most 1, so an elevation a hair above
-  zero draws next to nothing and the picture pushes it down. From
-  `SHADOW_FULL_FROM` up the shadow is the renderer's own. A true scene must
-  hold no elevation between zero and `SHADOW_FULL_FROM`, so that its picture
-  is the training renderer's; one that does is refused (`NotDrawable`).
+- An element's shadow is the one its elevation casts in the training
+  renderer (`training_renderer.shadow_of`), on both sides, as it is. That
+  shadow fades in below one unit of elevation, in both renderers (issue
+  #51), so an elevation a hair above zero, as a scene model writes for about
+  half the elements whose true elevation is zero, draws next to nothing and
+  the picture pushes it down. Until issue #51 the fade was a relaxation of
+  this loss alone.
 - An elevation at or below zero casts no shadow and receives no gradient
   from the picture: the picture cannot say that a shadow should appear, and
   the structure loss has to lift the element first.
@@ -75,8 +70,11 @@ Further relaxations and limits, each also in `RELAXATIONS`:
 
 Only a checked renderer. `vouch` reads a `renderer check` record and refuses
 unless the check passed, is of the stage of the training renderer that is
-loaded, verified every cell of every primitive drawn here, and ran at the
-scale asked for. `training.run` calls it before a step is taken.
+loaded and of its source file as it is (`training_renderer.source_sha256`),
+verified every cell of every primitive drawn here, and ran at the scale asked
+for. `training.run` calls it before a step is taken. A record written before
+the training renderer's file last changed does not vouch: the check is run
+again and a new version of the training configuration names its record.
 """
 
 from __future__ import annotations
@@ -100,11 +98,6 @@ READS = ("bound_box", "bound_style", "slot_presence", "slot_box", "slot_style")
 # A slot that was given no structural element is drawn only from this presence
 # probability up: below it, it cannot change a pixel by half a level of 255.
 PHANTOM_LEAST = 1 / 510
-# The elevation, in viewport units, from which a shadow is drawn at the alpha
-# the training renderer gives it. Below it the alpha is multiplied by the
-# elevation over this. It is under the least elevation a visual preset has,
-# which is 2, so no true scene's picture is changed.
-SHADOW_FULL_FROM = 1.0
 
 RELAXATIONS = (
     "Presence enters the picture as an opacity multiplier: a slot's presence probability, the sigmoid of its score, "
@@ -120,12 +113,8 @@ RELAXATIONS = (
     "from the picture.",
     "A text is drawn in the true scene's type weight, with the text the application supplied. The type weight "
     "receives no gradient from the picture.",
-    "An element's shadow is the one its elevation casts, but it fades in: its alpha is multiplied by the elevation "
-    f"over {SHADOW_FULL_FROM:g} viewport units, at most 1. Both renderers draw a shadow at its full alpha for any elevation "
-    "above zero, so an elevation written a hair above a true zero would otherwise show as a shadow the picture has "
-    "no gradient to remove. A true scene with an elevation between zero and that bound is refused.",
-    "An elevation at or below zero casts no shadow and receives no gradient from the picture; the structure loss "
-    "has to lift the element first.",
+    "An element's shadow is the one its elevation casts in the training renderer. An elevation at or below zero "
+    "casts no shadow and receives no gradient from the picture; the structure loss has to lift the element first.",
     "Pixel weights come from the true scene's boxes and carry no gradient. A shadow falls outside its element's "
     "box and has no region of its own.",
 )
@@ -153,8 +142,10 @@ def vouch(check: Any, scale: float) -> dict[str, Any]:
 
     A stage of the training renderer is used in training only after its
     checks pass: the record must be a passed check of the stage that is loaded
-    now, with every cell of every primitive in `DRAWS` verified, run at
-    `scale`.
+    now and of its source file as it is now, with every cell of every
+    primitive in `DRAWS` verified, run at `scale`. The source is told by its
+    hash, so a record of a check made before the file changed does not vouch,
+    whatever changed: what is drawn, or a comment.
     """
     if not isinstance(check, Mapping) or check.get("kind") != "renderer-check":
         raise CheckError(["it is not a renderer check record"])
@@ -164,6 +155,14 @@ def vouch(check: Any, scale: float) -> dict[str, Any]:
     stage = check.get("training_renderer_stage")
     if stage != training_renderer.STAGE:
         problems.append(f"it checked stage {stage!r} of the training renderer; the training renderer loaded is at stage {training_renderer.STAGE}")
+    source, loaded = check.get("training_renderer_sha256"), training_renderer.source_sha256()
+    if source is None:
+        problems.append(
+            "it does not say which source of the training renderer it checked, as a record written before issue #51 does not; "
+            f"the source file loaded has SHA-256 {loaded}"
+        )
+    elif source != loaded:
+        problems.append(f"it checked a training renderer whose source file has SHA-256 {source}; the one loaded has {loaded}")
     rows = {row.get("primitive"): row for row in check.get("support_matrix") or [] if isinstance(row, Mapping)}
     for primitive in DRAWS:
         row = rows.get(primitive)
@@ -181,6 +180,7 @@ def vouch(check: Any, scale: float) -> dict[str, Any]:
     return {
         "created_at": check.get("created_at"),
         "training_renderer_stage": stage,
+        "training_renderer_sha256": source,
         "configuration": {"name": check["config"].get("name"), "version": check["config"].get("version"), "sha256": check.get("config_sha256")},
         "scales_checked": list(scales),
         "environment_id": (check.get("doctor") or {}).get("environment_id"),
@@ -367,16 +367,8 @@ class RenderLoss:
             text_colour=colour["text_colour"],
             type_size=number["type_size"],
             text=tuple(self._text(supplied) for supplied in texts),
-            **self._shadow(number["elevation"]),
+            **training_renderer.shadow_of(number["elevation"]),
         )
-
-    @staticmethod
-    def _shadow(elevation: Tensor) -> dict[str, Tensor]:
-        """The shadow each elevation casts, as the training renderer's three
-        fields, its alpha faded in below `SHADOW_FULL_FROM`."""
-        shadow = training_renderer.shadow_of(elevation)
-        shadow["shadow_colour"] = shadow["shadow_colour"] * (elevation / SHADOW_FULL_FROM).clamp(0, 1).unsqueeze(-1)
-        return shadow
 
     def _draw(self, record: int, elements: training_renderer.Elements) -> Tensor:
         return training_renderer.draw(elements, self._frames[record].viewport, self.scale)
@@ -387,12 +379,6 @@ class RenderLoss:
         item = self._frames[record]
         box = torch.cat([self._target["bound_box"][record], self._target["structural_box"][record]])[item.source]
         style = torch.cat([self._target["bound_style"][record], self._target["structural_style"][record]])[item.source]
-        elevation = style[:, _COLOURS + scene_schema.NUMBER_FIELDS.index("elevation")] * scene_model.STYLE_SCALE["elevation"]
-        if bool(((elevation > 0) & (elevation < SHADOW_FULL_FROM)).any()):
-            raise NotDrawable(
-                f"record {record} holds a true elevation between zero and {SHADOW_FULL_FROM:g}, where the render loss fades a shadow in: "
-                "its picture would not be the training renderer's"
-            )
         return self._elements(record, box, style, None, item.texts)
 
     def predicted_elements(self, output: Mapping[str, Tensor], slot_of: Tensor, position: int, record: int) -> training_renderer.Elements:
