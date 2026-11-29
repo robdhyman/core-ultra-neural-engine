@@ -31,7 +31,7 @@ A scene holds one number for a shadow, the elevation. The app's rule makes it a 
 
 ## What it found: the app's own shadows are not the ones it states
 
-This is the one thing that is yours, and it is [issue #46](https://github.com/robdhyman/core-ultra-neural-engine/issues/46).
+This was the one thing that was yours, and it is [issue #46](https://github.com/robdhyman/core-ultra-neural-engine/issues/46).
 
 The runtime renderer draws a shadow as 32 very faint layers, one over the other, into a picture that holds 256 levels a channel. Each layer changes a pixel by a fraction of a level, and the picture rounds that 32 times. On nothing the roundings cancel. Over a page they do not: the shadow comes out lighter or darker than stated, over its whole area. On a dark page most of it is lost.
 
@@ -76,4 +76,4 @@ Each is recorded with its reason under "Decisions" in the S3 record.
 
 ## What is yours
 
-The pull request for #14, to review and merge. And one decision, which I put to you in a form: when #46 is fixed.
+The pull request for #14, to review and merge. The one decision is made: asked in a form on 2026-11-29, you chose to have #46 fixed now, in its own pull request, before #20 trains on the full dataset. It is a comment on the issue.

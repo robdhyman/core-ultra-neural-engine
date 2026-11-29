@@ -11,13 +11,13 @@ The spec has six milestones and 23 work issues, and five issues were added: #32 
 | Milestone | What it delivers | Issues | Status |
 | --- | --- | --- | --- |
 | S0, environment and measurement | Proof that this Mac can train the planned network | #2, #3 | **Done** |
-| S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37, #40, #41, #46 | **Done**, but for #46, a shadow fault found on 2026-11-28, which waits on Rob |
+| S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37, #40, #41, #46 | **Done**, but for #46, a shadow fault found on 2026-11-28. Rob chose on 2026-11-29 to have it fixed now. It can start |
 | S2, generator and pilot | Design system, training data, a pilot gallery, the full dataset | #6 to #11, #32 | **Done** |
 | S3, training renderer | A second renderer the network can learn through | #12 to #14 | **Done** |
 | S4, structure-only baseline | The first trained network, and the baseline result | #15 to #17, #19, #20 | **Started.** 1 of 5 done. #16 can start now |
 | S5, comparison | The second training method, the hand-written test set, the report | #18, #21 to #24 | Not started. #18 and #22 can start now |
 
-Counted by issue: 18 done, 9 not started, and one, #46, found on 2026-11-28 and waiting on Rob's decision. One network has been trained, on the tiny dataset of 82 examples and on nothing else.
+Counted by issue: 18 done, 10 not started. One network has been trained, on the tiny dataset of 82 examples and on nothing else.
 
 ## The map
 
@@ -40,7 +40,7 @@ flowchart TD
         i37["#37 Rounded corners drawn exactly"]:::done
         i40["#40 Thin borders drawn exactly"]:::done
         i41["#41 Text drawn exactly"]:::done
-        i46["#46 Shadows drawn as stated"]:::rob
+        i46["#46 Shadows drawn as stated"]:::ready
     end
     subgraph S2["S2 Generator and pilot"]
         i6["#6 Design source and presets"]:::done
@@ -79,7 +79,7 @@ flowchart TD
     i37 --> i40 --> i11
     i37 --> i41 --> i11
     i4 --> i12 --> i13 --> i14
-    i14 --> i46
+    i14 --> i46 --> i20
     i5 --> i13
     i3 --> i15
     i7 --> i15 --> i16 --> i17 --> i19
@@ -93,7 +93,7 @@ flowchart TD
     i21 --> i24
 ```
 
-Green is done. Blue can start now. Grey is waiting on something. Pink is a decision only Rob can make. #46 is a fault of the runtime renderer that #14 found; nothing waits on it.
+Green is done. Blue can start now. Grey is waiting on something. Pink is a decision only Rob can make. #46 is a fault of the runtime renderer that #14 found; Rob chose to have it fixed before the first full training run.
 
 ## Done
 
@@ -124,9 +124,10 @@ The data side is finished, and the first network exists and can learn. What is r
 
 1. **#16, D, Neural Scene in the scene session.** Ready now, and the head of the longest chain. The network's output becomes a scene that is validated and drawn, so a person can see what it wrote for the first time.
 2. **#18, the render loss on the tiny set.** Ready now: it needed #12 and #15. The picture-based training method, proven on the same 82 examples, and the first measurement of what a picture-based step costs. With #14 done it can draw every primitive, shadows included.
-3. **#22, the hand-authored evaluation set.** Ready now.
+3. **#46, the runtime renderer's shadow.** Ready now, in its own pull request. It writes every dataset's image hashes again, the full dataset's included, so it lands before #20 trains on that dataset.
+4. **#22, the hand-authored evaluation set.** Ready now.
 
-#20, the first full training run, has the dataset it needs. It waits on #19 alone, and through it on #16, #17 and #18.
+#20, the first full training run, has the dataset it needs. It waits on #19, and through it on #16, #17 and #18, and on #46, which writes that dataset's image hashes again.
 
 ## Later
 
@@ -140,7 +141,7 @@ The data side is finished, and the first network exists and can learn. What is r
 | #10 | Do the pilot examples look coherent enough to scale? **Decided: go, on 2026-11-27.** | Nothing now |
 | #23 | Is the hand-authored evaluation set acceptable? | #24 (the comparison report) |
 | #40, #41 | Are the thin-border and text faults fixed, and when? **Decided on 2026-11-28: at once, before the full dataset is frozen. Done the same day.** | Nothing now |
-| #46 | When is the runtime renderer's shadow fixed: before the first full training run (#20) ties a checkpoint to the dataset's manifest, after the report, or not at all? A fix writes every image hash of the full dataset again, and that dataset is frozen. Asked on 2026-11-28 | Nothing waits on it. It costs more after #20 has run |
+| #46 | When is the runtime renderer's shadow fixed: before the first full training run (#20) ties a checkpoint to the dataset's manifest, after the report, or not at all? A fix writes every image hash of the full dataset again, and that dataset is frozen. **Decided on 2026-11-29: now, in its own pull request, before #20.** | #20 holds its run on the full dataset until the fix merges |
 
 ## The longest chains
 
@@ -190,4 +191,4 @@ These come from the S1 and S2 records and are not yet assigned beyond what is no
 - **The network's type weight gets no signal from the picture-based loss.** A weight picks one of nine pictures of the text. Only the structure loss teaches it.
 - **An elevation of zero gets no signal from the picture-based loss either.** No shadow is drawn at zero and nothing in the picture says one should be, so only the structure loss can lift an element. Once above zero, the picture refines it. #18 should expect this.
 - **The scale that training draws its pictures at is not chosen**, and everything in S3 was measured at one and two pixels per unit. Drawn smaller, a shadow's corner and small text are both further from what the app draws: at a quarter of a pixel per unit an elevation of 2 is a blur of half a pixel, and a square corner of its shadow is up to 10 levels of 255 off. Whoever chooses the scale in #18 should read the table in the S3 record.
-- **The app's own shadows are not yet the ones it states** (#46). Every picture of fidelity that `evaluate` (#17) reports is drawn by the runtime renderer on both sides, so the fault favours neither arm; it makes a wrong elevation cost less than it should, most in `night-teal`.
+- **The app's own shadows are not yet the ones it states** (#46), until the fix Rob chose on 2026-11-29 merges. Every picture of fidelity that `evaluate` (#17) reports is drawn by the runtime renderer on both sides, so the fault favours neither arm; it makes a wrong elevation cost less than it should, most in `night-teal`.
