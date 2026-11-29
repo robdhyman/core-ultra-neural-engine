@@ -1,15 +1,15 @@
 {
   "kind": "generation-measurement",
   "schema_version": 1,
-  "created_at": "2026-11-29T01:30:10Z",
+  "created_at": "2026-11-29T02:15:44Z",
   "project": {
     "name": "core-ultra",
     "version": "0.0.1"
   },
   "doctor": {
     "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
-    "sha256": "b561483092333bd79c133c5422cfcee58a4a744c799d53c3eb47aba9f1a65f17",
-    "record": "doctor/20261129T012933Z-6b5d299af418.json"
+    "sha256": "6a65577cbfd2afd0bd257dacde88e65df78ab6d3bbbbac5e985322787ee9d5e9",
+    "record": "doctor/20261129T021505Z-6b5d299af418.json"
   },
   "command": "core-ultra data generate --config <configuration> --out <a new folder>",
   "configuration": {
@@ -29,7 +29,7 @@
     "application_states": 180,
     "rejected": 0,
     "stress_tests": 20,
-    "manifest_sha256": "e8eb0a372e602c7fde8afbf0dcfb56c649c665b4b653d672472c9bd987c3c839"
+    "manifest_sha256": "781d24f71efd4435a6025fdfb0d7ab120ddf3bfe57b39ec95f6b31e3155838ff"
   },
   "definitions": {
     "time": "Wall-clock seconds from starting `core-ultra data generate` as a process of its own to its exit, writing a dataset that did not exist into a new folder: Python and Qt starting, the scripted sessions, the reference layout, the validators, viewport fitting, drawing and encoding every image, writing every file, the stress-test set and the manifest.",
@@ -44,80 +44,80 @@
   ],
   "conditions": [
     {
-      "memory_available_bytes": 5047779328,
-      "swap_used_bytes": 2592997376,
+      "memory_available_bytes": 6196609024,
+      "swap_used_bytes": 3798532096,
       "power_source": "AC Power",
       "low_power_mode": false
     },
     {
-      "memory_available_bytes": 4003069952,
-      "swap_used_bytes": 2592997376,
+      "memory_available_bytes": 6203752448,
+      "swap_used_bytes": 3798532096,
       "power_source": "AC Power",
       "low_power_mode": false
     },
     {
-      "memory_available_bytes": 4616634368,
-      "swap_used_bytes": 2592997376,
+      "memory_available_bytes": 6201802752,
+      "swap_used_bytes": 3798532096,
       "power_source": "AC Power",
       "low_power_mode": false
     }
   ],
   "runs": [
     {
-      "seconds": 11.626741667278111,
+      "seconds": 12.555253167171031,
       "processor_seconds": {
-        "user": 10.913043,
-        "system": 2.232996
+        "user": 12.281304,
+        "system": 1.548561
       },
-      "peak_resident_bytes": 163741696,
-      "manifest_sha256": "e8eb0a372e602c7fde8afbf0dcfb56c649c665b4b653d672472c9bd987c3c839"
+      "peak_resident_bytes": 230162432,
+      "manifest_sha256": "781d24f71efd4435a6025fdfb0d7ab120ddf3bfe57b39ec95f6b31e3155838ff"
     },
     {
-      "seconds": 11.464334874879569,
+      "seconds": 12.42435675021261,
       "processor_seconds": {
-        "user": 10.824915,
-        "system": 2.184932
+        "user": 12.205987,
+        "system": 1.500378
       },
-      "peak_resident_bytes": 173441024,
-      "manifest_sha256": "e8eb0a372e602c7fde8afbf0dcfb56c649c665b4b653d672472c9bd987c3c839"
+      "peak_resident_bytes": 229441536,
+      "manifest_sha256": "781d24f71efd4435a6025fdfb0d7ab120ddf3bfe57b39ec95f6b31e3155838ff"
     },
     {
-      "seconds": 11.574376583099365,
+      "seconds": 12.394091750029474,
       "processor_seconds": {
-        "user": 10.90264,
-        "system": 2.324622
+        "user": 12.172891,
+        "system": 1.493309
       },
-      "peak_resident_bytes": 175210496,
-      "manifest_sha256": "e8eb0a372e602c7fde8afbf0dcfb56c649c665b4b653d672472c9bd987c3c839"
+      "peak_resident_bytes": 229261312,
+      "manifest_sha256": "781d24f71efd4435a6025fdfb0d7ab120ddf3bfe57b39ec95f6b31e3155838ff"
     }
   ],
   "runs_wrote_the_same_manifest": true,
   "time": {
     "seconds": {
-      "median": 11.574376583099365,
-      "least": 11.464334874879569,
-      "most": 11.626741667278111
+      "median": 12.42435675021261,
+      "least": 12.394091750029474,
+      "most": 12.555253167171031
     },
-    "seconds_per_example": 0.02431591719138522,
-    "examples_per_second": 41.12532511643384
+    "seconds_per_example": 0.026101589811371027,
+    "examples_per_second": 38.311842582261214
   },
-  "peak_resident_bytes": 175210496,
+  "peak_resident_bytes": 230162432,
   "disk": {
     "bytes": {
       "records": 18311129,
-      "images": 14839976,
-      "stress": 1123216,
+      "images": 14842803,
+      "stress": 1123074,
       "manifest": 396416,
       "config": 15063,
-      "total": 34685800
+      "total": 34688485
     },
     "allocated_bytes": {
       "records": 19292160,
-      "images": 15814656,
+      "images": 15818752,
       "stress": 1183744,
       "manifest": 397312,
       "config": 16384,
-      "total": 36704256
+      "total": 36708352
     },
     "files": {
       "records": 476,
@@ -129,29 +129,29 @@
     },
     "per_example": {
       "record_bytes": 38468.758403361346,
-      "image_bytes": 31176.420168067227,
+      "image_bytes": 31182.35924369748,
       "manifest_bytes": 832.8067226890756,
-      "bytes": 70477.98529411765,
-      "allocated_bytes": 74588.50420168067
+      "bytes": 70483.9243697479,
+      "allocated_bytes": 74597.10924369747
     }
   },
   "projections": {
     "basis": "The measured seconds per example and bytes per example multiplied by the number of examples, plus the stress-test set and the configuration once. Arithmetic on this measurement, not a measurement: no dataset of these sizes was generated, and a larger one has other scenarios and content.",
     "examples": {
       "5000": {
-        "seconds": 121.5795859569261,
-        "bytes": 353528205.47058827,
-        "allocated_bytes": 374142649.00840336
+        "seconds": 130.50794905685513,
+        "bytes": 353557758.8487395,
+        "allocated_bytes": 374185674.2184874
       },
       "10000": {
-        "seconds": 243.1591719138522,
-        "bytes": 705918131.9411765,
-        "allocated_bytes": 747085170.0168067
+        "seconds": 261.01589811371025,
+        "bytes": 705977380.697479,
+        "allocated_bytes": 747171220.4369748
       },
       "20000": {
-        "seconds": 486.3183438277044,
-        "bytes": 1410697984.882353,
-        "allocated_bytes": 1492970212.0336134
+        "seconds": 522.0317962274205,
+        "bytes": 1410816624.394958,
+        "allocated_bytes": 1493142312.8739495
       }
     }
   }

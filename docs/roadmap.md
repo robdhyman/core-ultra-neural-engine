@@ -6,18 +6,18 @@ This roadmap gives order, not dates. The spec makes no time estimate that is not
 
 ## Where things stand
 
-The spec has six milestones and 23 work issues, and three issues were added: #32 on 2026-11-26, #37 on 2026-11-27 and #40 on 2026-11-28. It ends in one document: a report on whether teaching the network with pictures as well as with scene data makes it better on layouts it has never seen.
+The spec has six milestones and 23 work issues, and four issues were added: #32 on 2026-11-26, #37 on 2026-11-27, and #40 and #41 on 2026-11-28. It ends in one document: a report on whether teaching the network with pictures as well as with scene data makes it better on layouts it has never seen.
 
 | Milestone | What it delivers | Issues | Status |
 | --- | --- | --- | --- |
 | S0, environment and measurement | Proof that this Mac can train the planned network | #2, #3 | **Done** |
-| S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37, #40 | **Done** |
+| S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37, #40, #41 | **Done** |
 | S2, generator and pilot | Design system, training data, a pilot gallery, the full dataset | #6 to #11, #32 | **Started.** 5 of 7 done. #10 waits on Rob |
 | S3, training renderer | A second renderer the network can learn through | #12 to #14 | **Started.** 1 of 3 done. #13 can start now |
 | S4, structure-only baseline | The first trained network, and the baseline result | #15 to #17, #19, #20 | Not started. #15 can start now |
 | S5, comparison | The second training method, the hand-written test set, the report | #18, #21 to #24 | Not started. #22 can start now |
 
-Counted by issue: 12 done, 14 not started. No network has been trained yet.
+Counted by issue: 13 done, 14 not started. No network has been trained yet.
 
 ## The map
 
@@ -39,6 +39,7 @@ flowchart TD
         i5["#5 Full document workspace"]:::done
         i37["#37 Rounded corners drawn exactly"]:::done
         i40["#40 Thin borders drawn exactly"]:::done
+        i41["#41 Text drawn exactly"]:::done
     end
     subgraph S2["S2 Generator and pilot"]
         i6["#6 Design source and presets"]:::done
@@ -75,6 +76,7 @@ flowchart TD
     i5 --> i32 --> i10
     i12 --> i37 --> i11
     i37 --> i40 --> i11
+    i37 --> i41 --> i11
     i4 --> i12 --> i13 --> i14
     i5 --> i13
     i3 --> i15
@@ -106,7 +108,8 @@ Green is done. Blue can start now. Grey is waiting on something. Pink is a decis
 | #9 | The pilot: 476 examples from 32 sessions, with each of the eight layout families in each of the four presets, none rejected and no coverage gap. `data gallery` builds a local review page from it: every picture labelled, a coverage summary, and the rejected screens and the stress-test set shown apart. `measure generation` measured 22 ms and 69 KiB an example | [S2 record so far](../records/milestones/S2.md), [hand-off note](../.scratch/pilot-gallery/handoff-pilot-gallery.md) |
 | #12 | The training renderer, stage 1: a second renderer, in PyTorch, that draws rounded rectangles so that a picture-based loss can teach the network. `renderer check` proves its learning signal: right against a slow independent calculation for all seven of its numbers, the same on the Mac's GPU as on its CPU, and zero only where it should be. It also found that the runtime renderer draws rounded corners slightly off, which is [#37](https://github.com/robdhyman/core-ultra-neural-engine/issues/37). Borders, text and shadows are not drawn yet | [S3 record so far](../records/milestones/S3.md) |
 | #37 | The runtime renderer's rounded corners, which #12 found up to 31 levels of 255 off, are now within 3 of the share of each pixel the corner covers, and a border's corner is no longer cut off. Qt was drawing each corner as a few straight pieces. Every reference image changed, so the pilot and families datasets, the gallery and the design sheet were written again before the full dataset exists | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-corners/handoff-runtime-corners.md) |
-| #40 | A border thin enough that both its edges cross one pixel, about a pixel and a half or less, was filled too full by the runtime renderer: up to 21 levels of 255 on the corners of a one-pixel border, and far more below a pixel. #13 found it. It is now within 5 levels of the share of each pixel the border covers. Every reference image changed again, by a few pixels each at one pixel per unit, so the pilot and families datasets, the gallery and the design sheet were written again before the full dataset is frozen | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-border-ring/handoff-thin-border.md) |
+| #40 | A border thin enough that both its edges cross one pixel, about a pixel and a half or less, was filled too full by the runtime renderer: up to 21 levels of 255 on the corners of a one-pixel border, and far more below a pixel. #13 found it. It is now within 5 levels of the share of each pixel the border covers. Every reference image changed again, so the pilot and families datasets, the gallery and the design sheet were written again, with #41, before the full dataset is frozen | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-border-ring/handoff-thin-border.md) |
+| #41 | The runtime renderer's text was up to 96 levels of 255 from the share of each pixel its glyphs cover, on about 1.3% of a screen's pixels: the font's contours overlap and Qt filled a pixel two of them cross too full, and it drew each curve as a few straight pieces. #13 found it. A line's outline is now kept as chords with the overlaps removed, and text is within 5 levels. No width, height or position of any text changed. Fixed in the same pull request as #40, so the datasets, the gallery and the design sheet were written once for both. A draw takes about 1 ms longer and generation about a fifth longer | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-border-ring/handoff-thin-border.md) |
 
 ## Next
 
