@@ -1,6 +1,6 @@
 # Hand-off: a shadow fades in (issue #51)
 
-Written 2026-11-29 by the session that did issue #51, on branch `claude/kind-jones-1da9aa`, cut from `main` at `28c9d5d`. Pull request: PR_LINK, against `main`, not merged. The full account is the "Issue 51" section of [records/milestones/S3.md](../../records/milestones/S3.md).
+Written 2026-11-29 by the session that did issue #51, on branch `claude/kind-jones-1da9aa`, cut from `main` at `28c9d5d`. Pull request: https://github.com/robdhyman/core-ultra-neural-engine/pull/54, against `main`, not merged. The full account is the "Issue 51" section of [records/milestones/S3.md](../../records/milestones/S3.md).
 
 ## What you asked about first
 
