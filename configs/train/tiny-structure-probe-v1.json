@@ -1,0 +1,36 @@
+{
+  "kind": "training-config",
+  "name": "tiny-structure-probe",
+  "version": 1,
+  "note": "Issue #18, the structure-only arm for 300 steps, written before anything was trained. It is tiny-fit-v1 with fewer steps and nothing else changed: the same scene model, dataset, seed, optimiser and records a step. It exists to be measured, not to fit: its record gives the time of a step and the peak memory of the structure-only arm from the code that also runs the structure-plus-render arm, to be read against tiny-render-probe-v1, which is run straight after it. `fit.structure_loss_at_most` is a tenth of where the eight terms start together and says only that the run learned; it is not the fit of tiny-fit-v1.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 15,
+  "device": "mps",
+  "steps": 300,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  }
+}

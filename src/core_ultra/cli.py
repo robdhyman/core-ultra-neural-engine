@@ -278,12 +278,16 @@ def _parser() -> argparse.ArgumentParser:
         help="train the scene model on a written dataset and save the loss log and a checkpoint",
         description=(
             "Start the scene model from new weights at the size its configuration gives, train it on "
-            "every record of a written dataset with the structure loss alone, and save the evidence: "
+            "every record of a written dataset, and save the evidence: "
             "a loss log with one line for each step (step, loss, gradient norm, each term), a checkpoint "
             "with a manifest of its hash, and a record that holds what the checkpoint measured when it "
-            "was read back from disk. No image is drawn. Exits 1 when the reloaded checkpoint's "
-            "structure loss is above what the configuration allows, and 2 when the configuration or "
-            "the dataset cannot be used or the run's files exist; nothing is overwritten."
+            "was read back from disk, with the time of a step and the peak memory. A configuration with "
+            "the structure loss alone draws no image. One that also gives a render loss trains on both, "
+            "through the training renderer, and only when the `renderer check` record it names passed "
+            "for the renderer as it is; each loss and its gradient norm are then logged apart. Exits 1 "
+            "when the reloaded checkpoint's loss is above what the configuration allows, and 2 when the "
+            "configuration, the dataset or the renderer check cannot be used or the run's files exist; "
+            "nothing is overwritten."
         ),
     )
     train.add_argument("--config", type=Path, default=None, metavar="PATH", help="training configuration (default: configs/train/tiny-fit-v1.json)")
@@ -672,6 +676,11 @@ def _train(args: argparse.Namespace) -> int:
         )
     except FileExistsError as error:
         print(f"core-ultra: {error.filename} already exists; nothing was trained and nothing is overwritten", file=sys.stderr)
+        return 2
+    except training.RenderError as error:
+        print(f"core-ultra: nothing was trained, because the render loss cannot be used ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems:
+            print(f"  - {problem}", file=sys.stderr)
         return 2
     except FloatingPointError as error:
         print(f"core-ultra: training stopped, and nothing was saved: {error}", file=sys.stderr)
