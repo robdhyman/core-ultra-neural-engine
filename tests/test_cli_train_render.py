@@ -676,7 +676,14 @@ STRUCTURE_PROBE = CONFIGS / "tiny-structure-probe-v1.json"
 # among the measurements, and what the render loss drew.
 ROUNDS = {
     "stage-2": {"version": 1, "place": 0, "measurement": 0, "draws": ["rounded rectangle with fill and opacity", "border", "text"]},
+    "stage-3": {"version": 2, "place": 1, "measurement": 2, "draws": ["rounded rectangle with fill and opacity", "border", "text", "shadow"]},
 }
+
+
+def test_the_last_round_is_of_the_training_renderer_as_it_is_loaded():
+    last = list(ROUNDS)[-1]
+    assert int(last.removeprefix("stage-")) == training_renderer.STAGE and ROUNDS[last]["draws"] == list(render_loss.DRAWS)
+    assert len(sorted(RUNS.glob("*-tiny-structure-probe-v1-*.json"))) == len(ROUNDS)
 
 
 def committed_run(name: str, place: int = 0) -> dict:
