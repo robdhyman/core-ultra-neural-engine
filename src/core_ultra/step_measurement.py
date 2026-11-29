@@ -77,7 +77,7 @@ class ConfigError(ValueError):
 
 def other_measurements() -> list[int]:
     """Process ids of measurements already running on this machine: `measure
-    step` and `measure generation`.
+    step`, `measure generation` and `measure inference`.
 
     Two measurements that overlap share the GPU and the CPU, and neither
     reports an error: the steps are only slower. So a second one is refused.
@@ -95,10 +95,10 @@ def other_measurements() -> list[int]:
         arguments = process.info["cmdline"] or []
         if process.info["pid"] in own:
             continue
-        is_case = "core_ultra.step_case" in arguments
+        is_case = "core_ultra.step_case" in arguments or "core_ultra.inference_case" in arguments
         is_command = any(
             Path(argument).name in ("core-ultra", "core_ultra") for argument in arguments
-        ) and any(pair in (("measure", "step"), ("measure", "generation")) for pair in zip(arguments, arguments[1:]))
+        ) and any(pair in (("measure", "step"), ("measure", "generation"), ("measure", "inference")) for pair in zip(arguments, arguments[1:]))
         if is_case or is_command:
             found.append(process.info["pid"])
     return sorted(found)

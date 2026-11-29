@@ -1,0 +1,16 @@
+{
+  "kind": "inference-measurement-config",
+  "name": "inference",
+  "version": 1,
+  "note": "Inference latency of D, Neural Scene for issue #16: every application state of the tiny dataset's four scripted sessions, each asked of a scene session one at a time, once for the first time and then five times again, at one pixel a viewport unit. A state's first frame and its frames again are summarised apart. The phases of a frame are timed in three passes of their own. The forward pass alone is timed on the CPU and on the Apple GPU path, because the scene session runs the scene model on the CPU and this is the measurement that choice rests on. A changed measurement is a new version of this file, never an edit to this one once a record of it is committed.",
+  "dataset": "configs/data/tiny-v1.json",
+  "scale": 1,
+  "passes": 5,
+  "phase_passes": 3,
+  "forward_devices": [
+    "cpu",
+    "mps"
+  ],
+  "forward_passes": 5,
+  "case_timeout_seconds": 900
+}

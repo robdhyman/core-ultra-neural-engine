@@ -4,8 +4,9 @@
     candidate = writer.write_scene(bound_elements, viewport, design_condition, preset_tokens)
 
 `write_scene` builds the model inputs (`core_ultra.model_inputs.build`, the
-function the generator builds a dataset record's with), runs the scene model
-once and reads its output as scene JSON (`scene_from_output`). What comes back
+function the generator builds a dataset record's with) and encodes them
+(`encode`), runs the scene model once on the CPU (`forward`) and reads its
+output as scene JSON (`scene_from_output`). What comes back
 is a candidate: it is not a scene until the scene session has validated it.
 
 Reading the output is a fixed rule and decides nothing the model did not
@@ -124,6 +125,24 @@ class NeuralSceneWriter:
         self.model = model
         self.manifest = manifest
 
+    def encode(
+        self,
+        bound_elements: Sequence[BoundElement],
+        viewport: tuple[float, float],
+        design_condition: Mapping[str, str],
+        preset_tokens: Mapping[str, Mapping[str, Any]],
+    ) -> dict[str, torch.Tensor]:
+        """The model inputs of one frame as the tensors the scene model reads."""
+        inputs = model_inputs.build(bound_elements, viewport, design_condition, preset_tokens)
+        return scene_model.encode_inputs(inputs, self.model.vocabulary, self.model.bound_positions)
+
+    def forward(self, encoded: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        """One forward pass for one frame, a batch of one: the scene model's
+        output without the batch dimension."""
+        with torch.no_grad():
+            output = self.model(scene_model.stack([encoded]))
+        return {name: values[0] for name, values in output.items()}
+
     def write_scene(
         self,
         bound_elements: Sequence[BoundElement],
@@ -139,11 +158,8 @@ class NeuralSceneWriter:
         value outside the vocabulary it was built with, or more bound elements
         than it has positions. Nothing is dropped or defaulted to make them fit.
         """
-        inputs = model_inputs.build(bound_elements, viewport, design_condition, preset_tokens)
-        encoded = scene_model.encode_inputs(inputs, self.model.vocabulary, self.model.bound_positions)
-        with torch.no_grad():
-            output = self.model(scene_model.stack([encoded]))
-        return scene_from_output({name: values[0] for name, values in output.items()}, bound_elements, viewport)
+        encoded = self.encode(bound_elements, viewport, design_condition, preset_tokens)
+        return scene_from_output(self.forward(encoded), bound_elements, viewport)
 
 
 def load(folder: str | Path) -> NeuralSceneWriter:
