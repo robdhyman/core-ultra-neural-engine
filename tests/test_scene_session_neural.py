@@ -16,6 +16,7 @@ drawn image, hit-test answers and the session's report.
 from __future__ import annotations
 
 import dataclasses
+import importlib.util
 import json
 import logging
 import random
@@ -489,3 +490,238 @@ def test_a_condition_the_scene_model_was_not_built_with_is_refused_and_no_scene_
     with pytest.raises(NotEncodable, match="design_condition"):
         session.frame(state, asked, D_NEURAL_SCENE)
     assert session.report.scenes == 0
+
+
+# --- what a D, Neural Scene run loads ----------------------------------------
+
+# A whole run in a process of its own: a scripted session on a real kernel,
+# each state asked of a scene session in D, Neural Scene. It then reports what
+# the process had imported and loaded and which processes it had started, and
+# only after that draws one frame in A, Reference, to show that the report
+# would have seen the reference layout engine had it been there.
+A_RUN = """
+import ctypes, json, os, random, subprocess, sys
+
+from core_ultra import scripted_session
+from core_ultra.scene_session import Conditioning, RenderingMode, SceneInvalid, SceneSession
+
+asked = json.loads(sys.argv[1])
+session = SceneSession(checkpoint=asked["checkpoint"])
+conditioning = Conditioning(*asked["viewport"], visual_preset=asked["visual_preset"], design_condition=asked["design_condition"])
+content = scripted_session.Content.from_json(asked["content"])
+drawn = hits = 0
+for moment in scripted_session.run(asked["script"], content, random.Random(asked["seed"])):
+    try:
+        frame = session.frame(moment.state, conditioning, RenderingMode.D_NEURAL_SCENE)
+    except SceneInvalid:
+        continue
+    drawn += int(frame.image.any())
+    for element in frame.scene.bound_elements:
+        hit = frame.hit_test(element.x + element.width / 2, element.y + element.height / 2)
+        hits += hit is not None
+
+loader = ctypes.CDLL(None)
+loader._dyld_get_image_name.restype = ctypes.c_char_p
+listing = subprocess.Popen(["ps", "-axo", "pid=,ppid=,comm="], stdout=subprocess.PIPE, text=True)
+table = [line.split(None, 2) for line in listing.communicate()[0].splitlines() if line.strip()]
+children = {}
+for pid, parent, command in table:
+    children.setdefault(int(parent), []).append((int(pid), command))
+started, pending = [], [os.getpid()]
+while pending:
+    for pid, command in children.get(pending.pop(), []):
+        if pid != listing.pid:
+            started.append(command)
+            pending.append(pid)
+report = {
+    "scenes": session.report.scenes,
+    "drawn": drawn,
+    "hits": hits,
+    "modules": sorted(sys.modules),
+    "libraries": [loader._dyld_get_image_name(index).decode() for index in range(loader._dyld_image_count())],
+    "processes_listed": len(table),
+    "processes_started": started,
+}
+session.frame(moment.state, conditioning, RenderingMode.A_REFERENCE)
+report["modules_after_a_reference"] = sorted(sys.modules)
+print(json.dumps(report))
+"""
+TEACHER = ("core_ultra.reference_layout", "core_ultra.generator")
+ENGINES = ("webengine", "webkit", "webview", "chromium")
+
+
+@pytest.fixture(scope="module")
+def a_run(checkpoint, moments) -> dict:
+    """What one D, Neural Scene run in a process of its own reports."""
+    config = generator.load_config(TINY)
+    planned = generator.sessions(config)[0]
+    _, conditioning = moments[f"{planned.id}.000"]
+    asked = {
+        "checkpoint": str(checkpoint),
+        "viewport": list(conditioning.viewport),
+        "visual_preset": conditioning.visual_preset,
+        "design_condition": dict(conditioning.design_condition),
+        "content": json.loads(TINY.read_text())["content"],
+        "script": list(planned.script),
+        "seed": planned.seed,
+    }
+    result = subprocess.run([sys.executable, "-c", A_RUN, json.dumps(asked)], capture_output=True, text=True, cwd=REPO_ROOT, timeout=300)
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout.splitlines()[-1])
+    # The run asked the scene model for every state and drew what was valid.
+    assert report["scenes"] == 3 * len(planned.script) + 1
+    assert report["drawn"] > 0 and report["hits"] > 0
+    assert {"torch", "core_ultra.scene_model", "core_ultra.neural_scene", "core_ultra.runtime_renderer"} <= set(report["modules"])
+    return report
+
+
+def test_d_neural_scene_runs_with_the_reference_layout_engine_not_loaded(a_run):
+    assert not set(TEACHER) & set(a_run["modules"])
+    # The same process, once it draws A, Reference, has loaded it: the list
+    # above would have shown it.
+    assert "core_ultra.reference_layout" in a_run["modules_after_a_reference"]
+
+
+def test_no_module_a_d_neural_scene_run_loads_imports_the_reference_layout_engine_when_it_is_loaded(a_run):
+    """Not only this run: none of the project's modules that a D, Neural
+    Scene run loads imports the teacher at its top level, where an import
+    happens whatever is asked of the module."""
+    loaded = [name for name in a_run["modules"] if name.startswith("core_ultra.")]
+    assert len(loaded) >= 8
+    for name in loaded:
+        source = (REPO_ROOT / "src" / Path(*name.split("."))).with_suffix(".py").read_text()
+        imports = [line for line in source.splitlines() if line.startswith(("import ", "from "))]
+        assert imports, name
+        assert not [line for line in imports if "reference_layout" in line or "generator" in line], name
+
+
+def test_no_browser_engine_is_imported_loaded_or_started_by_a_d_neural_scene_run(a_run):
+    assert not [name for name in a_run["modules"] if any(engine in name.lower() for engine in ENGINES)]
+    assert importlib.util.find_spec("PySide6.QtWebEngineCore") is None
+
+    # Every library the dynamic loader had put into the process.
+    assert any(path.endswith("QtGui") for path in a_run["libraries"])
+    assert any("libtorch" in path for path in a_run["libraries"])
+    assert not [path for path in a_run["libraries"] if any(engine in path.lower() for engine in ENGINES)]
+
+    # Every process the run had started, from the system's process table.
+    assert a_run["processes_listed"] > 10
+    assert not [command for command in a_run["processes_started"] if any(engine in command.lower() for engine in ENGINES)]
+    assert a_run["processes_started"] == []
+
+
+# --- hit targets --------------------------------------------------------------
+
+
+def shapes_in_flat_colours(scene_json: dict) -> tuple[dict, dict[tuple[int, int, int], str]]:
+    """The scene with every shape a pointer can meet filled in one opaque
+    colour of its own, and nothing else drawn: no border, shadow or text, and
+    a structural element whose fill cannot be seen left out of sight. Boxes,
+    corner radii and the order of the elements are untouched. Returns it with
+    the element id each colour stands for."""
+    flat = json.loads(json.dumps(scene_json))
+    owner = {}
+    for index, element in enumerate(flat["elements"]):
+        style = element["style"]
+        met = element["type"] == "bound" or style["fill"][3] * style["opacity"] > 0
+        colour = (20 + (index * 53) % 216, 20 + (index * 101) % 216, 20 + (index * 151) % 216)
+        assert colour not in owner
+        owner[colour] = element["id"]
+        style.update(
+            fill=[colour[0] / 255, colour[1] / 255, colour[2] / 255, 1.0 if met else 0.0],
+            text_colour=[0.0, 0.0, 0.0, 0.0],
+            border_colour=[0.0, 0.0, 0.0, 0.0],
+            border_width=0.0,
+            elevation=0.0,
+            opacity=1.0,
+        )
+    return flat, owner
+
+
+def well_inside(image: np.ndarray) -> np.ndarray:
+    """The pixels whose eight neighbours are the very same colour: none of
+    them is on the edge of a shape, where two colours blend."""
+    same = np.ones(image.shape[:2], dtype=bool)
+    for down in (-1, 0, 1):
+        for right in (-1, 0, 1):
+            same &= (np.roll(image, (down, right), axis=(0, 1)) == image).all(axis=2)
+    same[[0, -1], :] = False
+    same[:, [0, -1]] = False
+    return same
+
+
+@pytest.mark.parametrize("scale", SCALES)
+@pytest.mark.parametrize("viewport", VIEWPORTS, ids=("960-by-540", "1120-by-630"))
+def test_hit_targets_are_the_shapes_that_were_drawn_at_several_window_sizes(fitted, moments, viewport, scale):
+    """The frame's scene is drawn a second time by the runtime renderer with
+    each shape in a flat colour of its own. Wherever that picture shows one
+    colour and nothing else, the colour says which shape is on top there, and
+    the frame's hit test must answer with that shape's bound element, or with
+    nothing where the shape is structural or nothing was drawn."""
+    of_this_size = [record for record, frame in fitted.frames.items() if (frame.scene.viewport_width, frame.scene.viewport_height) == viewport]
+    # One with a notification, which lies over other elements, when there is one.
+    record = next((r for r in of_this_size if any(b.identity == "notification" for b in fitted.frames[r].bound_elements)), of_this_size[0])
+    state, conditioning = moments[record]
+    frame = fitted.session.frame(state, conditioning, D_NEURAL_SCENE, scale=scale)
+    assert frame.image.shape[:2] == (round(viewport[1] * scale), round(viewport[0] * scale))
+
+    flat, owner = shapes_in_flat_colours(frame.scene.to_json())
+    picture = SceneSession().frame_from_scene(state, conditioning, flat, scale=scale).image
+    inside = well_inside(picture)
+    by_id = {element.id: element for element in frame.scene.elements}
+
+    # Every pixel within 6 viewport units of a corner of a bound element's
+    # box, and one in every 9 by 9 of the whole image.
+    asked = np.zeros(picture.shape[:2], dtype=bool)
+    asked[4::9, 4::9] = True
+    reach = 6
+    for element in frame.scene.bound_elements:
+        for corner_x in (element.x, element.x + element.width):
+            for corner_y in (element.y, element.y + element.height):
+                top, left = max(int((corner_y - reach) * scale), 0), max(int((corner_x - reach) * scale), 0)
+                asked[top : int((corner_y + reach) * scale), left : int((corner_x + reach) * scale)] = True
+
+    expected_hits: dict[str, int] = {}
+    nothing = 0
+    for pixel_y, pixel_x in np.argwhere(asked & inside):
+        red, green, blue, alpha = (int(value) for value in picture[pixel_y, pixel_x])
+        hit = frame.hit_test((pixel_x + 0.5) / scale, (pixel_y + 0.5) / scale)
+        if alpha == 0:
+            assert hit is None, (pixel_x, pixel_y)
+            nothing += 1
+            continue
+        assert alpha == 255
+        on_top = by_id[owner[red, green, blue]]
+        assert hit is on_top.bound, (on_top.id, pixel_x, pixel_y)
+        if on_top.bound is None:
+            nothing += 1
+        else:
+            expected_hits[on_top.bound.identity] = expected_hits.get(on_top.bound.identity, 0) + 1
+
+    # Both answers were asked for many times, and every bound element that
+    # shows anywhere in the picture was hit.
+    assert nothing > 500
+    assert sum(expected_hits.values()) > 500
+    showing = set()
+    for colour, element_id in owner.items():
+        if by_id[element_id].bound is not None and ((picture[..., :3] == colour).all(axis=2) & inside).any():
+            showing.add(by_id[element_id].bound.identity)
+    assert len(showing) >= 6
+    assert set(expected_hits) == showing
+
+
+def test_a_hit_on_a_drawn_row_is_the_binding_that_opens_that_document(fitted, moments):
+    """The binding a hit returns is the application's, with the document's id,
+    so a click on what the scene model placed can be given to the kernel."""
+    asked = 0
+    for record, frame in fitted.frames.items():
+        state, _ = moments[record]
+        for document in state.documents:
+            element = frame.scene.element_for(f"document:{document.id}")
+            hit = frame.hit_test(element.x + element.width / 2, element.y + element.height / 2)
+            if hit is None or hit.identity != f"document:{document.id}":
+                continue  # Something the model wrote lies over the row's centre here.
+            assert hit.binding == {"command": "open", "document": document.id}
+            assert hit.text == document.title
+            asked += 1
+    assert asked >= 20
