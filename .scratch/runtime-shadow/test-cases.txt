@@ -1,0 +1,19 @@
+Largest difference from the documented shadow, levels of 255; the test allows 3. Each cell: before the fix, now.
+case         elevation | scale 0.5   | scale 1     | scale 2     | scale 3.5   | the shadow darkens the page by, at most
+dark-page    2         | 10.0,  1.0 | 10.0,  1.0 | 10.0,  1.0 | 10.0,  1.0 | 12.2
+dark-page    4         | 10.0,  1.0 | 10.0,  0.9 | 10.0,  1.0 | 10.0,  0.9 | 12.2
+dark-page    12        | 10.0,  0.9 | 10.0,  1.0 | 10.0,  0.9 | 10.0,  0.9 | 12.2
+light-page   2         |  5.0,  2.2 |  5.8,  2.3 |  5.4,  2.1 |  5.5,  1.9 | 60.0
+light-page   4         |  5.3,  1.9 |  5.3,  1.7 |  5.5,  1.7 |  5.5,  1.7 | 60.0
+light-page   12        |  5.4,  1.7 |  5.5,  1.5 |  5.5,  1.7 |  5.5,  2.2 | 60.0
+opacity-0.9  2         |  6.6,  1.6 |  5.5,  2.1 |  5.4,  1.7 |  5.3,  1.7 | 54.0
+opacity-0.9  4         |  5.6,  1.6 |  5.3,  1.6 |  5.2,  1.7 |  5.3,  1.7 | 54.0
+opacity-0.9  12        |  5.0,  1.6 |  5.2,  1.7 |  5.3,  1.9 |  5.3,  2.1 | 54.0
+opacity-0.5  2         | 10.8,  1.5 | 10.1,  1.2 | 10.0,  1.3 |  9.9,  1.2 | 30.0
+opacity-0.5  4         |  9.8,  1.4 | 10.0,  1.1 | 10.0,  1.2 |  9.9,  1.2 | 30.0
+opacity-0.5  12        |  9.9,  1.2 |  9.9,  1.2 |  9.9,  1.3 |  9.9,  1.5 | 30.0
+opacity-0.1  2         |  6.1,  0.8 |  6.1,  1.0 |  6.1,  1.0 |  6.1,  1.0 | 6.0
+opacity-0.1  4         |  6.1,  1.0 |  6.1,  1.0 |  6.1,  1.0 |  6.1,  1.0 | 6.0
+opacity-0.1  12        |  6.1,  1.0 |  6.1,  1.0 |  6.1,  1.0 |  6.1,  1.0 | 6.0
+before: 60 of 60 cases over 3 levels; largest 10.8, least 5.0
+now: 0 of 60 cases over 3 levels; largest 2.3, least 0.8

@@ -1,0 +1,1768 @@
+{
+  "kind": "scene-export-comparison",
+  "schema_version": 1,
+  "dataset": {
+    "name": "tiny",
+    "version": 1,
+    "manifest_sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13"
+  },
+  "exported_by": "core-ultra scene export",
+  "rasterised_by": {
+    "tool": "Qt SVG (QSvgRenderer, PySide6-Essentials)",
+    "pyside6": "6.12.0",
+    "qt": "6.12.0"
+  },
+  "compared_with": "runtime renderer",
+  "numbers": {
+    "mean_absolute_difference": "mean of |a - b| over every channel of every pixel, in levels of 255",
+    "share_of_pixels_over_16": "share of pixels in which some channel differs by more than 16 levels",
+    "largest_difference": "largest |a - b| of any channel of any pixel",
+    "without_text": "the same scene with every text emptied, in the SVG and in the runtime renderer's image"
+  },
+  "overall": {
+    "records": 82,
+    "whole": {
+      "mean_absolute_difference": {
+        "mean": 0.4292574669533012,
+        "largest": 1.090399787808642
+      },
+      "share_of_pixels_over_16": {
+        "mean": 0.00737141726044528,
+        "largest": 0.01565972222222222
+      },
+      "largest_difference": 242
+    },
+    "without_text": {
+      "mean_absolute_difference": {
+        "mean": 0.011007272947853487,
+        "largest": 0.028958333333333332
+      },
+      "share_of_pixels_over_16": {
+        "mean": 5.094743407751538e-05,
+        "largest": 0.00021412037037037038
+      },
+      "largest_difference": 59
+    }
+  },
+  "by_visual_preset": {
+    "calm-blue": {
+      "records": 22,
+      "whole": {
+        "mean_absolute_difference": {
+          "mean": 0.4969829513244692,
+          "largest": 1.0607036564625851
+        },
+        "share_of_pixels_over_16": {
+          "mean": 0.008114048649762935,
+          "largest": 0.01393140589569161
+        },
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": {
+          "mean": 0.021069109461966603,
+          "largest": 0.028958333333333332
+        },
+        "share_of_pixels_over_16": {
+          "mean": 5.275974025974026e-05,
+          "largest": 0.00010345804988662132
+        },
+        "largest_difference": 54
+      }
+    },
+    "dense-ink": {
+      "records": 25,
+      "whole": {
+        "mean_absolute_difference": {
+          "mean": 0.37234292052469137,
+          "largest": 0.5413724922839506
+        },
+        "share_of_pixels_over_16": {
+          "mean": 0.006547376543209876,
+          "largest": 0.009095293209876544
+        },
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": {
+          "mean": 0.004210821759259259,
+          "largest": 0.004645543981481481
+        },
+        "share_of_pixels_over_16": {
+          "mean": 3.518518518518518e-05,
+          "largest": 4.6296296296296294e-05
+        },
+        "largest_difference": 59
+      }
+    },
+    "night-teal": {
+      "records": 16,
+      "whole": {
+        "mean_absolute_difference": {
+          "mean": 0.4835279827353395,
+          "largest": 1.090399787808642
+        },
+        "share_of_pixels_over_16": {
+          "mean": 0.008622323495370371,
+          "largest": 0.01565972222222222
+        },
+        "largest_difference": 212
+      },
+      "without_text": {
+        "mean_absolute_difference": {
+          "mean": 0.011539834104938272,
+          "largest": 0.015240644290123458
+        },
+        "share_of_pixels_over_16": {
+          "mean": 0.00010320216049382716,
+          "largest": 0.00021412037037037038
+        },
+        "largest_difference": 44
+      }
+    },
+    "warm-paper": {
+      "records": 19,
+      "whole": {
+        "mean_absolute_difference": {
+          "mean": 0.3800245591657716,
+          "largest": 0.4551466836734694
+        },
+        "share_of_pixels_over_16": {
+          "mean": 0.006542397660818713,
+          "largest": 0.007787698412698413
+        },
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": {
+          "mean": 0.007850951784222461,
+          "largest": 0.01301516439909297
+        },
+        "share_of_pixels_over_16": {
+          "mean": 2.5584795321637427e-05,
+          "largest": 5.102040816326531e-05
+        },
+        "largest_difference": 34
+      }
+    }
+  },
+  "records_with_text_on_several_lines": {
+    "ids": [
+      "first-documents-0.012",
+      "first-documents-0.013",
+      "first-documents-0.014",
+      "first-documents-0.015",
+      "revise-and-undo-0.015",
+      "revise-and-undo-0.016",
+      "revise-and-undo-0.017"
+    ],
+    "records": 7,
+    "whole": {
+      "mean_absolute_difference": {
+        "mean": 1.0470630871396178,
+        "largest": 1.090399787808642
+      },
+      "share_of_pixels_over_16": {
+        "mean": 0.014604726811359464,
+        "largest": 0.01565972222222222
+      },
+      "largest_difference": 229
+    },
+    "without_text": {
+      "mean_absolute_difference": {
+        "mean": 0.01607730277957744,
+        "largest": 0.01941468253968254
+      },
+      "share_of_pixels_over_16": {
+        "mean": 0.00010217579095130115,
+        "largest": 0.00014853395061728396
+      },
+      "largest_difference": 29
+    }
+  },
+  "records_with_text_on_one_line_only": {
+    "records": 75,
+    "whole": {
+      "mean_absolute_difference": {
+        "mean": 0.371595609069245,
+        "largest": 0.6057869189342404
+      },
+      "share_of_pixels_over_16": {
+        "mean": 0.006696308369026623,
+        "largest": 0.009848356009070294
+      },
+      "largest_difference": 242
+    },
+    "without_text": {
+      "mean_absolute_difference": {
+        "mean": 0.01053407016355925,
+        "largest": 0.028958333333333332
+      },
+      "share_of_pixels_over_16": {
+        "mean": 4.616612076929537e-05,
+        "largest": 0.00021412037037037038
+      },
+      "largest_difference": 59
+    }
+  },
+  "records": [
+    {
+      "id": "first-documents-0.000",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.25353395061728395,
+        "share_of_pixels_over_16": 0.005619212962962963,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.007798032407407407,
+        "share_of_pixels_over_16": 6.944444444444444e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.001",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.25746961805555557,
+        "share_of_pixels_over_16": 0.0056442901234567905,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.007849633487654321,
+        "share_of_pixels_over_16": 6.944444444444444e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.002",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.24797309027777778,
+        "share_of_pixels_over_16": 0.005534336419753086,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.00773533950617284,
+        "share_of_pixels_over_16": 6.944444444444444e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.003",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.32523099922839505,
+        "share_of_pixels_over_16": 0.006986882716049383,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.01095389660493827,
+        "share_of_pixels_over_16": 7.137345679012346e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.004",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.32916666666666666,
+        "share_of_pixels_over_16": 0.0070119598765432094,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.011005497685185186,
+        "share_of_pixels_over_16": 7.137345679012346e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.005",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3196701388888889,
+        "share_of_pixels_over_16": 0.006902006172839506,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.010891203703703703,
+        "share_of_pixels_over_16": 7.137345679012346e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.006",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.31081693672839505,
+        "share_of_pixels_over_16": 0.006815200617283951,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.01088155864197531,
+        "share_of_pixels_over_16": 7.137345679012346e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.007",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.31,
+        "share_of_pixels_over_16": 0.006809413580246913,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.010927854938271605,
+        "share_of_pixels_over_16": 7.137345679012346e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.008",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3088286072530864,
+        "share_of_pixels_over_16": 0.006799768518518518,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.010947627314814815,
+        "share_of_pixels_over_16": 7.137345679012346e-05,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.009",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.30759596836419756,
+        "share_of_pixels_over_16": 0.006423611111111111,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.012934027777777777,
+        "share_of_pixels_over_16": 0.0001273148148148148,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.010",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3099025848765432,
+        "share_of_pixels_over_16": 0.006510416666666667,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.015240644290123458,
+        "share_of_pixels_over_16": 0.00021412037037037038,
+        "largest_difference": 44
+      }
+    },
+    {
+      "id": "first-documents-0.011",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.307509162808642,
+        "share_of_pixels_over_16": 0.006437114197530864,
+        "largest_difference": 203
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.012847222222222222,
+        "share_of_pixels_over_16": 0.0001408179012345679,
+        "largest_difference": 30
+      }
+    },
+    {
+      "id": "first-documents-0.012",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 1.0199165702160493,
+        "share_of_pixels_over_16": 0.014936342592592593,
+        "largest_difference": 209
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.01296826774691358,
+        "share_of_pixels_over_16": 0.0001273148148148148,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.013",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 1.0194299768518518,
+        "share_of_pixels_over_16": 0.014932484567901234,
+        "largest_difference": 209
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.013138020833333333,
+        "share_of_pixels_over_16": 0.00012924382716049382,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.014",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 1.0190036651234569,
+        "share_of_pixels_over_16": 0.014934413580246914,
+        "largest_difference": 209
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.013408082561728395,
+        "share_of_pixels_over_16": 0.00014853395061728396,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "first-documents-0.015",
+      "visual_preset": "night-teal",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 1.090399787808642,
+        "share_of_pixels_over_16": 0.01565972222222222,
+        "largest_difference": 212
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.015110435956790123,
+        "share_of_pixels_over_16": 0.0001273148148148148,
+        "largest_difference": 22
+      }
+    },
+    {
+      "id": "revise-and-undo-0.000",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.19691007653061224,
+        "share_of_pixels_over_16": 0.004061791383219954,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.01391546201814059,
+        "share_of_pixels_over_16": 1.842403628117914e-05,
+        "largest_difference": 27
+      }
+    },
+    {
+      "id": "revise-and-undo-0.001",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.19576991213151929,
+        "share_of_pixels_over_16": 0.004056122448979592,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.013912627551020408,
+        "share_of_pixels_over_16": 1.842403628117914e-05,
+        "largest_difference": 27
+      }
+    },
+    {
+      "id": "revise-and-undo-0.002",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.2003015164399093,
+        "share_of_pixels_over_16": 0.004064625850340136,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.013948412698412698,
+        "share_of_pixels_over_16": 1.842403628117914e-05,
+        "largest_difference": 27
+      }
+    },
+    {
+      "id": "revise-and-undo-0.003",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.32228245464852606,
+        "share_of_pixels_over_16": 0.006071428571428571,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.023456278344671202,
+        "share_of_pixels_over_16": 2.2675736961451248e-05,
+        "largest_difference": 27
+      }
+    },
+    {
+      "id": "revise-and-undo-0.004",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.32028486394557826,
+        "share_of_pixels_over_16": 0.006065759637188209,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.023467261904761904,
+        "share_of_pixels_over_16": 2.2675736961451248e-05,
+        "largest_difference": 27
+      }
+    },
+    {
+      "id": "revise-and-undo-0.005",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3176279053287982,
+        "share_of_pixels_over_16": 0.006055839002267574,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.02348781179138322,
+        "share_of_pixels_over_16": 2.2675736961451248e-05,
+        "largest_difference": 27
+      }
+    },
+    {
+      "id": "revise-and-undo-0.006",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3441237953514739,
+        "share_of_pixels_over_16": 0.005984977324263038,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.0192109552154195,
+        "share_of_pixels_over_16": 5.5272108843537416e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.007",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3458227040816326,
+        "share_of_pixels_over_16": 0.006033163265306123,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.02090986394557823,
+        "share_of_pixels_over_16": 0.00010345804988662132,
+        "largest_difference": 54
+      }
+    },
+    {
+      "id": "revise-and-undo-0.008",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.34390731292517007,
+        "share_of_pixels_over_16": 0.005993480725623583,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.018994472789115646,
+        "share_of_pixels_over_16": 6.377551020408164e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.009",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4883379393424036,
+        "share_of_pixels_over_16": 0.008571428571428572,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.0192109552154195,
+        "share_of_pixels_over_16": 5.5272108843537416e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.010",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4880279195011338,
+        "share_of_pixels_over_16": 0.00857001133786848,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.0193218537414966,
+        "share_of_pixels_over_16": 5.5272108843537416e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.011",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4877062074829932,
+        "share_of_pixels_over_16": 0.008574263038548753,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.019560303287981858,
+        "share_of_pixels_over_16": 6.094104308390023e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.012",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.6040880102040816,
+        "share_of_pixels_over_16": 0.009800170068027211,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.027259424603174605,
+        "share_of_pixels_over_16": 5.5272108843537416e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.013",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.6057869189342404,
+        "share_of_pixels_over_16": 0.009848356009070294,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.028958333333333332,
+        "share_of_pixels_over_16": 0.00010345804988662132,
+        "largest_difference": 54
+      }
+    },
+    {
+      "id": "revise-and-undo-0.014",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.6038715277777778,
+        "share_of_pixels_over_16": 0.009808673469387755,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.027042942176870748,
+        "share_of_pixels_over_16": 6.377551020408164e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.015",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 1.0607036564625851,
+        "share_of_pixels_over_16": 0.013920068027210884,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.0192109552154195,
+        "share_of_pixels_over_16": 5.5272108843537416e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.016",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 1.0602738803854874,
+        "share_of_pixels_over_16": 0.013918650793650794,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.019290674603174605,
+        "share_of_pixels_over_16": 5.668934240362812e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.017",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 1.0597140731292518,
+        "share_of_pixels_over_16": 0.01393140589569161,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.01941468253968254,
+        "share_of_pixels_over_16": 7.086167800453515e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.018",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4592081207482993,
+        "share_of_pixels_over_16": 0.008039965986394558,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.023133149092970522,
+        "share_of_pixels_over_16": 5.5272108843537416e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.019",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4587783446712018,
+        "share_of_pixels_over_16": 0.008038548752834468,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.023212868480725624,
+        "share_of_pixels_over_16": 5.668934240362812e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.020",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.458218537414966,
+        "share_of_pixels_over_16": 0.008051303854875283,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.02333687641723356,
+        "share_of_pixels_over_16": 7.086167800453515e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "revise-and-undo-0.021",
+      "visual_preset": "calm-blue",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.5118792517006803,
+        "share_of_pixels_over_16": 0.009049036281179139,
+        "largest_difference": 229
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.023264243197278912,
+        "share_of_pixels_over_16": 5.5272108843537416e-05,
+        "largest_difference": 29
+      }
+    },
+    {
+      "id": "find-and-sort-0.000",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.2522043788580247,
+        "share_of_pixels_over_16": 0.004662422839506173,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.00404369212962963,
+        "share_of_pixels_over_16": 2.7006172839506174e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.001",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.2490258487654321,
+        "share_of_pixels_over_16": 0.00464891975308642,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.00404272762345679,
+        "share_of_pixels_over_16": 2.7006172839506174e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.002",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.2571609760802469,
+        "share_of_pixels_over_16": 0.004681712962962963,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004053337191358025,
+        "share_of_pixels_over_16": 2.7006172839506174e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.003",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.36755883487654323,
+        "share_of_pixels_over_16": 0.0063464506172839505,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004230324074074074,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.004",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3643803047839506,
+        "share_of_pixels_over_16": 0.0063329475308641974,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004229359567901235,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.005",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3725154320987654,
+        "share_of_pixels_over_16": 0.00636574074074074,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004239969135802469,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.006",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.41288724922839504,
+        "share_of_pixels_over_16": 0.007133487654320988,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004225983796296296,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.007",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4097087191358025,
+        "share_of_pixels_over_16": 0.007119984567901235,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.0042250192901234565,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.008",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4178438464506173,
+        "share_of_pixels_over_16": 0.007152777777777778,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004235628858024691,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.009",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.5413724922839506,
+        "share_of_pixels_over_16": 0.009095293209876544,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004231770833333333,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.010",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.5359138695987654,
+        "share_of_pixels_over_16": 0.009068287037037038,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004440104166666667,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.011",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.5307069830246913,
+        "share_of_pixels_over_16": 0.009056712962962963,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004645543981481481,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.012",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3997492283950617,
+        "share_of_pixels_over_16": 0.007083333333333333,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004168113425925926,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.013",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.39967640817901234,
+        "share_of_pixels_over_16": 0.007083333333333333,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004095293209876543,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.014",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3997583912037037,
+        "share_of_pixels_over_16": 0.007091049382716049,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004177276234567901,
+        "share_of_pixels_over_16": 4.243827160493827e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.015",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.29649112654320986,
+        "share_of_pixels_over_16": 0.005264274691358025,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004168113425925926,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.016",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.2964183063271605,
+        "share_of_pixels_over_16": 0.005264274691358025,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004095293209876543,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.017",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.29650028935185185,
+        "share_of_pixels_over_16": 0.005271990740740741,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004177276234567901,
+        "share_of_pixels_over_16": 4.243827160493827e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.018",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.2761583719135802,
+        "share_of_pixels_over_16": 0.005061728395061729,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004176793981481482,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.019",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.27608555169753085,
+        "share_of_pixels_over_16": 0.005061728395061729,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004103973765432099,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.020",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.2761675347222222,
+        "share_of_pixels_over_16": 0.005069444444444444,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.0041859567901234565,
+        "share_of_pixels_over_16": 4.243827160493827e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.021",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3997492283950617,
+        "share_of_pixels_over_16": 0.007083333333333333,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004168113425925926,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.022",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.396024787808642,
+        "share_of_pixels_over_16": 0.007081404320987654,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004168113425925926,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.023",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3882156635802469,
+        "share_of_pixels_over_16": 0.007065972222222223,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004168113425925926,
+        "share_of_pixels_over_16": 3.472222222222222e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "find-and-sort-0.024",
+      "visual_preset": "dense-ink",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        960,
+        540
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4962991898148148,
+        "share_of_pixels_over_16": 0.008537808641975309,
+        "largest_difference": 242
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004574652777777778,
+        "share_of_pixels_over_16": 4.6296296296296294e-05,
+        "largest_difference": 59
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.000",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.29854450113378683,
+        "share_of_pixels_over_16": 0.00548327664399093,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.0037868480725623582,
+        "share_of_pixels_over_16": 1.842403628117914e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.001",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.2964246740362812,
+        "share_of_pixels_over_16": 0.005480442176870748,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.003770549886621315,
+        "share_of_pixels_over_16": 1.842403628117914e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.002",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3028709608843537,
+        "share_of_pixels_over_16": 0.00550453514739229,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.0038070436507936507,
+        "share_of_pixels_over_16": 1.842403628117914e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.003",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3519625141723356,
+        "share_of_pixels_over_16": 0.005980725623582766,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.008546272675736962,
+        "share_of_pixels_over_16": 2.1258503401360543e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.004",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3498426870748299,
+        "share_of_pixels_over_16": 0.005977891156462585,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.008529974489795918,
+        "share_of_pixels_over_16": 2.1258503401360543e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.005",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3562889739229025,
+        "share_of_pixels_over_16": 0.006001984126984127,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.008566468253968253,
+        "share_of_pixels_over_16": 2.1258503401360543e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.006",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4551466836734694,
+        "share_of_pixels_over_16": 0.007787698412698413,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.01161812641723356,
+        "share_of_pixels_over_16": 2.1258503401360543e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.007",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.45417091836734697,
+        "share_of_pixels_over_16": 0.007783446712018141,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.011639030612244899,
+        "share_of_pixels_over_16": 2.1258503401360543e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.008",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4523816609977324,
+        "share_of_pixels_over_16": 0.007780612244897959,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.011666312358276644,
+        "share_of_pixels_over_16": 2.1258503401360543e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.009",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3549574829931973,
+        "share_of_pixels_over_16": 0.006099773242630386,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004759778911564626,
+        "share_of_pixels_over_16": 2.6927437641723356e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.010",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3552377409297052,
+        "share_of_pixels_over_16": 0.006123866213151927,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.005040036848072562,
+        "share_of_pixels_over_16": 5.102040816326531e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.011",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3550846797052154,
+        "share_of_pixels_over_16": 0.006116780045351474,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004886975623582766,
+        "share_of_pixels_over_16": 4.393424036281179e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.012",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4531660997732426,
+        "share_of_pixels_over_16": 0.007596371882086168,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.012531179138321996,
+        "share_of_pixels_over_16": 2.834467120181406e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.013",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.44989937641723354,
+        "share_of_pixels_over_16": 0.007594954648526077,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.012743409863945579,
+        "share_of_pixels_over_16": 3.2596371882086165e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.014",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4454471371882086,
+        "share_of_pixels_over_16": 0.007583616780045352,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.01301516439909297,
+        "share_of_pixels_over_16": 3.5430839002267575e-05,
+        "largest_difference": 34
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.015",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3624004393424036,
+        "share_of_pixels_over_16": 0.006177721088435374,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004736748866213152,
+        "share_of_pixels_over_16": 1.842403628117914e-05,
+        "largest_difference": 21
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.016",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.36165745464852606,
+        "share_of_pixels_over_16": 0.006176303854875284,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004872094671201814,
+        "share_of_pixels_over_16": 2.2675736961451248e-05,
+        "largest_difference": 21
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.017",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.3605824829931973,
+        "share_of_pixels_over_16": 0.006164965986394558,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.004993976757369615,
+        "share_of_pixels_over_16": 2.409297052154195e-05,
+        "largest_difference": 23
+      }
+    },
+    {
+      "id": "rename-and-reorder-0.018",
+      "visual_preset": "warm-paper",
+      "pixels_per_viewport_unit": 1.0,
+      "pixels": [
+        1120,
+        630
+      ],
+      "whole": {
+        "mean_absolute_difference": 0.4044001558956916,
+        "share_of_pixels_over_16": 0.006890589569160998,
+        "largest_difference": 210
+      },
+      "without_text": {
+        "mean_absolute_difference": 0.009658092403628117,
+        "share_of_pixels_over_16": 1.984126984126984e-05,
+        "largest_difference": 21
+      }
+    }
+  ]
+}

@@ -1,23 +1,23 @@
 # Roadmap
 
-Written 2026-11-26 and brought up to date on 2026-11-28, when S2 closed, when the first network was trained (#15) and when S3 closed (#14), and on 2026-11-29, when the picture-based training method was proven on the tiny set (#18), from the spec ([issue #1](https://github.com/robdhyman/core-ultra-neural-engine/issues/1)), the state of issues #2 to #24, #32, #46 and #51 and their blocked-by links on GitHub, and the milestone records in `records/milestones/`. Terms are explained in [the designers' guide to S0 to S2](milestones-s0-s2-for-designers.md).
+Written 2026-11-26 and brought up to date on 2026-11-28, when S2 closed, when the first network was trained (#15) and when S3 closed (#14), and on 2026-11-29, when the runtime renderer's shadow was fixed (#46) and when the picture-based training method was proven on the tiny set (#18), from the spec ([issue #1](https://github.com/robdhyman/core-ultra-neural-engine/issues/1)), the state of issues #2 to #24, #32, #46, #48 and #51 and their blocked-by links on GitHub, and the milestone records in `records/milestones/`. Terms are explained in [the designers' guide to S0 to S2](milestones-s0-s2-for-designers.md).
 
 This roadmap gives order, not dates. The spec makes no time estimate that is not backed by a measurement, and the only one so far is the training step in S0.
 
 ## Where things stand
 
-The spec has six milestones and 23 work issues, and six issues were added: #32 on 2026-11-26, #37 on 2026-11-27, #40, #41 and #46 on 2026-11-28, and #51 on 2026-11-29. It ends in one document: a report on whether teaching the network with pictures as well as with scene data makes it better on layouts it has never seen.
+The spec has six milestones and 23 work issues, and seven issues were added: #32 on 2026-11-26, #37 on 2026-11-27, #40, #41 and #46 on 2026-11-28, and #48 and #51 on 2026-11-29. It ends in one document: a report on whether teaching the network with pictures as well as with scene data makes it better on layouts it has never seen.
 
 | Milestone | What it delivers | Issues | Status |
 | --- | --- | --- | --- |
 | S0, environment and measurement | Proof that this Mac can train the planned network | #2, #3 | **Done** |
-| S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37, #40, #41, #46, #51 | **Done**, but for #46, a shadow fault found on 2026-11-28, and #51, a shadow that jumps into view at an elevation just above zero, found on 2026-11-29. Rob chose on 2026-11-29 to have both fixed. #51 follows #46 |
+| S1, kernel, scene and runtime renderer | The documents app, drawn from a scene with no network | #4, #5, #37, #40, #41, #46, #51 | **Done**, but for #51: a shadow jumps into view at an elevation just above zero, found on 2026-11-29. Rob chose the same day to have the shadow fade in. It can start once #18's pull request is merged |
 | S2, generator and pilot | Design system, training data, a pilot gallery, the full dataset | #6 to #11, #32 | **Done** |
-| S3, training renderer | A second renderer the network can learn through | #12 to #14 | **Done** |
+| S3, training renderer | A second renderer the network can learn through | #12 to #14, #48 | **Done**, but for #48: two texts that still describe #46 as open. It can start |
 | S4, structure-only baseline | The first trained network, and the baseline result | #15 to #17, #19, #20 | **Started.** 1 of 5 done. #16 can start now |
 | S5, comparison | The second training method, the hand-written test set, the report | #18, #21 to #24 | **Started.** 1 of 5 done. #22 can start now |
 
-Counted by issue: 19 done, 10 not started. The network has been trained three times, once on scene data alone and twice with pictures as well, each time on the tiny dataset of 82 examples and on nothing else.
+Counted by issue: 20 done, 10 not started. The network has been trained three times, once on scene data alone and twice with pictures as well, each time on the tiny dataset of 82 examples and on nothing else.
 
 ## The map
 
@@ -40,7 +40,7 @@ flowchart TD
         i37["#37 Rounded corners drawn exactly"]:::done
         i40["#40 Thin borders drawn exactly"]:::done
         i41["#41 Text drawn exactly"]:::done
-        i46["#46 Shadows drawn as stated"]:::ready
+        i46["#46 Shadows drawn as stated"]:::done
     end
     subgraph S2["S2 Generator and pilot"]
         i6["#6 Design source and presets"]:::done
@@ -55,6 +55,7 @@ flowchart TD
         i12["#12 Stage 1: rounded rectangles"]:::done
         i13["#13 Stage 2: borders and text"]:::done
         i14["#14 Stage 3: shadows"]:::done
+        i48["#48 Texts corrected after #46"]:::ready
         i51["#51 Shadow fades in"]:::waiting
     end
     subgraph S4["S4 Structure-only baseline"]
@@ -81,6 +82,7 @@ flowchart TD
     i37 --> i41 --> i11
     i4 --> i12 --> i13 --> i14
     i14 --> i46 --> i20
+    i46 --> i48 --> i24
     i46 --> i51
     i18 --> i51
     i5 --> i13
@@ -96,7 +98,7 @@ flowchart TD
     i21 --> i24
 ```
 
-Green is done. Blue can start now. Grey is waiting on something. Pink is a decision only Rob can make. #46 is a fault of the runtime renderer that #14 found; Rob chose to have it fixed before the first full training run. #51 is a second shadow fault, found by #18; it changes both renderers and is drawn in S3.
+Green is done. Blue can start now. Grey is waiting on something. Pink is a decision only Rob can make. #46 was a fault of the runtime renderer that #14 found; Rob chose to have it fixed before the first full training run, and it is. #51 is a second shadow fault, found by #18; it changes both renderers and is drawn in S3.
 
 ## Done
 
@@ -119,6 +121,7 @@ Green is done. Blue can start now. Grey is waiting on something. Pink is a decis
 | #37 | The runtime renderer's rounded corners, which #12 found up to 31 levels of 255 off, are now within 3 of the share of each pixel the corner covers, and a border's corner is no longer cut off. Qt was drawing each corner as a few straight pieces. Every reference image changed, so the pilot and families datasets, the gallery and the design sheet were written again before the full dataset exists | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-corners/handoff-runtime-corners.md) |
 | #40 | A border thin enough that both its edges cross one pixel, about a pixel and a half or less, was filled too full by the runtime renderer: up to 21 levels of 255 on the corners of a one-pixel border, and far more below a pixel. #13 found it. It is now within 5 levels of the share of each pixel the border covers. Every reference image changed again, so the pilot and families datasets, the gallery and the design sheet were written again, with #41, before the full dataset is frozen | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-border-ring/handoff-thin-border.md) |
 | #41 | The runtime renderer's text was up to 96 levels of 255 from the share of each pixel its glyphs cover, on about 1.3% of a screen's pixels: the font's contours overlap and Qt filled a pixel two of them cross too full, and it drew each curve as a few straight pieces. #13 found it. A line's outline is now kept as chords with the overlaps removed, and text is within 5 levels. No width, height or position of any text changed. Fixed in the same pull request as #40, so the datasets, the gallery and the design sheet were written once for both. A draw takes about 1 ms longer and generation about a fifth longer | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-border-ring/handoff-thin-border.md) |
+| #46 | The runtime renderer's shadows are now the ones it states. Over a page they were lighter or darker than stated over their whole area, by up to 10 levels of 255 on a dark page, and under a nearly transparent element they were missing: a shadow was 32 faint layers, each rounded as it was painted. #14 found it. A shadow is now painted as 32 rings on a finer sheet of its own and laid on the picture once. It is within 3 levels over any page and at any opacity, and a draw is up to 8% quicker, not slower. Every picture with a shadow changed, about two thirds of all reference images, so both pilots, the families dataset, the full dataset, the gallery and the design sheet were written again before anything was trained on them. Every model input, target and split is the same, compared value by value | [S3 record](../records/milestones/S3.md), [hand-off note](../.scratch/runtime-shadow/handoff-shadow.md) |
 | #15 | The first network: the scene model, a transformer of 10.84 million parameters at the size S0 chose, and `train`, which teaches it with scene data alone and no pictures. Fitted to the tiny dataset of 82 examples, its error fell from 10.4266 to 0.001119 in 8000 steps, 28 minutes on this Mac's GPU. Read back from disk, the trained network names every panel, every parent and every type correctly on those 82 examples, and 96.5% of its box numbers are within one unit of the truth; the furthest is 7.8 units off. This proves the data and the network line up and that learning reaches every output. It proves nothing about a screen the network has not seen, and no predicted screen has been drawn yet | [S4 record so far](../records/milestones/S4.md), [what the network is given, predicts and is trained against](scene-model.md), [hand-off note](../.scratch/scene-model-tiny-fit/handoff-tiny-fit.md) |
 | #18 | The second training method: the network is also taught by pictures. `train` draws the scene the network wrote and the true scene with the training renderer and adds the difference between the two pictures to its error, each pixel weighed so that a small button counts as much as the window's background. Proven on the 82 examples, twice, because the training renderer learned to draw shadows (#14) while the first run was going: without shadows, 2 hours 14 minutes; with them, 2 hours 42 minutes, against 28 minutes for scene data alone. Both runs passed what was written down before they started. **Neither is better than #15's network**: its error on scene data is 0.0011, theirs 0.0018 and 0.0021, and its pictures are closer to the true ones too (0.014 against 0.025 and 0.028). A picture-based step takes 1.2 seconds against 0.18 and needs 9.1 GiB of this Mac's 16. This proves the method runs and what it costs. It does not show that pictures help, and on 82 examples the first method already fits, they had little to add. On the way it found that a shadow jumps into view at an elevation just above zero; Rob chose on 2026-11-29 to have the shadow fade in | [S5 record so far](../records/milestones/S5.md), [the render loss](scene-model.md#render-loss), [hand-off note](../.scratch/render-loss/handoff-render-loss.md) |
 
@@ -127,11 +130,11 @@ Green is done. Blue can start now. Grey is waiting on something. Pink is a decis
 The data side is finished, and the first network exists and can learn. What is ready now:
 
 1. **#16, D, Neural Scene in the scene session.** Ready now, and the head of the longest chain. The network's output becomes a scene that is validated and drawn, so a person can see what it wrote for the first time.
-2. **#46, the runtime renderer's shadow.** Ready now, in its own pull request. It writes every dataset's image hashes again, the full dataset's included, so it lands before #20 trains on that dataset.
-3. **#51, the shadow that fades in.** Found by #18 and chosen by Rob on 2026-11-29. It follows #46 and #18's pull request. Both renderers draw a full shadow for any elevation above zero, and a trained network writes about half of the true zeros a few thousandths above zero. The shadow's strength is to rise from nothing and be full from 1 unit of elevation. No true image changes, because no visual preset has an elevation between 0 and 2.
-4. **#22, the hand-authored evaluation set.** Ready now.
+2. **#51, the shadow that fades in.** Found by #18 and chosen by Rob on 2026-11-29. It follows #18's pull request. Both renderers draw a full shadow for any elevation above zero, and a trained network writes about half of the true zeros a few thousandths above zero. The shadow's strength is to rise from nothing and be full from 1 unit of elevation. No true image changes, because no visual preset has an elevation between 0 and 2.
+3. **#22, the hand-authored evaluation set.** Ready now.
+4. **#48, two texts to correct.** Ready now, and small. The training renderer's list of what the picture-based loss cannot see, and the wording of `renderer check`, still say the app's shadows are wrong. The report (#24) quotes that list, so #24 waits on it.
 
-#20, the first full training run, has the dataset it needs. It waits on #19, and through it on #16 and #17, and on #46, which writes that dataset's image hashes again.
+#20, the first full training run, has the dataset it needs, with its pictures drawn by the corrected renderer (#46). It waits on #19, and through it on #16 and #17.
 
 ## Later
 
@@ -145,7 +148,7 @@ The data side is finished, and the first network exists and can learn. What is r
 | #10 | Do the pilot examples look coherent enough to scale? **Decided: go, on 2026-11-27.** | Nothing now |
 | #23 | Is the hand-authored evaluation set acceptable? | #24 (the comparison report) |
 | #40, #41 | Are the thin-border and text faults fixed, and when? **Decided on 2026-11-28: at once, before the full dataset is frozen. Done the same day.** | Nothing now |
-| #46 | When is the runtime renderer's shadow fixed: before the first full training run (#20) ties a checkpoint to the dataset's manifest, after the report, or not at all? A fix writes every image hash of the full dataset again, and that dataset is frozen. **Decided on 2026-11-29: now, in its own pull request, before #20.** | #20 holds its run on the full dataset until the fix merges |
+| #46 | When is the runtime renderer's shadow fixed: before the first full training run (#20) ties a checkpoint to the dataset's manifest, after the report, or not at all? A fix writes every image hash of the full dataset again, and that dataset is frozen. **Decided on 2026-11-29: now, in its own pull request, before #20. Done the same day.** | Nothing, once the fix's pull request is merged |
 | #51 | A trained network writes elevations a few thousandths above zero where the truth is zero, and both renderers then draw a full shadow. Fade the shadow in, write a small elevation as zero where a scene is made, or leave it and measure it? **Decided on 2026-11-29: fade the shadow in, in both renderers.** | Nothing yet. Until it lands, D, Neural Scene (#16) draws grey boxes behind see-through elements |
 
 ## The longest chains
@@ -199,4 +202,5 @@ These come from the S1 and S2 records and are not yet assigned beyond what is no
 - **The network's type weight gets no signal from the picture-based loss.** A weight picks one of nine pictures of the text. Only the structure loss teaches it.
 - **An elevation of zero gets no signal from the picture-based loss either.** No shadow is drawn at zero and nothing in the picture says one should be, so only the structure loss can lift an element. Once above zero, the picture refines it.
 - **The scale that training draws its pictures at is not chosen**, and everything in S3 was measured at one and two pixels per unit. Drawn smaller, a shadow's corner and small text are both further from what the app draws: at a quarter of a pixel per unit an elevation of 2 is a blur of half a pixel, and a square corner of its shadow is up to 10 levels of 255 off. #18 drew at one pixel per unit, the smaller of the two scales that were checked. Whoever chooses another for #21 should read the table in the S3 record, and needs a renderer check run at it.
-- **The app's own shadows are not yet the ones it states** (#46), until the fix Rob chose on 2026-11-29 merges. Every picture of fidelity that `evaluate` (#17) reports is drawn by the runtime renderer on both sides, so the fault favours neither arm; it makes a wrong elevation cost less than it should, most in `night-teal`.
+- **A checkout's datasets are stale after #46.** The data is not in git. Any folder under `artifacts/datasets/` or `artifacts/galleries/` generated before the fix holds pictures the earlier renderer drew, and `data check` will say so until the folder is removed and generated again. That includes the tiny dataset the first network was fitted to: its inputs and targets are the same, its pictures are not.
+- **Two texts still say the app's shadows are wrong.** The training renderer's list of what the picture-based loss cannot see, and the wording of `renderer check`, were written while #46 was open and were not this fix's to edit. Correcting them is #48, which the report (#24) waits on.
