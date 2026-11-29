@@ -3,14 +3,20 @@
 Measures, over every record of the tiny dataset, drawn at scale 1 through
 `render_loss.RenderLoss`, exactly as `train` measures a fit:
 
-- the scene model at new weights of seed 15, which is where the run of
-  `configs/train/tiny-render-fit-v1.json` starts;
-- the checkpoint of issue #15's structure-only fit, when its folder is given.
+- the scene model at new weights of seed 15, which is where every run of
+  `configs/train/tiny-render-fit-v*.json` starts;
+- each checkpoint whose folder is given, in the order given: issue #15's
+  structure-only fit first, then any earlier render fit.
 
-It trains nothing. It writes one record under
+The render loss is the one the code has now, vouched for by the renderer
+check record named, which must be a passed check of the training renderer's
+stage as loaded. It trains nothing. It writes one record under
 `records/measurements/render-loss/`. Run from the repository root:
 
-    uv run python .scratch/render-loss/by-hand/measure-checkpoints.py artifacts/datasets/tiny-v1-generator-4 [checkpoint folder]
+    uv run python .scratch/render-loss/by-hand/measure-checkpoints.py artifacts/datasets/tiny-v1-generator-4 <renderer check record> [checkpoint folder ...]
+
+The first record, of 2026-11-29T06:14:24Z, was written by this script before
+it took the check record as an argument: it named the stage 2 record.
 """
 
 import hashlib
@@ -21,9 +27,9 @@ from pathlib import Path
 
 import torch
 
-from core_ultra import doctor, render_loss, scene_model, training
+from core_ultra import doctor, render_loss, scene_model, training, training_renderer
 
-CHECK = Path("records/renderer/20261129T024032Z-stage-2-6b5d299af418.json")
+CHECK = Path(sys.argv[2])
 SCALE = 1.0
 SEED = 15
 
@@ -47,8 +53,8 @@ def measured(model) -> dict:
 torch.manual_seed(SEED)
 new = training._build(dataset.vocabulary, {**config.scene_model["model"], "dropout": 0.0, "positions": dict(config.scene_model["positions"])})
 models = [{"model": f"new weights of seed {SEED}, the scene model of {config.scene_model_file}", **measured(new)}]
-if len(sys.argv) > 2:
-    loaded, manifest = training.load_checkpoint(sys.argv[2])
+for checkpoint in sys.argv[3:]:
+    loaded, manifest = training.load_checkpoint(checkpoint)
     models.append(
         {
             "model": f"the checkpoint of run {manifest['run']}",
@@ -69,6 +75,8 @@ record = {
     "device": "mps",
     "dataset": dataset.identity,
     "renderer_check": {"record": CHECK.as_posix(), "sha256": hashlib.sha256(CHECK.read_bytes()).hexdigest(), **vouched},
+    "training_renderer_stage": training_renderer.STAGE,
+    "draws": list(render_loss.DRAWS),
     "scale": SCALE,
     "measured_as": "training.measure_fit: the model in evaluation mode, the structure loss over all the records as one batch, the render loss of every record under that assignment, its mean over the records",
     "models": models,

@@ -54,8 +54,14 @@ Further relaxations and limits, each also in `RELAXATIONS`:
 - The training renderer's own limits hold (`training_renderer.LIMITS`): an
   element is pulled toward its target only from pixels where the two pictures
   differ, a text along its line only from about a stroke's width.
-- What the training renderer does not draw at its stage, the picture does not
-  show on either side, so the render loss says nothing about it.
+- An element's shadow is the one its elevation casts
+  (`training_renderer.shadow_of`), on both sides. An elevation at or below
+  zero casts none and receives no gradient from the picture: the picture
+  cannot say that a shadow should appear, and the structure loss has to lift
+  the element first.
+- A shadow falls outside its element's box. It has no region of its own: its
+  pixels weigh what the regions under them weigh, the parent's and the
+  viewport's.
 
 Only a checked renderer. `vouch` reads a `renderer check` record and refuses
 unless the check passed, is of the stage of the training renderer that is
@@ -77,7 +83,7 @@ from core_ultra import scene as scene_schema
 from core_ultra import scene_model, training_renderer
 
 # The primitives of the scene schema this loss has the training renderer draw.
-DRAWS = ("rounded rectangle with fill and opacity", "border", "text")
+DRAWS = ("rounded rectangle with fill and opacity", "border", "text", "shadow")
 # The fields of the scene model's output the picture is drawn from. The three
 # others (`bound_parent`, `slot_type`, `slot_parent`) are never read here.
 READS = ("bound_box", "bound_style", "slot_presence", "slot_box", "slot_style")
@@ -99,7 +105,10 @@ RELAXATIONS = (
     "from the picture.",
     "A text is drawn in the true scene's type weight, with the text the application supplied. The type weight "
     "receives no gradient from the picture.",
-    "Pixel weights come from the true scene's boxes and carry no gradient.",
+    "An element's shadow is the one its elevation casts. An elevation at or below zero casts none and receives no "
+    "gradient from the picture; the structure loss has to lift the element first.",
+    "Pixel weights come from the true scene's boxes and carry no gradient. A shadow falls outside its element's "
+    "box and has no region of its own.",
 )
 
 _COLOURS = 4 * len(scene_schema.COLOUR_FIELDS)
@@ -339,6 +348,7 @@ class RenderLoss:
             text_colour=colour["text_colour"],
             type_size=number["type_size"],
             text=tuple(self._text(supplied) for supplied in texts),
+            **training_renderer.shadow_of(number["elevation"]),
         )
 
     def _draw(self, record: int, elements: training_renderer.Elements) -> Tensor:

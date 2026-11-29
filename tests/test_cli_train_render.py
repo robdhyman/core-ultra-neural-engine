@@ -528,6 +528,35 @@ def test_the_gradients_point_at_the_target(examples, renderer):
     assert pull > 0 if lighter else pull < 0
 
 
+def test_a_shadow_is_the_one_the_elevation_casts_and_only_an_elevation_above_zero_is_pulled(examples, renderer):
+    """A structural element whose true elevation is above zero. Written two
+    units too high, its shadow is too wide and the picture says lower it.
+    Written at zero, the target's shadow is missing and costs, but nothing
+    says a shadow should appear: no gradient reaches the elevation."""
+    place = 12 + list(scene_model.STYLE_SCALE).index("elevation")
+    assert "shadow" in render_loss.DRAWS
+    record, lifted = next(
+        (record, index)
+        for record in DRAWN
+        for index, element in enumerate(element for element in examples["records"][record]["target"]["scene"]["elements"] if element["type"] != "bound")
+        if element["style"]["elevation"] > 0
+    )
+    high, slot_of = written_exactly(examples["target"], SLOTS)
+    high["slot_style"][record, lifted, place] += 2.0 / scene_model.STYLE_SCALE["elevation"]
+    high["slot_style"].requires_grad_(True)
+    value, _ = renderer.of(high, slot_of, record, record)
+    value.backward()
+    assert float(value.detach()) > 0
+    assert float(high["slot_style"].grad[record, lifted, place]) > 0
+    flat, _ = written_exactly(examples["target"], SLOTS)
+    flat["slot_style"][record, lifted, place] = 0.0
+    flat["slot_style"].requires_grad_(True)
+    value, _ = renderer.of(flat, slot_of, record, record)
+    value.backward()
+    assert float(value.detach()) > 0
+    assert float(flat["slot_style"].grad[record, lifted, place]) == 0.0
+
+
 # --- the render loss: pixel weights --------------------------------------------------------------
 
 
@@ -588,18 +617,28 @@ def test_the_render_loss_is_a_weighted_per_pixel_l1(examples, renderer):
 
 
 # --- the committed evidence ------------------------------------------------------------------
+#
+# Issue #18 was run in rounds, each written down in `records/milestones/S5.md`
+# before it trained: a measurement that trains nothing, the two arms for 300
+# steps, and the structure-plus-render arm for 8000. The first round was run
+# through stage 2 of the training renderer, before it drew shadows. A later
+# round names the check of the stage it ran through.
 
 RUNS = REPO_ROOT / "records" / "training"
 CHECKPOINTS = REPO_ROOT / "artifacts" / "checkpoints"
 MEASUREMENTS = REPO_ROOT / "records" / "measurements" / "render-loss"
-RENDER_FIT = REPO_ROOT / "configs" / "train" / "tiny-render-fit-v1.json"
-RENDER_PROBE = REPO_ROOT / "configs" / "train" / "tiny-render-probe-v1.json"
-STRUCTURE_PROBE = REPO_ROOT / "configs" / "train" / "tiny-structure-probe-v1.json"
+CONFIGS = REPO_ROOT / "configs" / "train"
+STRUCTURE_PROBE = CONFIGS / "tiny-structure-probe-v1.json"
+# For each round: the version of its two render configurations, its place
+# among the runs of the one structure-only probe and among the measurements,
+# and what the render loss drew.
+ROUNDS = {
+    "stage-2": {"version": 1, "place": 0, "draws": ["rounded rectangle with fill and opacity", "border", "text"]},
+}
 
 
-def committed_run(name: str) -> dict:
-    (path,) = sorted(RUNS.glob(f"*-{name}-v1-*.json"))
-    return json.loads(path.read_text())
+def committed_run(name: str, place: int = 0) -> dict:
+    return json.loads(sorted(RUNS.glob(f"*-{name}-*.json"))[place].read_text())
 
 
 def committed_log(record: dict) -> list[dict]:
@@ -608,42 +647,72 @@ def committed_log(record: dict) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-@pytest.fixture(scope="module")
-def fitted() -> dict:
-    return committed_run("tiny-render-fit")
-
-
-@pytest.fixture(scope="module")
-def measured() -> dict:
-    (path,) = sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))
+def baseline() -> dict:
+    """Issue #15's structure-only fit."""
+    (path,) = sorted(RUNS.glob("*-tiny-fit-v1-*.json"))
     return json.loads(path.read_text())
 
 
-def test_the_committed_render_fit_is_the_tiny_fit_with_a_render_loss_added_and_nothing_else_changed():
-    ours, theirs = json.loads(RENDER_FIT.read_text()), json.loads(TINY_FIT.read_text())
+@pytest.fixture(scope="module", params=list(ROUNDS))
+def evidence(request) -> dict:
+    stated = ROUNDS[request.param]
+    version, place = stated["version"], stated["place"]
+    return {
+        "stage": int(request.param.removeprefix("stage-")),
+        "draws": stated["draws"],
+        "fit_config": CONFIGS / f"tiny-render-fit-v{version}.json",
+        "probe_config": CONFIGS / f"tiny-render-probe-v{version}.json",
+        "fit": committed_run(f"tiny-render-fit-v{version}"),
+        "probe": committed_run(f"tiny-render-probe-v{version}"),
+        "structure_probe": committed_run("tiny-structure-probe-v1", place),
+        "measured": json.loads(sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))[place].read_text()),
+    }
+
+
+def test_there_is_a_measurement_and_a_structure_only_probe_for_each_round():
+    assert len(sorted(MEASUREMENTS.glob("*-tiny-v1-*.json"))) == len(sorted(RUNS.glob("*-tiny-structure-probe-v1-*.json"))) == len(ROUNDS)
+
+
+def test_the_committed_render_fit_is_the_tiny_fit_with_a_render_loss_added_and_nothing_else_changed(evidence):
+    ours, theirs = json.loads(evidence["fit_config"].read_text()), json.loads(TINY_FIT.read_text())
     assert set(ours["loss"]) == {"structure", "weights", "render"} and ours["loss"]["weights"]["structure"] == 1.0
     assert set(ours["fit"]) == {"structure_loss_at_most", "render_loss_at_most"}
-    same = lambda config: {key: value for key, value in config.items() if key not in ("name", "note", "loss", "fit")}  # noqa: E731
+    same = lambda config: {key: value for key, value in config.items() if key not in ("name", "version", "note", "loss", "fit")}  # noqa: E731
     assert same(ours) == same(theirs)
     assert ours["loss"]["structure"] == theirs["loss"]["structure"]
     assert ours["fit"]["structure_loss_at_most"] == theirs["fit"]["structure_loss_at_most"] == 0.01
 
 
-def test_the_two_committed_probes_differ_in_the_render_loss_alone():
-    render, structure = json.loads(RENDER_PROBE.read_text()), json.loads(STRUCTURE_PROBE.read_text())
-    same = lambda config: {key: value for key, value in config.items() if key not in ("name", "note", "loss")}  # noqa: E731
+def test_the_rounds_differ_in_the_renderer_check_and_in_what_was_measured_through_it():
+    """A later round is the first with the check of a later stage: the same
+    seed, steps, scale, records drawn a step and ramp. The render weight and
+    the render threshold are measured again, by the same rules."""
+    first = json.loads((CONFIGS / "tiny-render-fit-v1.json").read_text())
+    for stated in ROUNDS.values():
+        other = json.loads((CONFIGS / f"tiny-render-fit-v{stated['version']}.json").read_text())
+        same = lambda config: {key: value for key, value in config.items() if key not in ("version", "note", "loss", "fit")}  # noqa: E731
+        assert same(other) == same(first)
+        assert other["loss"]["structure"] == first["loss"]["structure"]
+        assert {key: value for key, value in other["loss"]["render"].items() if key != "renderer_check"} == {
+            key: value for key, value in first["loss"]["render"].items() if key != "renderer_check"
+        }
+
+
+def test_the_two_committed_probes_differ_in_the_render_loss_alone(evidence):
+    render, structure = json.loads(evidence["probe_config"].read_text()), json.loads(STRUCTURE_PROBE.read_text())
+    same = lambda config: {key: value for key, value in config.items() if key not in ("name", "version", "note", "loss")}  # noqa: E731
     assert same(render) == same(structure)
     assert render["loss"]["structure"] == structure["loss"]["structure"] and set(structure["loss"]) == {"structure"}
     assert render["loss"]["weights"] == {"structure": 1.0, "render": 0.0}
-    fit = json.loads(RENDER_FIT.read_text())
+    fit = json.loads(evidence["fit_config"].read_text())
     assert {key: render["loss"]["render"][key] for key in ("renderer_check", "scale", "records_per_step")} == {
         key: fit["loss"]["render"][key] for key in ("renderer_check", "scale", "records_per_step")
     }
 
 
-def test_the_committed_runs_are_their_committed_configurations_on_the_apple_gpu_path(fitted):
-    for name, path in (("tiny-render-fit", RENDER_FIT), ("tiny-render-probe", RENDER_PROBE), ("tiny-structure-probe", STRUCTURE_PROBE)):
-        record = committed_run(name)
+def test_the_committed_runs_are_their_committed_configurations_on_the_apple_gpu_path(evidence):
+    fitted = evidence["fit"]
+    for record, path in ((fitted, evidence["fit_config"]), (evidence["probe"], evidence["probe_config"]), (evidence["structure_probe"], STRUCTURE_PROBE)):
         assert record["configuration"]["sha256"] == sha256(path.read_bytes())
         assert record["configuration"]["contents"] == json.loads(path.read_text())
         assert record["scene_model"]["configuration"]["sha256"] == sha256(SCENE_MODEL.read_bytes())
@@ -653,24 +722,27 @@ def test_the_committed_runs_are_their_committed_configurations_on_the_apple_gpu_
         assert record["passed"] is True
         assert record["dataset"] == fitted["dataset"]
     # The same inputs and targets as issue #15's fit, hash for hash.
-    (baseline,) = sorted(RUNS.glob("*-tiny-fit-v1-*.json"))
-    assert fitted["dataset"] == json.loads(baseline.read_text())["dataset"]
+    assert fitted["dataset"] == baseline()["dataset"]
+    # The round's runs in the order they were written down: the measurement, the two probes, the fit.
+    assert evidence["measured"]["created_at"] < evidence["structure_probe"]["created_at"] < evidence["probe"]["created_at"] < fitted["created_at"]
 
 
-def test_the_committed_render_fit_used_a_passed_check_of_the_renderer_it_ran(fitted):
+def test_the_committed_render_fit_used_a_passed_check_of_the_renderer_it_ran(evidence):
+    fitted = evidence["fit"]
     check = fitted["render"]["renderer_check"]
     path = REPO_ROOT / check["record"]
     assert sha256(path.read_bytes()) == check["sha256"]
     stated = json.loads(path.read_text())
-    assert stated["passed"] is True and stated["training_renderer_stage"] == fitted["render"]["training_renderer_stage"]
+    assert stated["passed"] is True and stated["training_renderer_stage"] == fitted["render"]["training_renderer_stage"] == evidence["stage"]
     assert check["same_environment_as_this_run"] is True and stated["doctor"]["environment_id"] == fitted["doctor"]["environment_id"]
     assert fitted["render"]["scale"] in stated["config"]["scales"]
-    assert fitted["render"]["draws"] == ["rounded rectangle with fill and opacity", "border", "text"]
+    assert fitted["render"]["draws"] == evidence["draws"]
+    assert evidence["probe"]["render"]["renderer_check"]["sha256"] == check["sha256"] and evidence["probe"]["render"]["draws"] == evidence["draws"]
 
 
-def test_the_committed_render_fit_passed_what_was_written_before_it_ran(fitted, measured):
-    fit = fitted["fit"]
-    new_weights = measured["models"][0]
+def test_the_committed_render_fit_passed_what_was_written_before_it_ran(evidence):
+    fitted, fit = evidence["fit"], evidence["fit"]["fit"]
+    new_weights = evidence["measured"]["models"][0]
     assert new_weights["model"].startswith("new weights of seed 15")
     assert fit["structure_loss_at_most"] == 0.01 and fit["structure_loss"] <= 0.01
     # A tenth of what new weights of the same seed measure.
@@ -680,7 +752,8 @@ def test_the_committed_render_fit_passed_what_was_written_before_it_ran(fitted, 
     assert fit["render_loss"] == pytest.approx(fit["in_memory_render_loss"], rel=1e-2)
 
 
-def test_the_committed_loss_log_holds_both_losses_and_their_gradient_norms_at_every_step(fitted):
+def test_the_committed_loss_log_holds_both_losses_and_their_gradient_norms_at_every_step(evidence):
+    fitted = evidence["fit"]
     log = committed_log(fitted)
     contents = fitted["configuration"]["contents"]
     weight, ramp = contents["loss"]["weights"]["render"], contents["loss"]["render"]["ramp_steps"]
@@ -696,21 +769,21 @@ def test_the_committed_loss_log_holds_both_losses_and_their_gradient_norms_at_ev
     assert log[-1]["structure_loss"] < log[0]["structure_loss"] / 100 and log[-1]["render_loss"] < log[0]["render_loss"] / 10
 
 
-def test_the_render_weight_is_the_one_the_rule_gives_from_the_probes_log():
+def test_the_render_weight_is_the_one_the_rule_gives_from_the_probes_log(evidence):
     """The power of ten nearest the median, over steps 201 to 300 of the
     probe, of the structure loss's gradient norm over the render loss's."""
-    log = committed_log(committed_run("tiny-render-probe"))
+    log = committed_log(evidence["probe"])
     ratios = sorted(line["structure_gradient_norm"] / line["render_gradient_norm"] for line in log if 201 <= line["step"] <= 300 and line["render_gradient_norm"] > 0)
     assert len(ratios) > 90
     median = (ratios[len(ratios) // 2] + ratios[(len(ratios) - 1) // 2]) / 2
-    assert json.loads(RENDER_FIT.read_text())["loss"]["weights"]["render"] == 10.0 ** round(math.log10(median))
+    assert json.loads(evidence["fit_config"].read_text())["loss"]["weights"]["render"] == 10.0 ** round(math.log10(median))
     # With a weight of zero the render loss was logged and never trained on.
     assert all(line["render_weight"] == 0.0 and line["loss"] == line["structure_loss"] for line in log)
 
 
-def test_the_committed_runs_hold_the_cost_of_a_step_for_both_arms():
-    render, structure = committed_run("tiny-render-probe"), committed_run("tiny-structure-probe")
-    for record in (render, structure, committed_run("tiny-render-fit")):
+def test_the_committed_runs_hold_the_cost_of_a_step_for_both_arms(evidence):
+    render, structure = evidence["probe"], evidence["structure_probe"]
+    for record in (render, structure, evidence["fit"]):
         assert record["timing"]["median_step_seconds"] > 0
         assert record["memory"]["process_peak_footprint_bytes"] > 0 and record["memory"]["apple_gpu_peak_driver_allocated_bytes"] > 0
         assert record["conditions"]["power_source"] is not None
@@ -719,16 +792,20 @@ def test_the_committed_runs_hold_the_cost_of_a_step_for_both_arms():
     assert set(render["timing"]["median_phase_seconds"]) == set(training.RENDER_PHASES)
 
 
-def test_the_structure_only_checkpoint_was_measured_on_the_same_render_loss(measured, fitted):
-    (baseline,) = sorted(RUNS.glob("*-tiny-fit-v1-*.json"))
+def test_the_structure_only_checkpoint_was_measured_on_the_same_render_loss(evidence):
+    measured, fitted = evidence["measured"], evidence["fit"]
     theirs = measured["models"][1]
-    assert theirs["checkpoint_sha256"] == json.loads(baseline.read_text())["checkpoint"]["sha256"]
+    assert theirs["checkpoint_sha256"] == baseline()["checkpoint"]["sha256"]
     assert theirs["losses_trained_on"] == ["structure"]
     assert measured["scale"] == fitted["render"]["scale"] and measured["renderer_check"]["sha256"] == fitted["render"]["renderer_check"]["sha256"]
     assert measured["dataset"] == fitted["dataset"]
+    # A later round also measures each earlier round's checkpoint through its own renderer.
+    earlier = [committed_run(f"tiny-render-fit-v{stated['version']}") for stated in ROUNDS.values() if stated["version"] < fitted["configuration"]["contents"]["version"]]
+    assert [entry["checkpoint_sha256"] for entry in measured["models"][2:]] == [record["checkpoint"]["sha256"] for record in earlier]
 
 
-def test_the_committed_checkpoint_manifest_is_the_one_the_record_names_and_git_ignores_the_weights(fitted):
+def test_the_committed_checkpoint_manifest_is_the_one_the_record_names_and_git_ignores_the_weights(evidence):
+    fitted = evidence["fit"]
     path = CHECKPOINTS / fitted["checkpoint"]["folder"] / "manifest.json"
     assert sha256(path.read_bytes()) == fitted["checkpoint"]["manifest_sha256"]
     manifest = json.loads(path.read_text())

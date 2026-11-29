@@ -110,6 +110,7 @@ The code is `core_ultra.render_loss`. `GLOSSARY.md` defines the terms.
 | Whether a structural element is there | `slot_presence`, as an opacity multiplier (below) | Yes |
 | A text's string | What the application supplied | None |
 | A text's font weight | The true scene's type weight, which picks one of nine drawings of the text | None |
+| An element's shadow | The shadow its elevation casts, by the training renderer's `shadow_of`: the predicted elevation for the predicted scene, the true one for the true scene | Yes, above zero; none at or below zero |
 | Type and parent | Not read: `bound_parent`, `slot_type` and `slot_parent` are trained by the structure loss only | None |
 
 **Presence is an opacity multiplier. This is a relaxation.** A scene holds a structural element or it does not. In the picture, a slot's presence probability (the sigmoid of its score) multiplies the opacity of what the slot draws, so a half-present element is drawn half transparent and the picture can say which way presence should move. A slot that no structural element was given is drawn too, after everything else, in the order of the slots, with its presence probability as its opacity multiplier: if it shows, the picture pushes its presence down. Such a slot is left out when its presence probability is below 1/510, where it cannot change any pixel by half a level of 255.
@@ -118,10 +119,12 @@ The code is `core_ultra.render_loss`. `GLOSSARY.md` defines the terms.
 
 - Colour channels and opacity are kept in 0 to 1 for drawing. A value the model writes outside that range is drawn at the bound and gets no gradient from the picture. Near new weights this can leave the render loss with no gradient at all for a frame. The structure loss brings such values back, which is one reason the render weight can ramp up from zero.
 - The training renderer's limits hold (`training_renderer.LIMITS`). An element is pulled toward its target only from pixels where the two images differ; a text along its line only from about a stroke's width. The structure loss places things; the render loss can only refine what is nearly in place.
-- What the training renderer does not draw at its stage is in neither image. At stage 2 that is shadows, so the render loss says nothing about `elevation`.
+- An elevation at or below zero casts no shadow and gets no gradient from the picture: nothing in the picture says a shadow should appear. The structure loss has to lift the element first.
+- A shadow falls outside its element's box and has no region of its own. Its pixels weigh what the regions under them weigh, the parent's and the viewport's, so a wrong shadow costs little beside a wrong fill.
+- The training renderer is at its last stage, 3, and draws everything the scene schema has a value for. The run of issue #18 that was written down first, `tiny-render-fit-v1`, trained at stage 2, before shadows were drawn; `records/milestones/S5.md` says which run is which.
 - The type weight gets no gradient from the picture.
 
-**Only a checked renderer.** `loss.render.renderer_check` names a `renderer check` record by path and hash. Before a step is taken, `train` refuses the run unless that record is a passed check of the stage of the training renderer that is loaded, with every cell of the rounded rectangle, the border and text verified, run at the scale the configuration asks for. The committed check ran at scales 1 and 2.
+**Only a checked renderer.** `loss.render.renderer_check` names a `renderer check` record by path and hash. Before a step is taken, `train` refuses the run unless that record is a passed check of the stage of the training renderer that is loaded, with every cell of the rounded rectangle, the border, text and the shadow verified, run at the scale the configuration asks for. The committed check ran at scales 1 and 2.
 
 **The render weight ramps up from zero.** `loss.render.ramp_steps` raises it in a straight line from zero at step 1 to `loss.weights.render` at step `ramp_steps + 1`. With 0 it is the full weight from the first step.
 
