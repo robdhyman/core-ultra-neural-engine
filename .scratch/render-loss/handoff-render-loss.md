@@ -47,6 +47,6 @@ The weight given to the picture-based error was set by a rule written beforehand
 
 ## Next
 
-1. Issue #51, the shadow that fades in, after PR #49 and this pull request.
+1. Issue #51, the shadow that fades in, after this pull request. PR #49 is merged.
 2. #19, the smoke configuration, which can now run both arms.
 3. Before #21: one more run on the tiny dataset with a smaller weight or more screens a step, to see whether pictures can at least match scene data alone there.
