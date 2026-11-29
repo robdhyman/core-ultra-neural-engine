@@ -22,6 +22,14 @@ _Avoid_: Decoration, background, chrome
 The trained network whose output is a scene, neither pixels nor code.
 _Avoid_: Layout model, design model, generator
 
+**Structural slot**:
+One of the fixed number of places in the scene model's output where a structural element may be written. Each has a presence probability; a slot's number means nothing.
+_Avoid_: Query, anchor, structural position
+
+**Structure loss**:
+The difference between a predicted scene and the true scene, field by field, over the fields the scene model predicts: numbers in normalised units, and type, presence and parent as classifications. Bound elements are compared by identity and structural slots by a minimum-cost assignment for each example. No image is drawn for it.
+_Avoid_: Scene loss, layout loss, supervised loss
+
 **Training renderer**:
 The differentiable renderer that turns a predicted scene into an image so a training loss can compare it with a target image.
 _Avoid_: Rasteriser, differentiable renderer alone
@@ -127,6 +135,18 @@ _Avoid_: Twin, copy, repeat
 **Review gallery**:
 The local page built from a written dataset for a person to judge: every reference image with its labels, a coverage summary, and what the validators rejected shown apart. It judges nothing and nothing is measured with it.
 _Avoid_: Viewer, dashboard, report, contact sheet
+
+**Tiny-set fit**:
+A training run that teaches the scene model to reproduce the tiny dataset it is trained on, to prove that inputs and targets line up and that gradients flow. It measures nothing about scenes the model has not seen.
+_Avoid_: Overfit test, sanity run, smoke test
+
+**Loss log**:
+The file a training run writes with one line for each step: the step, the loss, each loss apart with its terms, and the gradient norm. It is committed; it is the evidence that the run happened.
+_Avoid_: Training curve, metrics file, history
+
+**Checkpoint**:
+The weights a training run leaves, with a manifest that gives their hash, the scene model's size and input vocabulary, and the dataset they were fitted to. The weights stay on the machine; the manifest is committed. Weights whose hash is not their manifest's are never loaded.
+_Avoid_: Model file, snapshot, weights alone
 
 ### Experiments
 
