@@ -1,20 +1,25 @@
 """The training renderer: a scene's numbers as tensors, drawn so that gradients reach them.
 
-It is PyTorch and nothing else, and it is built in stages. This is stage 1:
-the rounded rectangle with fill and opacity. `SUPPORT` says, for every
-primitive of the scene schema, whether it is drawn and which attributes
-receive gradients; `core-ultra renderer check` verifies each of those cells
-and writes the support matrix. A stage is used in training only after its
-checks pass.
+It is PyTorch and nothing else, and it is built in stages. This is stage 2,
+so far: the rounded rectangle with fill and opacity, and the border. `SUPPORT`
+says, for every primitive of the scene schema, whether it is drawn and which
+attributes receive gradients; `core-ultra renderer check` verifies each of
+those cells and writes the support matrix. A stage is used in training only
+after its checks pass.
 
 What is drawn, per element, in the order the elements are given:
 
-- the box as a rounded rectangle, filled with `fill`, its alpha multiplied by
-  `opacity`.
+- the box as a rounded rectangle, filled with `fill`;
+- a border in `border_colour`: what lies between the box's outline and the
+  outline of the box `border_width` in from every side, whose corner radius
+  is smaller by `border_width` and never less than zero. It is the ring the
+  runtime renderer fills, not a stroke.
 
-Borders, text and shadows are not drawn (`NOT_DRAWN`). An image from this
-renderer is therefore the runtime renderer's image only for a scene without
-them, and `renderer check` measures how closely.
+`opacity` multiplies the alpha of the element's own fill and border.
+
+Text and shadows are not drawn (`NOT_DRAWN`). An image from this renderer is
+therefore the runtime renderer's image only for a scene without them, and
+`renderer check` measures how closely.
 
 Drawing order. Elements are composited one over the other in the order they
 are given, which `elements_of` takes from the scene's tree: a parent before
@@ -30,7 +35,10 @@ lesser of two areas, neither ever less than the true one:
   that touches the corner's arc at the point nearest the pixel's centre.
 
 So an arc is drawn as its tangent. `renderer check` measures what that costs
-against exact cover.
+against exact cover. A border's cover is the cover of the outline less the
+cover of the outline one border width in, which is never below zero: where
+both have an arc the two arcs share a centre, so their tangents at a pixel
+are parallel and the inner one lies inside the outer.
 
 Compositing is source over, on transparent black, with no colour management:
 channel values are blended as given, as the runtime renderer blends them.
@@ -45,8 +53,10 @@ Values. `draw` validates nothing that carries a gradient, because a training
 step cannot stop to refuse a prediction. A corner radius is used within 0 to
 half the box's shorter side, as scene validation bounds it, and past that
 bound it receives no gradient. A box with a width or height at or below zero
-draws nothing. Colour channels and opacity are used as given; the caller
-keeps them in 0 to 1. `LIMITS` lists what a caller must know.
+draws nothing. A border width is used from zero up: below zero it draws
+nothing and receives no gradient, and from half the box's shorter side up the
+border fills the whole outline. Colour channels and opacity are used as given;
+the caller keeps them in 0 to 1. `LIMITS` lists what a caller must know.
 """
 
 from __future__ import annotations
@@ -60,7 +70,7 @@ from torch import Tensor
 
 from core_ultra.scene import Scene
 
-STAGE = 1
+STAGE = 2
 
 # The starting support matrix (spec, "Training renderer"). `gradients` lists
 # the attributes gradients reach; `not_differentiable` those they never will.
@@ -76,9 +86,10 @@ SUPPORT: tuple[dict[str, object], ...] = (
     {
         "primitive": "border",
         "stage": 2,
-        "drawn": False,
-        "gradients": (),
-        "not_differentiable": (),
+        "drawn": True,
+        # Its own two values, and the element's values that shape and fade it.
+        "gradients": ("border_width", "border_colour", "x", "y", "width", "height", "corner_radius", "opacity"),
+        "not_differentiable": ("drawing order",),
     },
     {
         "primitive": "text",
@@ -108,6 +119,11 @@ LIMITS = (
     "A corner radius past half the box's shorter side is drawn as that half and receives no gradient; a "
     "prediction is kept inside the bound to be learned.",
     "A box with a width or height at or below zero draws nothing and receives no gradient.",
+    "A border width below zero draws nothing and receives no gradient; at zero it draws nothing and receives one. "
+    "A border width of half the box's shorter side or more fills the whole outline and receives no gradient from "
+    "there on; a prediction is kept inside the two bounds to be learned.",
+    "A border's corner changes formula where the border width equals the corner radius: the inner outline's "
+    "corner is square from there on, and the gradient in either number is one-sided at that point.",
     "Colour channels and opacity are used as given, in or out of 0 to 1.",
     "Drawing order is the order the elements are given in and receives no gradient.",
 )
@@ -123,13 +139,20 @@ class Elements:
     - `fill`: (..., N, 4), red, green, blue and alpha in 0 to 1, alpha not
       premultiplied;
     - `corner_radius`: (..., N), in viewport units;
-    - `opacity`: (..., N), in 0 to 1.
+    - `opacity`: (..., N), in 0 to 1;
+    - `border_colour`: (..., N, 4), as `fill`;
+    - `border_width`: (..., N), in viewport units.
+
+    The border's two are given together or not at all; without them no
+    element has a border.
     """
 
     box: Tensor
     fill: Tensor
     corner_radius: Tensor
     opacity: Tensor
+    border_colour: Tensor | None = None
+    border_width: Tensor | None = None
 
 
 def elements_of(scene: Scene, dtype: torch.dtype = torch.float32, device: torch.device | str = "cpu") -> Elements:
@@ -146,6 +169,8 @@ def elements_of(scene: Scene, dtype: torch.dtype = torch.float32, device: torch.
         fill=tensor([list(element.style.fill) for element in elements]),
         corner_radius=tensor([element.style.corner_radius for element in elements]),
         opacity=tensor([element.style.opacity for element in elements]),
+        border_colour=tensor([list(element.style.border_colour) for element in elements]),
+        border_width=tensor([element.style.border_width for element in elements]),
     )
 
 
@@ -165,6 +190,14 @@ def draw(elements: Elements, viewport: tuple[float, float], scale: float = 1.0) 
             "box and fill are (..., N, 4) and corner_radius and opacity are (..., N); "
             f"got {tuple(box.shape)}, {tuple(fill.shape)}, {tuple(radius.shape)}, {tuple(opacity.shape)}"
         )
+    border_colour, border_width = elements.border_colour, elements.border_width
+    if (border_colour is None) != (border_width is None):
+        raise ValueError("border_colour and border_width are given together or not at all")
+    if border_colour is not None and (border_colour.shape != box.shape or border_width.shape != box.shape[:-1]):
+        raise ValueError(
+            f"border_colour is (..., N, 4) and border_width is (..., N), as box and opacity are; "
+            f"got {tuple(border_colour.shape)} and {tuple(border_width.shape)} for a box of {tuple(box.shape)}"
+        )
     if not (isinstance(scale, (int, float)) and math.isfinite(scale) and scale > 0):
         raise ValueError(f"scale is {scale!r}; it is a finite number above zero")
     viewport_width, viewport_height = viewport
@@ -181,12 +214,23 @@ def draw(elements: Elements, viewport: tuple[float, float], scale: float = 1.0) 
     for index in range(box.shape[-2]):
         # One element's numbers, each shaped (..., 1, 1) to meet the pixel grid.
         left, top, wide, high = (box[..., index, part, None, None] * scale for part in range(4))
-        covered = _coverage(centre_x, centre_y, left, top, wide, high, radius[..., index, None, None] * scale)
-        alpha = (covered * fill[..., index, 3, None, None] * opacity[..., index, None, None])[..., None]
-        colour = fill[..., index, None, None, :3]
-        source = torch.cat([colour * alpha, alpha], dim=-1)
-        image = source + image * (1 - alpha)
+        round_by = radius[..., index, None, None] * scale
+        fades = opacity[..., index, None, None]
+        covered = _coverage(centre_x, centre_y, left, top, wide, high, round_by)
+        image = _over(image, fill[..., index, None, None, :], covered * fades)
+        if border_colour is not None:
+            # The ring: the outline less the outline one border width in.
+            border = _from_zero(border_width[..., index, None, None]) * scale
+            within = (_bounded(round_by, wide, high) - border).clamp(min=0)
+            ring = covered - _coverage(centre_x, centre_y, left + border, top + border, wide - 2 * border, high - 2 * border, within)
+            image = _over(image, border_colour[..., index, None, None, :], ring * fades)
     return image
+
+
+def _over(image: Tensor, colour: Tensor, cover: Tensor) -> Tensor:
+    """`colour`, with its alpha multiplied by `cover`, over the image."""
+    alpha = (cover * colour[..., 3])[..., None]
+    return torch.cat([colour[..., :3] * alpha, alpha], dim=-1) + image * (1 - alpha)
 
 
 def to_rgba8(image: Tensor) -> np.ndarray:
@@ -211,7 +255,7 @@ def _coverage(centre_x: Tensor, centre_y: Tensor, left: Tensor, top: Tensor, wid
     # A corner: where the pixel's centre is past the centre of the corner's
     # circle on both axes, by (past_x, past_y).
     half_wide, half_high = wide / 2, high / 2
-    radius = torch.minimum(radius.clamp(min=0), torch.minimum(half_wide, half_high).clamp(min=0))
+    radius = _bounded(radius, wide, high)
     past_x = ((centre_x - (left + half_wide)).abs() - half_wide + radius).clamp(min=0)
     past_y = ((centre_y - (top + half_high)).abs() - half_high + radius).clamp(min=0)
     corner = (past_x > 0) & (past_y > 0)
@@ -221,6 +265,11 @@ def _coverage(centre_x: Tensor, centre_y: Tensor, left: Tensor, top: Tensor, wid
 
     # Both are never less than the true cover, so the lesser is the closer.
     return torch.where(corner & (arc < box), arc, box)
+
+
+def _bounded(radius: Tensor, wide: Tensor, high: Tensor) -> Tensor:
+    """A corner radius kept in 0 to half the box's shorter side."""
+    return torch.minimum(radius.clamp(min=0), (torch.minimum(wide, high) / 2).clamp(min=0))
 
 
 def _half_plane(inside: Tensor, normal_x: Tensor, normal_y: Tensor) -> Tensor:
@@ -243,6 +292,12 @@ def _half_plane(inside: Tensor, normal_x: Tensor, normal_y: Tensor) -> Tensor:
         reach * reach / twice_area,
         torch.where(reach >= greater, 1 - left_over * left_over / twice_area, middle),
     ).clamp(0, 1)
+
+
+def _from_zero(value: Tensor) -> Tensor:
+    """`value` kept at zero or above. The gradient passes at zero itself, so a
+    border of no width can be learned wider, and not below it."""
+    return torch.where(value >= 0, value, torch.zeros_like(value))
 
 
 def _ramp(value: Tensor) -> Tensor:

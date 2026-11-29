@@ -2,8 +2,15 @@
 
 A stage of the training renderer is used in training only after this passes.
 The check draws the known scenes of a check configuration
-(`configs/renderer/check-v1.json`) through `training_renderer.draw` and
-nothing else of that module, and writes one record:
+(`configs/renderer/check-v2.json`) through `training_renderer.draw` and
+nothing else of that module, and writes one record.
+
+Every scene, move and zero-gradient case names the primitive it is about. A
+scene about one primitive draws that primitive alone: a border's scene has
+no fill, so that what is measured there, and what verifies that primitive's
+cells of the support matrix, is that primitive's own drawing. A scene marked
+`together` draws every primitive at once; it must pass, and verifies no cell.
+The record holds:
 
 - **Finite differences.** On the CPU in 64-bit floats, the gradient autograd
   gives for every number of every element is compared with a central finite
@@ -26,9 +33,11 @@ nothing else of that module, and writes one record:
   both are compared with exact cover: the same compositing with each pixel's
   cover counted from sample points, by code that shares nothing with either
   renderer. Differences are in levels of 255 over premultiplied
-  RGBA.
+  RGBA, reported for each scene and summed up for each primitive.
 - **Support matrix.** Each primitive: whether it is drawn, which attributes
-  receive gradients, and whether each cell was verified by this run.
+  receive gradients, and whether each cell was verified by this run, in the
+  scenes of that primitive. A drawn primitive with a cell not verified fails
+  the check.
 
 Nothing here is a tolerance on appearance. A difference between the two
 renderers is measured and reported, never hidden by changing a target.
@@ -51,11 +60,17 @@ from typing import Any
 from core_ultra import apple_gpu_path, doctor
 
 KIND = "renderer-check"
-SCHEMA_VERSION = 1
-DEFAULT_CONFIG = Path("configs") / "renderer" / "check-v1.json"
+SCHEMA_VERSION = 2
+DEFAULT_CONFIG = Path("configs") / "renderer" / "check-v2.json"
 DEFAULT_RECORDS_ROOT = Path("records")
 CHECKS_DIR = Path("renderer")
-ATTRIBUTES = ("x", "y", "width", "height", "corner_radius", "fill", "opacity")
+RECTANGLE = "rounded rectangle with fill and opacity"
+TOGETHER = "together"
+# Every number of an element a gradient is taken in, and the tensor of an
+# `Elements` that holds it.
+ATTRIBUTES = ("x", "y", "width", "height", "corner_radius", "fill", "opacity", "border_colour", "border_width")
+_TENSORS = ("box", "fill", "corner_radius", "opacity", "border_colour", "border_width")
+_BOX = ("x", "y", "width", "height")
 SCALARS = {
     "squared_difference_from_target": "the sum of (image - target image) squared over every channel of every pixel",
     "weighted_sum": "the sum of the image times fixed pseudo-random weights in -1 to 1",
@@ -74,13 +89,19 @@ DEFINITIONS = {
     "share_of_pixels_over_16": f"share of pixels in which some channel differs by more than {THRESHOLD} levels",
     "largest_difference": "largest |a - b| of any channel of any pixel",
     "exact_cover": (
-        "each pixel's cover by each element counted from exact_cover_samples sample points, no two in one column or "
-        "row of the pixel, then composited as both renderers composite; computed here with numpy"
+        "each pixel's cover by each element's outline counted from exact_cover_samples sample points, no two in one "
+        "column or row of the pixel; a border's cover is the points inside the outline and not inside the outline "
+        "one border width in; then composited as both renderers composite; computed here with numpy"
+    ),
+    "primitive": (
+        "what a scene, a move or a zero-gradient case is about. A scene about one primitive draws that primitive "
+        f"alone. A scene marked {TOGETHER!r} draws every primitive; it must pass and verifies no cell"
     ),
     "verified": (
-        "drawn is verified when the Apple GPU path's image agrees with the CPU's and agreement with the runtime "
-        "renderer was measured; an attribute is verified when its finite differences pass on the CPU and its "
-        "gradient on the Apple GPU path agrees with the CPU's"
+        "in the scenes of its primitive: drawn is verified when the Apple GPU path's image agrees with the CPU's and "
+        "agreement with the runtime renderer was measured; an attribute is verified when its finite differences "
+        "pass on the CPU, its gradient there is not zero everywhere, and its gradient on the Apple GPU path agrees "
+        "with the CPU's"
     ),
 }
 
@@ -94,6 +115,7 @@ _STYLE_DEFAULTS = {
     "type_weight": 400,
 }
 _ELEMENT_KEYS = {"box", "fill", "corner_radius", "opacity"}
+_BORDER_DEFAULTS = {"border_colour": [0, 0, 0, 0], "border_width": 0}
 _CASE_TIMEOUT_SECONDS = 600
 
 
@@ -154,7 +176,10 @@ def load_config(path: str | Path) -> dict[str, Any]:
         if entry["name"] in names:
             problems.append(f"{label} is named twice")
         names.add(entry["name"])
-        problems += [f"{label}: {problem}" for problem in _element_problems(entry.get("elements"))]
+        found = _primitive_problems(entry, scene=True) + _element_problems(entry.get("elements"))
+        problems += [f"{label}: {problem}" for problem in found]
+        if not found:
+            problems += [f"{label}: {problem}" for problem in _alone_problems(entry)]
         if not problems and not entry.get("leaves_viewport"):
             from core_ultra.scene import SceneInvalid
 
@@ -173,13 +198,13 @@ def load_config(path: str | Path) -> dict[str, Any]:
         if not (isinstance(entry.get("steps"), int) and entry["steps"] >= 2):
             problems.append(f"{label}: steps is not a whole number of at least 2")
         ends = [entry.get("from"), entry.get("to")] + ([entry["backdrop"]] if "backdrop" in entry else [])
-        problems += [f"{label}: {problem}" for problem in _element_problems(ends)]
+        problems += [f"{label}: {problem}" for problem in _primitive_problems(entry) + _element_problems(ends)]
     for index, entry in enumerate(config.get("zero_gradients", [])):
         label = f"zero gradient {entry.get('name', index)!r}" if isinstance(entry, dict) else f"zero gradient {index}"
         if not (isinstance(entry, dict) and isinstance(entry.get("name"), str) and _viewport(entry.get("viewport"))):
             problems.append(f"{label} does not give a name and a viewport")
             continue
-        found = _element_problems(entry.get("elements")) + _element_problems(entry.get("target"))
+        found = _primitive_problems(entry) + _element_problems(entry.get("elements")) + _element_problems(entry.get("target"))
         problems += [f"{label}: {problem}" for problem in found]
         if found:
             continue
@@ -188,8 +213,9 @@ def load_config(path: str | Path) -> dict[str, Any]:
         if not (isinstance(entry.get("element"), int) and 0 <= entry["element"] < len(entry["elements"])):
             problems.append(f"{label}: element is not the index of one of its elements")
         stated = list(entry.get("zero", [])) + list(entry.get("non_zero", []))
-        if sorted(stated) != sorted(ATTRIBUTES):
-            problems.append(f"{label}: zero and non_zero together do not name each of {', '.join(ATTRIBUTES)} once")
+        wanted = attributes_of(_primitive(entry))
+        if sorted(stated) != sorted(wanted):
+            problems.append(f"{label}: zero and non_zero together do not name each of {', '.join(wanted)} once")
     if problems:
         raise ConfigError(problems)
     return config
@@ -201,6 +227,55 @@ def _positive(value: Any) -> bool:
 
 def _viewport(value: Any) -> bool:
     return isinstance(value, list) and len(value) == 2 and all(_positive(side) for side in value)
+
+
+def drawn_primitives() -> tuple[str, ...]:
+    """The primitives the training renderer draws at this stage."""
+    from core_ultra import training_renderer
+
+    return tuple(str(row["primitive"]) for row in training_renderer.SUPPORT if row["drawn"])
+
+
+def attributes_of(primitive: str) -> tuple[str, ...]:
+    """The attributes gradients reach through a primitive, in the order of
+    `ATTRIBUTES`; every one of them for the scenes that draw everything."""
+    from core_ultra import training_renderer
+
+    if primitive == TOGETHER:
+        return ATTRIBUTES
+    (row,) = (row for row in training_renderer.SUPPORT if row["primitive"] == primitive)
+    return tuple(attribute for attribute in ATTRIBUTES if attribute in row["gradients"])
+
+
+def _primitive(entry: dict[str, Any]) -> str:
+    return entry.get("primitive", RECTANGLE)
+
+
+def _primitive_problems(entry: dict[str, Any], scene: bool = False) -> list[str]:
+    allowed = drawn_primitives() + ((TOGETHER,) if scene else ())
+    if _primitive(entry) not in allowed:
+        return [f"primitive is {_primitive(entry)!r}; it is one of {', '.join(repr(name) for name in allowed)}"]
+    return []
+
+
+def _alone_problems(entry: dict[str, Any]) -> list[str]:
+    """Why a scene about one primitive does not draw that primitive alone."""
+    primitive = _primitive(entry)
+    if primitive == TOGETHER:
+        return []
+    problems = []
+    for index, item in enumerate(entry["elements"]):
+        label = f"element {item.get('id', index)!r}"
+        bordered = _with_defaults(item)["border_width"] != 0
+        if primitive == RECTANGLE and bordered:
+            problems.append(f"{label} has a border in a scene about the {RECTANGLE}")
+        if primitive != RECTANGLE and item["fill"][3] != 0:
+            problems.append(f"{label} has a fill in a scene about the {primitive} alone; its fill's alpha is 0 there")
+    return problems
+
+
+def _with_defaults(item: dict[str, Any]) -> dict[str, Any]:
+    return {**_BORDER_DEFAULTS, **item}
 
 
 def _element_problems(items: Any) -> list[str]:
@@ -219,6 +294,8 @@ def _element_problems(items: Any) -> list[str]:
             and _finite(item["opacity"])
         ):
             problems.append(f"{label} does not give box and fill as four numbers each, corner_radius and opacity")
+        elif not (numbers(_with_defaults(item)["border_colour"], 4) and _finite(_with_defaults(item)["border_width"])):
+            problems.append(f"{label} does not give border_colour as four numbers and border_width as one")
     return problems
 
 
@@ -241,9 +318,9 @@ def _scene_of(entry: dict[str, Any]) -> Any:
                 "type": item.get("type", "surface" if item.get("parent") is None else "panel"),
                 "parent": item.get("parent"),
                 "box": dict(zip(scene_schema.BOX_FIELDS, item["box"])),
-                "style": {**_STYLE_DEFAULTS, "fill": item["fill"], "corner_radius": item["corner_radius"], "opacity": item["opacity"]},
+                "style": {**_STYLE_DEFAULTS, **{name: item[name] for name in ("fill", "corner_radius", "opacity", *_BORDER_DEFAULTS)}},
             }
-            for index, item in enumerate(entry["elements"])
+            for index, item in enumerate(map(_with_defaults, entry["elements"]))
         ],
     }
     return scene_schema.validate(candidate, [], (width, height))
@@ -261,12 +338,8 @@ def _listed(items: Sequence[dict[str, Any]], dtype: Any, device: Any = "cpu") ->
     def tensor(rows: list) -> Any:
         return torch.tensor(rows, dtype=dtype, device=device)
 
-    return Elements(
-        box=tensor([item["box"] for item in items]),
-        fill=tensor([item["fill"] for item in items]),
-        corner_radius=tensor([item["corner_radius"] for item in items]),
-        opacity=tensor([item["opacity"] for item in items]),
-    )
+    items = [_with_defaults(item) for item in items]
+    return Elements(**{name: tensor([item[name] for item in items]) for name in _TENSORS})
 
 
 def _elements_of(entry: dict[str, Any], dtype: Any, device: Any = "cpu") -> Any:
@@ -279,11 +352,16 @@ def _elements_of(entry: dict[str, Any], dtype: Any, device: Any = "cpu") -> Any:
     return training_renderer.elements_of(_scene_of(entry), dtype, device)
 
 
-def _target_of(elements: Any, seed: int) -> Any:
-    """The same elements with every number moved a little, by a fixed seed."""
-    import torch
+def _target_of(elements: Any, seed: int, primitive: str) -> Any:
+    """The same elements with every number moved a little, by a fixed seed.
 
-    from core_ultra.training_renderer import Elements
+    Only what the scene's primitive draws is moved, and the numbers of the
+    rounded rectangle are drawn from the seed first: a scene about it has the
+    target it had before there were other primitives.
+    """
+    import dataclasses
+
+    import torch
 
     generator = torch.Generator().manual_seed(seed)
 
@@ -293,12 +371,20 @@ def _target_of(elements: Any, seed: int) -> Any:
     box = moved(elements.box, 1.5)
     box = torch.cat([box[..., :2], box[..., 2:].clamp(min=0.25)], dim=-1)
     half = box[..., 2:].min(dim=-1).values / 2
-    return Elements(
+    target = dataclasses.replace(
+        elements,
         box=box,
         fill=moved(elements.fill, 0.15).clamp(0.02, 0.98),
         corner_radius=torch.minimum(moved(elements.corner_radius, 0.3).clamp(min=0.05), half * 0.95),
         opacity=moved(elements.opacity, 0.15).clamp(0.02, 0.98),
     )
+    if "border_width" in attributes_of(primitive):
+        target = dataclasses.replace(
+            target,
+            border_colour=moved(elements.border_colour, 0.15).clamp(0.02, 0.98),
+            border_width=torch.minimum(moved(elements.border_width, 0.3).clamp(min=0.05), half * 0.9),
+        )
+    return target
 
 
 def _weights(shape: Sequence[int], seed: int) -> Any:
@@ -307,45 +393,58 @@ def _weights(shape: Sequence[int], seed: int) -> Any:
     return torch.rand(tuple(shape), generator=torch.Generator().manual_seed(seed + 1), dtype=torch.float64) * 2 - 1
 
 
+def _fields(elements: Any) -> list[Any]:
+    """The tensors of an `Elements`, in the order of `_TENSORS`."""
+    return [getattr(elements, name) for name in _TENSORS]
+
+
 def _leaves(elements: Any) -> list[Any]:
-    return [tensor.detach().clone().requires_grad_(True) for tensor in (elements.box, elements.fill, elements.corner_radius, elements.opacity)]
+    return [tensor.detach().clone().requires_grad_(True) for tensor in _fields(elements)]
 
 
-def _by_attribute(box: Any, fill: Any, corner_radius: Any, opacity: Any) -> dict[str, Any]:
-    """Four tensors shaped as an `Elements` holds them, split by attribute."""
-    return {"x": box[..., 0], "y": box[..., 1], "width": box[..., 2], "height": box[..., 3], "corner_radius": corner_radius, "fill": fill, "opacity": opacity}
+def _by_attribute(tensors: Sequence[Any]) -> dict[str, Any]:
+    """Tensors in the order of `_TENSORS`, split by attribute."""
+    named = dict(zip(_TENSORS, tensors))
+    box = named.pop("box")
+    return {**{name: box[..., part] for part, name in enumerate(_BOX)}, **named}
+
+
+def _tensor_of(attribute: str) -> int:
+    """Where, in the order of `_TENSORS`, the tensor that holds an attribute is."""
+    return _TENSORS.index("box" if attribute in _BOX else attribute)
 
 
 class _Scalars:
     """The two scalars of one scene at one scale, on one device and dtype."""
 
     def __init__(self, entry: dict[str, Any], scale: float, seed: int, dtype: Any, device: Any = "cpu") -> None:
+        import dataclasses
+
         import torch
 
         from core_ultra import training_renderer
 
-        self._draw, self._elements_type = training_renderer.draw, training_renderer.Elements
+        def placed(elements: Any) -> Any:
+            # The dtype first: the Apple GPU holds no 64-bit floats.
+            return dataclasses.replace(elements, **{name: tensor.to(dtype).to(device) for name, tensor in zip(_TENSORS, _fields(elements))})
+
+        self._draw, self._with = training_renderer.draw, dataclasses.replace
         self.viewport, self.scale = tuple(entry["viewport"]), scale
         exact = _elements_of(entry, torch.float64)
-        # The dtype first: the Apple GPU holds no 64-bit floats.
-        self.elements = self._elements_type(*(tensor.to(dtype).to(device) for tensor in _fields(exact)))
-        target = self._elements_type(*(tensor.to(dtype).to(device) for tensor in _fields(_target_of(exact, seed))))
+        self.elements = placed(exact)
         with torch.no_grad():
-            self.target_image = self._draw(target, self.viewport, scale)
+            self.target_image = self._draw(placed(_target_of(exact, seed, _primitive(entry))), self.viewport, scale)
         self.weights = _weights(self.target_image.shape, seed).to(dtype).to(device)
 
     def image(self, tensors: Sequence[Any]) -> Any:
-        return self._draw(self._elements_type(*tensors), self.viewport, self.scale)
+        """The scene drawn with these tensors, in the order of `_TENSORS`, for its numbers."""
+        return self._draw(self._with(self.elements, **dict(zip(_TENSORS, tensors))), self.viewport, self.scale)
 
     def value(self, name: str, tensors: Sequence[Any]) -> Any:
         image = self.image(tensors)
         if name == "squared_difference_from_target":
             return ((image - self.target_image) ** 2).sum()
         return (image * self.weights).sum()
-
-
-def _fields(elements: Any) -> tuple[Any, Any, Any, Any]:
-    return elements.box, elements.fill, elements.corner_radius, elements.opacity
 
 
 # --- finite differences ---------------------------------------------------------
@@ -357,16 +456,20 @@ def _finite_differences(entry: dict[str, Any], scale: float, config: dict[str, A
     step = config["finite_differences"]["step"]
     absolute, relative = config["finite_differences"]["absolute_tolerance"], config["finite_differences"]["relative_tolerance"]
     scalars = _Scalars(entry, scale, config["seed"], torch.float64)
+    attributes = attributes_of(_primitive(entry))
+    wanted = {_tensor_of(attribute) for attribute in attributes}
     rows = []
     for name in SCALARS:
         leaves = _leaves(scalars.elements)
-        analytic = torch.autograd.grad(scalars.value(name, leaves), leaves)
+        analytic = torch.autograd.grad(scalars.value(name, leaves), leaves, allow_unused=True)
+        analytic = [torch.zeros_like(leaf) if found is None else found for leaf, found in zip(leaves, analytic)]
         numeric = []
         with torch.no_grad():
             for position, leaf in enumerate(leaves):
                 values = leaf.detach().clone()
                 found = torch.zeros_like(values)
-                for index in range(values.numel()):
+                # Differences are taken only in the numbers the scene's primitive is about.
+                for index in range(values.numel() if position in wanted else 0):
                     ends = []
                     for sign in (1, -1):
                         nudged = values.clone()
@@ -374,12 +477,13 @@ def _finite_differences(entry: dict[str, Any], scale: float, config: dict[str, A
                         ends.append(scalars.value(name, [*leaves[:position], nudged, *leaves[position + 1 :]]))
                     found.view(-1)[index] = (ends[0] - ends[1]) / (2 * step)
                 numeric.append(found)
-        ours, theirs = _by_attribute(*analytic), _by_attribute(*numeric)
-        for attribute in ATTRIBUTES:
+        ours, theirs = _by_attribute(analytic), _by_attribute(numeric)
+        for attribute in attributes:
             error = (ours[attribute] - theirs[attribute]).abs()
             rows.append(
                 {
                     "scene": entry["name"],
+                    "primitive": _primitive(entry),
                     "scale": scale,
                     "scalar": name,
                     "attribute": attribute,
@@ -421,6 +525,7 @@ def apple_gpu_case(case: dict[str, Any]) -> dict[str, Any]:
                 forward.append(
                     {
                         "scene": entry["name"],
+                        "primitive": _primitive(entry),
                         "scale": scale,
                         "pixels": [int(image.shape[1]), int(image.shape[0])],
                         "largest_difference": apart,
@@ -434,18 +539,19 @@ def apple_gpu_case(case: dict[str, Any]) -> dict[str, Any]:
                     continue
                 for name in SCALARS:
                     leaves = _leaves(on_gpu.elements)
-                    found = torch.autograd.grad(on_gpu.value(name, leaves), leaves)
+                    found = torch.autograd.grad(on_gpu.value(name, leaves), leaves, allow_unused=True)
                     torch.mps.synchronize()
+                    ours = _by_attribute([torch.zeros_like(leaf).cpu().double() if tensor is None else tensor.cpu().double() for leaf, tensor in zip(leaves, found)])
                     leaves = _leaves(on_cpu.elements)
-                    wanted = torch.autograd.grad(on_cpu.value(name, leaves), leaves)
-                    ours = _by_attribute(*(tensor.cpu().double() for tensor in found))
-                    theirs = _by_attribute(*wanted)
-                    for attribute in ATTRIBUTES:
+                    wanted = torch.autograd.grad(on_cpu.value(name, leaves), leaves, allow_unused=True)
+                    theirs = _by_attribute([torch.zeros_like(leaf) if tensor is None else tensor for leaf, tensor in zip(leaves, wanted)])
+                    for attribute in attributes_of(_primitive(entry)):
                         error = (ours[attribute] - theirs[attribute]).abs()
                         allowed = tolerances["gradient_absolute_tolerance"] + tolerances["gradient_relative_tolerance"] * theirs[attribute].abs()
                         backward.append(
                             {
                                 "scene": entry["name"],
+                                "primitive": _primitive(entry),
                                 "scale": scale,
                                 "scalar": name,
                                 "attribute": attribute,
@@ -565,8 +671,8 @@ def _numbers_of(item: dict[str, Any]) -> dict[str, Any]:
     def leaf(value: Any) -> Any:
         return torch.tensor(value, dtype=torch.float64, requires_grad=True)
 
-    box = dict(zip(("x", "y", "width", "height"), item["box"]))
-    return {**{name: leaf(value) for name, value in box.items()}, "corner_radius": leaf(item["corner_radius"]), "fill": leaf(item["fill"]), "opacity": leaf(item["opacity"])}
+    item = _with_defaults(item)
+    return {**{name: leaf(value) for name, value in zip(_BOX, item["box"])}, **{name: leaf(item[name]) for name in ATTRIBUTES if name not in _BOX}}
 
 
 def _assembled(elements: Sequence[dict[str, Any]]) -> Any:
@@ -576,10 +682,8 @@ def _assembled(elements: Sequence[dict[str, Any]]) -> Any:
     from core_ultra.training_renderer import Elements
 
     return Elements(
-        box=torch.stack([torch.stack([numbers[name] for name in ("x", "y", "width", "height")]) for numbers in elements]),
-        fill=torch.stack([numbers["fill"] for numbers in elements]),
-        corner_radius=torch.stack([numbers["corner_radius"] for numbers in elements]),
-        opacity=torch.stack([numbers["opacity"] for numbers in elements]),
+        box=torch.stack([torch.stack([numbers[name] for name in _BOX]) for numbers in elements]),
+        **{name: torch.stack([numbers[name] for numbers in elements]) for name in _TENSORS if name != "box"},
     )
 
 
@@ -614,6 +718,7 @@ def _move(entry: dict[str, Any], scale: float) -> dict[str, Any]:
     falls = all(later < earlier for earlier, later in zip(losses, losses[1:]))
     return {
         "name": entry["name"],
+        "primitive": _primitive(entry),
         "about": entry.get("about", ""),
         "scale": scale,
         "render_loss": losses,
@@ -646,7 +751,7 @@ def _zero_gradient(entry: dict[str, Any], scale: float, zero_tolerance: float) -
     cut_loss = _render_loss(_assembled(cut), target_image, viewport, scale)
 
     attributes = []
-    for name in ATTRIBUTES:
+    for name in attributes_of(_primitive(entry)):
         (found,) = torch.autograd.grad(loss, watched[name], allow_unused=True, retain_graph=True)
         state = gradient_state(loss, watched[name], zero_tolerance)
         expected = "zero" if name in entry["zero"] else "non-zero"
@@ -663,6 +768,7 @@ def _zero_gradient(entry: dict[str, Any], scale: float, zero_tolerance: float) -
         )
     return {
         "name": entry["name"],
+        "primitive": _primitive(entry),
         "about": entry.get("about", ""),
         "scale": scale,
         "render_loss": loss.item(),
@@ -689,19 +795,30 @@ def exact_cover(entry: dict[str, Any], scale: float, samples: int) -> Any:
     index = np.arange(samples)
     across = np.arange(width)[None, :, None] + (index + 0.5) / samples
     down = np.arange(height)[:, None, None] + ((index * stride) % samples + 0.5) / samples
-    image = np.zeros((height, width, 4))
-    for element in _scene_of(entry).elements:
-        left, top, wide, high = (value * scale for value in (element.x, element.y, element.width, element.height))
-        radius = element.style.corner_radius * scale
+    def inside(left: float, top: float, wide: float, high: float, radius: float) -> Any:
+        """The sample points inside a rounded rectangle, all in viewport units."""
+        if wide <= 0 or high <= 0:
+            return np.zeros((height, width, samples), dtype=bool)
+        left, top, wide, high, radius = (value * scale for value in (left, top, wide, high, radius))
         # A point is inside when it is in the box and, where it is in a
         # corner's square, within `radius` of that corner's centre.
         dx = np.abs(across - (left + wide / 2)) - (wide / 2 - radius)
         dy = np.abs(down - (top + high / 2)) - (high / 2 - radius)
-        inside = (dx <= radius) & (dy <= radius) & ~((dx > 0) & (dy > 0) & (dx * dx + dy * dy > radius * radius))
-        cover = inside.mean(axis=2)
-        alpha = (cover * element.style.fill[3] * element.style.opacity)[..., None]
-        source = np.concatenate([np.asarray(element.style.fill[:3]) * alpha, alpha], axis=-1)
-        image = source + image * (1 - alpha)
+        return (dx <= radius) & (dy <= radius) & ~((dx > 0) & (dy > 0) & (dx * dx + dy * dy > radius * radius))
+
+    def over(image: Any, colour: Sequence[float], cover: Any, opacity: float) -> Any:
+        alpha = (cover * colour[3] * opacity)[..., None]
+        return np.concatenate([np.asarray(colour[:3]) * alpha, alpha], axis=-1) + image * (1 - alpha)
+
+    image = np.zeros((height, width, 4))
+    for element in _scene_of(entry).elements:
+        style = element.style
+        outline = inside(element.x, element.y, element.width, element.height, style.corner_radius)
+        image = over(image, style.fill, outline.mean(axis=2), style.opacity)
+        if style.border_width > 0:
+            border = style.border_width
+            one_border_in = inside(element.x + border, element.y + border, element.width - 2 * border, element.height - 2 * border, max(style.corner_radius - border, 0.0))
+            image = over(image, style.border_colour, (outline & ~one_border_in).mean(axis=2), style.opacity)
     return image
 
 
@@ -728,6 +845,7 @@ def _agreement(entry: dict[str, Any], scale: float, samples: int) -> dict[str, A
 
     return {
         "scene": entry["name"],
+        "primitive": _primitive(entry),
         "scale": scale,
         "pixels": [int(training.shape[1]), int(training.shape[0])],
         "has_corner_radius": any(element.style.corner_radius > 0 for element in scene.elements),
@@ -780,6 +898,8 @@ def check(config: dict[str, Any], doctor_report: dict[str, Any], progress: Progr
         "apple_gpu_path": gpu["passed"],
         "moves": all(row["passed"] for row in moves),
         "zero_gradients": all(row["passed"] for row in zeros),
+        # Nothing the renderer draws is left unverified by the configuration's scenes.
+        "support_matrix": all(row["drawn_verified"] and all(cell["verified"] for cell in row["attributes"]) for row in matrix if row["drawn"]),
     }
     return {
         "kind": KIND,
@@ -817,16 +937,17 @@ def check(config: dict[str, Any], doctor_report: dict[str, Any], progress: Progr
             "exact_cover_samples": config["exact_cover_samples"],
             "overall": _agreement_summary(agreement),
             "without_corner_radius": _agreement_summary([row for row in agreement if not row["has_corner_radius"]]),
+            "by_primitive": {
+                primitive: _agreement_summary([row for row in agreement if row["primitive"] == primitive])
+                for primitive in (*drawn_primitives(), TOGETHER)
+                if any(row["primitive"] == primitive for row in agreement)
+            },
             "rows": agreement,
         },
     }
 
 
 def _support_matrix(support: Sequence[dict[str, Any]], finite: list[dict[str, Any]], gpu: dict[str, Any], agreement: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    def passed(rows: list[dict[str, Any]], attribute: str) -> bool | None:
-        mine = [row for row in rows if row["attribute"] == attribute]
-        return all(row["passed"] for row in mine) if mine else None
-
     matrix = []
     for row in support:
         entry: dict[str, Any] = {"primitive": row["primitive"], "stage": row["stage"], "drawn": row["drawn"]}
@@ -834,7 +955,17 @@ def _support_matrix(support: Sequence[dict[str, Any]], finite: list[dict[str, An
             entry.update({"drawn_verified": None, "attributes": [], "not_differentiable": list(row["not_differentiable"])})
             matrix.append(entry)
             continue
-        entry["drawn_verified"] = bool(gpu.get("forward_passed")) and bool(agreement)
+
+        def mine(rows: list[dict[str, Any]], primitive: str = row["primitive"]) -> list[dict[str, Any]]:
+            return [found for found in rows if found["primitive"] == primitive]
+
+        def passed(rows: list[dict[str, Any]], attribute: str) -> bool | None:
+            """Every comparison of the attribute passed, of a gradient that is not zero everywhere."""
+            found = [one for one in mine(rows) if one["attribute"] == attribute]
+            return all(one["passed"] for one in found) and any(one["largest_gradient"] > 0 for one in found) if found else None
+
+        forward = mine(gpu.get("forward", []))
+        entry["drawn_verified"] = bool(forward) and all(found["passed"] for found in forward) and bool(mine(agreement))
         entry["attributes"] = []
         for attribute in row["gradients"]:
             on_cpu, on_gpu = passed(finite, attribute), passed(gpu.get("backward", []), attribute)
@@ -904,7 +1035,7 @@ def to_text(record: dict[str, Any]) -> str:
         if not row["drawn"]:
             lines.append(f"  {row['primitive']:<42} not drawn (stage {row['stage']})")
             continue
-        lines.append(f"  {row['primitive']:<42} drawn, {mark(row['drawn_verified'])}")
+        lines.append(f"  {row['primitive']:<42} drawn (stage {row['stage']}), {mark(row['drawn_verified'])}")
         for cell in row["attributes"]:
             lines.append(
                 f"    {cell['attribute']:<16} gradient {mark(cell['verified']):<13} "
@@ -940,13 +1071,23 @@ def to_text(record: dict[str, Any]) -> str:
     lines += [f"  FAILED           {row['name']} at {row['scale']:g}" for row in zeros if not row["passed"]]
 
     lines += ["", "Agreement, in levels of 255: mean absolute difference, share of pixels over 16 levels, largest difference"]
-    lines.append(f"  {'scene':<18}{'scale':>6}  {'training against runtime':<28}{'training against exact':<28}{'runtime against exact':<28}")
-    for row in record["agreement"]["rows"]:
+    lines.append(f"  {'scene':<26}{'scale':>6}  {'training against runtime':<28}{'training against exact':<28}{'runtime against exact':<28}")
+    agreement = record["agreement"]
+    for primitive, summary in agreement["by_primitive"].items():
+        lines.append(f"  {primitive}")
+        for row in agreement["rows"]:
+            if row["primitive"] != primitive:
+                continue
+            cells = "".join(
+                f"{row[comparison]['mean_absolute_difference']:.3f}  {row[comparison]['share_of_pixels_over_16']:.2%}  {row[comparison]['largest_difference']:.1f}".ljust(28)
+                for comparison in _COMPARISONS
+            )
+            lines.append(f"    {row['scene']:<24}{row['scale']:>6g}  {cells}".rstrip())
         cells = "".join(
-            f"{row[comparison]['mean_absolute_difference']:.3f}  {row[comparison]['share_of_pixels_over_16']:.2%}  {row[comparison]['largest_difference']:.1f}".ljust(28)
+            f"{summary[comparison]['mean_absolute_difference']:.3f}  {summary[comparison]['largest_share_of_pixels_over_16']:.2%}  {summary[comparison]['largest_difference']:.1f}".ljust(28)
             for comparison in _COMPARISONS
         )
-        lines.append(f"  {row['scene']:<18}{row['scale']:>6g}  {cells}".rstrip())
+        lines.append(f"    {'mean, largest, largest':<30}  {cells}".rstrip())
     lines.append(f"  Not drawn by this stage, so not compared: {', '.join(record['not_drawn'])}")
     lines += ["", f"Check              {'PASSED' if record['passed'] else 'FAILED'}"]
     return "\n".join(lines) + "\n"
