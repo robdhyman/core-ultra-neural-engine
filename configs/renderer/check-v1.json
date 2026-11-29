@@ -8,7 +8,7 @@
   "finite_differences": {"step": 1e-5, "absolute_tolerance": 1e-5, "relative_tolerance": 1e-6},
   "apple_gpu_path": {"image_tolerance": 1e-4, "gradient_absolute_tolerance": 2e-3, "gradient_relative_tolerance": 2e-3},
   "zero_tolerance": 1e-12,
-  "exact_cover_samples": 256,
+  "exact_cover_samples": 4096,
   "scenes": [
     {
       "name": "one-rounded",

@@ -12,11 +12,21 @@ What is drawn, per element, in the scene's drawing order:
 
 - for `elevation` above zero, a shadow (below);
 - the box as a rounded rectangle, filled with `fill`;
-- a border of `border_width` in `border_colour`, inside the outline;
+- a border in `border_colour`: what lies between the outline and the outline
+  of the box `border_width` in from every side, whose corner radius is smaller
+  by `border_width` and never less than zero;
 - for a bound element with text, the text as filled glyph outlines in
   `text_colour`, at `type_size` and `type_weight`, placed by `text_lines`.
 
 `opacity` multiplies the element's own shadow, fill, border and text.
+
+Corners. A corner is an arc of a circle, and it is given to Qt as straight
+chords, none further than `ARC_FLATNESS` of a viewport unit from its arc. Qt
+draws a curve it is given as 2 to 16 straight pieces whatever its size, which
+is up to 36 levels of 255 from the share of a pixel the arc covers; a polygon
+it draws to within about 3. Measured in issue #37. A box without a corner
+radius is the plain rectangle. A shadow's outlines are left to Qt's curves:
+the shadow is within about 3 levels of the one described below either way.
 
 Text. Where text sits in its box is a rule of this renderer, not a scene
 value. A text-area's text is one line per line feed, the first line half a
@@ -35,12 +45,13 @@ the same shadow at every scale. A shadow is not part of the shape that is hit.
 
 from __future__ import annotations
 
+import functools
 import math
 from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QBuffer, QIODevice, QPointF, QRectF
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPolygonF
 
 from core_ultra import typography
 from core_ultra.documents_adapter import BoundElement
@@ -49,14 +60,12 @@ from core_ultra.scene import Element, Scene
 LINE_PITCH = 1.25
 SHADOW_ALPHA = 0.24
 SHADOW_LAYERS = 32
+ARC_FLATNESS = 1 / 1024
 
 
 def outline_of(element: Element) -> QPainterPath:
     """The element's drawn shape, in viewport units."""
-    path = QPainterPath()
-    radius = element.style.corner_radius
-    path.addRoundedRect(QRectF(element.x, element.y, element.width, element.height), radius, radius)
-    return path
+    return QPainterPath(_outline(element.x, element.y, element.width, element.height, element.style.corner_radius))
 
 
 def text_lines(element: Element) -> tuple[tuple[str, float, float], ...]:
@@ -117,6 +126,8 @@ def hit_test(scene: Scene, x: float, y: float) -> BoundElement | None:
     _require_scene(scene)
     point = QPointF(x, y)
     for element in reversed(scene.elements):
+        if not (element.x <= x <= element.x + element.width and element.y <= y <= element.y + element.height):
+            continue
         if not outline_of(element).contains(point):
             continue
         if element.bound is not None:
@@ -154,6 +165,62 @@ def _colour(rgba: tuple[float, float, float, float]) -> QColor:
     return QColor.fromRgbF(*rgba)
 
 
+@functools.lru_cache(maxsize=4096)
+def _outline(x: float, y: float, width: float, height: float, radius: float) -> QPainterPath:
+    """The rounded rectangle as a closed outline of straight lines: the
+    corners' arcs as chords, as the top of this file says. Empty for a box
+    without an area. The path is kept and shared, so it is copied before
+    anything is added to it.
+
+    A radius is at most half the shorter side, as in a valid scene.
+    """
+    path = QPainterPath()
+    if width <= 0 or height <= 0:
+        return path
+    radius = min(radius, width / 2, height / 2)
+    if radius <= 0:
+        path.addRect(QRectF(x, y, width, height))
+        return path
+    lower_right, lower_left, upper_left, upper_right = _quarter(radius)
+    right, bottom = x + width - radius, y + height - radius
+    left, top = x + radius, y + radius
+    # Clockwise on the screen from the right side's lower end. Where an arc
+    # meets a side the point is written from the box itself, so the sides are
+    # exactly upright and level.
+    outline = QPolygonF()
+    for start, arc, centre, end in (
+        ((x + width, bottom), lower_right, (right, bottom), (right, y + height)),
+        ((left, y + height), lower_left, (left, bottom), (x, bottom)),
+        ((x, top), upper_left, (left, top), (left, y)),
+        ((right, y), upper_right, (right, top), (x + width, top)),
+    ):
+        outline.append(QPointF(*start))
+        outline.append(arc.translated(*centre))
+        outline.append(QPointF(*end))
+    path.addPolygon(outline)
+    path.closeSubpath()
+    return path
+
+
+@functools.lru_cache(maxsize=4096)
+def _quarter(radius: float) -> tuple[QPolygonF, QPolygonF, QPolygonF, QPolygonF]:
+    """The points between the two ends of a quarter circle about (0, 0), for
+    each corner in turn: lower right, lower left, upper left, upper right,
+    each in the order the outline passes them. The four are one mirrored.
+
+    The chords are steps of one angle. A chord across an angle a is
+    r * (1 - cos(a / 2)) from its arc at its middle.
+    """
+    widest = 2 * math.acos(max(1 - ARC_FLATNESS / radius, 0.0))
+    chords = max(math.ceil(math.pi / 2 / widest), 1)
+    points = [(radius * math.cos(step * math.pi / 2 / chords), radius * math.sin(step * math.pi / 2 / chords)) for step in range(1, chords)]
+    lower_right = QPolygonF([QPointF(across, down) for across, down in points])
+    lower_left = QPolygonF([QPointF(-across, down) for across, down in reversed(points)])
+    upper_left = QPolygonF([QPointF(-across, -down) for across, down in points])
+    upper_right = QPolygonF([QPointF(across, -down) for across, down in reversed(points)])
+    return lower_right, lower_left, upper_left, upper_right
+
+
 def _draw_element(painter: QPainter, element: Element) -> None:
     style = element.style
     painter.setOpacity(style.opacity)
@@ -165,17 +232,22 @@ def _draw_element(painter: QPainter, element: Element) -> None:
         painter.fillPath(outline_of(element), _colour(style.fill))
 
     if style.border_width > 0 and style.border_colour[3] > 0:
-        # Stroked along a line half a border in from the outline, so the
-        # border lies wholly inside the shape that is hit.
-        half = style.border_width / 2
-        centre_line = QPainterPath()
-        radius = max(style.corner_radius - half, 0.0)
-        centre_line.addRoundedRect(
-            QRectF(element.x + half, element.y + half, element.width - style.border_width, element.height - style.border_width),
-            radius,
-            radius,
+        # Filled, not stroked: the outline with the outline one border in cut
+        # out of it, a path being filled where a point is inside an odd number
+        # of its outlines. The border lies wholly inside the shape that is
+        # hit, and its outer edge is the fill's own at every corner radius.
+        border = style.border_width
+        ring = outline_of(element)
+        ring.addPath(
+            _outline(
+                element.x + border,
+                element.y + border,
+                element.width - 2 * border,
+                element.height - 2 * border,
+                max(style.corner_radius - border, 0.0),
+            )
         )
-        painter.strokePath(centre_line, QPen(_colour(style.border_colour), style.border_width))
+        painter.fillPath(ring, _colour(style.border_colour))
 
     if element.bound is not None and element.bound.text:
         scale = typography.reference_scale(style.type_size)
@@ -207,6 +279,9 @@ def _draw_shadow(painter: QPainter, element: Element) -> None:
         if width <= 0 or height <= 0:
             continue
         radius = max(element.style.corner_radius + distance, 0.0)
+        # Qt's own curve, not chords: each outline is so faint that the shadow
+        # is as near the one described either way, and chords more than double
+        # the time of a draw.
         outline = QPainterPath()
         outline.addRoundedRect(
             QRectF(element.x - distance, element.y + elevation / 2 - distance, width, height), radius, radius
