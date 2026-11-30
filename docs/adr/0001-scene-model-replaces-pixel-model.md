@@ -14,6 +14,6 @@ Decided by Rob on 2026-11-24. The first spec (issue 1) had a trained network pai
 ## Consequences
 
 - The project's headline changes from "the network produces the pixels" to "the network writes the scene". Proof that the result is neural must now rest on the predicted scene values, since every pixel is drawn by deterministic code in every mode.
-- No published differentiable renderer covers rounded rectangles, text and shadows (`docs/research/scene-models-2026-11.md`, section 4), so the training renderer is written here and its gradients are verified before training is scaled.
+- No published differentiable renderer covers rounded rectangles, text and shadows (research of November 2026, kept outside this repository), so the training renderer is written here and its gradients are verified before training is scaled.
 - No published system matches this design (same file, sections 1 to 3). Training time and memory are measured on this hardware, never inferred from related papers.
 - The core experiment is a comparison: the same small model trained on structure loss alone, and on structure loss plus render loss, judged on held-out layout families. The structure-only baseline is kept even if the combined approach becomes primary.

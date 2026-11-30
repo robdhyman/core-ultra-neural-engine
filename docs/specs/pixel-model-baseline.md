@@ -201,7 +201,7 @@ The acceptance report covers the brief's rows N1 to N9 with a pass, fail or bloc
 
 ## Further Notes
 
-- Decisions and their sources are recorded in the repository: the grilling note under `.scratch/m3-first-build/`, unit prices in `docs/research/compute-pricing-2026-11.md`, design sources in `docs/research/design-sources-2026-11.md`, and vocabulary in `GLOSSARY.md`.
+- Vocabulary is recorded in `GLOSSARY.md`. The grilling note, the unit prices and the design sources this spec was written from are kept outside this repository.
 - Vocabulary: rendering modes are always written letter plus name. "Variant" and "design condition" follow the glossary. "Frame bundle", "semantic manifest", "runtime session" and "kernel" are used here as the brief uses them and are not yet in the glossary.
 - Every figure in the brief and in this spec (model sizes, dataset sizes, gates) is a starting configuration, not a validated requirement. A gate that needs revising is revised and versioned before the new run is evaluated, and the original result is kept.
 - Measurements are never fabricated and a mock inference result is never substituted for a real one. If training cannot run, M2 is reported blocked.
