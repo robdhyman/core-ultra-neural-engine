@@ -67,7 +67,7 @@ flowchart TD
     end
     subgraph S5["S5 Comparison"]
         i18["#18 Render loss on the tiny set"]:::done
-        i21["#21 Structure plus render: three seeds"]:::waiting
+        i21["#21 Structure plus render: one seed, two more by rule"]:::waiting
         i22["#22 Hand-authored evaluation set"]:::ready
         i23["#23 Rob reviews the hand-authored set"]:::rob
         i24["#24 Comparison report"]:::waiting
@@ -140,7 +140,7 @@ The data side is finished, and the first network exists and can learn. What is r
 ## Later
 
 - **S4, the first trained network.** A small network learns a tiny set (#15), runs inside the app's drawing path as D, Neural Scene (#16), gets its measuring tools (#17), and the whole pipeline is made to run in minutes as a smoke test (#19). Then the baseline is trained three times on the full dataset (#20).
-- **S5, the comparison.** The picture-based training method is proven on the tiny set (#18) and trained three times on the full dataset (#21). About 24 hand-written scenes test the network outside the generator's own style (#22), and Rob reviews them (#23). The comparison report (#24) ends the spec.
+- **S5, the comparison.** The picture-based training method is proven on the tiny set (#18) and trained once on the full dataset, and twice more only if a rule fixed beforehand says so (#21). About 24 hand-written scenes test the network outside the generator's own style (#22), and Rob reviews them (#23). The comparison report (#24) ends the spec.
 
 ## The points that wait on Rob
 
@@ -151,6 +151,7 @@ The data side is finished, and the first network exists and can learn. What is r
 | #40, #41 | Are the thin-border and text faults fixed, and when? **Decided on 2026-11-28: at once, before the full dataset is frozen. Done the same day.** | Nothing now |
 | #46 | When is the runtime renderer's shadow fixed: before the first full training run (#20) ties a checkpoint to the dataset's manifest, after the report, or not at all? A fix writes every image hash of the full dataset again, and that dataset is frozen. **Decided on 2026-11-29: now, in its own pull request, before #20. Done the same day.** | Nothing, once the fix's pull request is merged |
 | #51 | A trained network writes elevations a few thousandths above zero where the truth is zero, and both renderers then draw a full shadow. Fade the shadow in, write a small elevation as zero where a scene is made, or leave it and measure it? **Decided on 2026-11-29: fade the shadow in, in both renderers.** | Nothing now. **Done the same day** |
+| #21 | How many times is the picture-based arm trained on the full dataset? On the 82 examples a picture-based step cost about seven times a structure-only step and the result was slightly worse (#18). **Decided on 2026-11-29, before any full run: once. Twice more only if that run beats the best of the three baseline runs (#20) by more than the gap between the best and the worst of them, on the error over the two layout families held out whole, as `evaluate` (#17) reports it.** Otherwise the report says pictures were not shown to help, at one run. The baseline keeps three seeds. The spec and #21 were amended the same day | Nothing. The report (#24) has to say that one run cannot show that arm's own spread |
 
 ## The longest chains
 
