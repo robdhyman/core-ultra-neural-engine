@@ -2,8 +2,8 @@
 
 `doctor`, `measure step`, `measure generation`, `measure inference`,
 `design check`, `design draw`, `data generate`, `data check`, `data gallery`,
-`renderer check` and `train` exist so far. The spec's later verbs (`evaluate`, `report`) are added by the
-issues that build them.
+`renderer check`, `train` and `evaluate` exist so far. The spec's last verb, `report`, is added by the
+issue that builds it.
 
 `scene export` and `scene compare` (issue #32) write a scene as an editable
 SVG and measure that SVG against the runtime renderer.
@@ -316,6 +316,29 @@ def _parser() -> argparse.ArgumentParser:
     train.add_argument("--checkpoints", type=Path, default=None, metavar="DIR", help="folder the checkpoint is written under (default: artifacts/checkpoints)")
     train.add_argument("--json", action="store_true", help="print the record as JSON instead of text")
     train.set_defaults(run=_train)
+
+    evaluate = verbs.add_parser(
+        "evaluate",
+        help="measure a checkpoint on a split of a written dataset, with a random-weights ablation",
+        description=(
+            "Reach every dataset record of a split again by running its scripted sessions on a kernel, ask a "
+            "scene session for each state in D, Neural Scene with the checkpoint's scene model, and hold what "
+            "comes back against the record's true scene: scene validity, visual fidelity measured with the "
+            "runtime renderer, structural accuracy, text preservation and clipping, agreement between controls "
+            "and hit targets, alignment and repetition error, and inference latency, for all the records and "
+            "for each layout family, visual preset, density, content length and state. The same records are "
+            "asked of a scene model with random weights. Saves the record, a synthetic-domain result, with the "
+            "doctor record it is tied to. Exits 2 when the configuration, the checkpoint, the dataset or the "
+            "split cannot be used or the record already exists."
+        ),
+    )
+    evaluate.add_argument("--checkpoint", type=Path, required=True, metavar="DIR", help="checkpoint folder, such as artifacts/checkpoints/<run>")
+    evaluate.add_argument("--data", type=Path, required=True, metavar="DIR", help="the dataset folder, the one that holds manifest.json")
+    evaluate.add_argument("--split", default=None, metavar="NAME", help="the split to measure on, such as held-out-families; left out only for a dataset without splits")
+    evaluate.add_argument("--config", type=Path, default=None, metavar="PATH", help="evaluation configuration (default: configs/evaluate/v1.json)")
+    evaluate.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
+    evaluate.add_argument("--json", action="store_true", help="print the record as JSON instead of text")
+    evaluate.set_defaults(run=_evaluate)
     return parser
 
 
@@ -783,6 +806,53 @@ def _train(args: argparse.Namespace) -> int:
     print(f"Doctor record      {saved['doctor']['path']}", file=notice)
     print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
     return 0 if record["passed"] else 1
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    from core_ultra import doctor, evaluation, training
+
+    try:
+        config = evaluation.load_config(args.config or evaluation.DEFAULT_CONFIG)
+    except evaluation.ConfigError as error:
+        print(f"core-ultra: the evaluation configuration cannot be used ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return 2
+
+    def no_source(error: evaluation.SourceError) -> int:
+        print(f"core-ultra: nothing was evaluated, because {args.data} cannot be evaluated on ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems[:10]:
+            print(f"  - {problem}", file=sys.stderr)
+        if len(error.problems) > 10:
+            print(f"  - and {len(error.problems) - 10} more", file=sys.stderr)
+        return 2
+
+    try:
+        # Before anything is read as a tensor: weights that are not their manifest's stop here.
+        training.load_checkpoint(args.checkpoint)
+        source = evaluation.load_source(args.data, args.split)
+        report = doctor.collect_report()
+        record = evaluation.evaluate(config, args.checkpoint, source, report, progress=lambda message: print(message, file=sys.stderr, flush=True))
+    except training.CheckpointError as error:
+        print(f"core-ultra: nothing was evaluated, because the checkpoint cannot be used: {error}", file=sys.stderr)
+        return 2
+    except evaluation.SourceError as error:
+        return no_source(error)
+    try:
+        saved = evaluation.save(record, report, args.records or evaluation.DEFAULT_RECORDS_ROOT)
+    except FileExistsError as error:
+        print(f"core-ultra: {error.filename} already exists; records are never overwritten", file=sys.stderr)
+        return 2
+
+    sys.stdout.write(evaluation.to_json(record) if args.json else evaluation.to_text(record))
+    # With --json, stdout stays a single JSON document.
+    notice = sys.stderr if args.json else sys.stdout
+    print(file=notice)
+    print(f"Saved record       {saved['evaluation']['path']}", file=notice)
+    print(f"Record SHA-256     {saved['evaluation']['sha256']}", file=notice)
+    print(f"Doctor record      {saved['doctor']['path']}", file=notice)
+    print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
+    return 0
 
 
 def _write_once(path: Path, data: bytes) -> bool:

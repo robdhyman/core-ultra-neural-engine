@@ -237,6 +237,43 @@ The tiny dataset's committed manifest, `artifacts/datasets/tiny-v1/manifest.json
 uv run core-ultra data generate --config configs/data/tiny-v1.json --out artifacts/datasets/tiny-v1-generator-4
 ```
 
+### `evaluate`
+
+```bash
+uv run core-ultra evaluate --checkpoint artifacts/checkpoints/<run> --data artifacts/datasets/full-v1 --split held-out-families
+```
+
+`evaluate` measures a checkpoint on one split of a written dataset, in D, Neural Scene, and saves one record: `records/evaluations/<time>-<configuration>-<split>-<environment>.json`, with the doctor record it is tied to. Every result is labelled a synthetic-domain result, because the records are the generator's.
+
+Nothing is judged by the scene model's own word. Each scripted session of the split is run again on a real kernel; the adapter's bound elements are held to the ones every record stores; the record's true scene is drawn again by the runtime renderer and held to the hash of the reference image. A dataset that fails any of the three is refused. Then each state is asked of a scene session once, and what comes back is held against the true scene.
+
+| Metric | What is reported |
+| --- | --- |
+| Scene validity | Valid scenes, those valid as written with nothing projected, invalid scenes by problem code, states the scene model could not be asked for, and how far values were projected, by kind. |
+| Visual fidelity | The runtime renderer's image of the written scene against its image of the true scene, in levels of 255: the mean over valid scenes, the median, the worst scene by name, and the share of pixels more than 16 levels apart. |
+| Structural accuracy | The structure loss, how often each discrete choice is right, and the mean and largest error of every box and style value, with the record of the largest box error. Taken from the output before projection, so it exists for invalid scenes too. |
+| Text preservation and clipping | The application's texts a drawn scene carries unchanged; the texts the text-fit validator finds clipped, by code; and how far past its box a text runs, because that validator is exact and a text 0.01 of a unit over counts. |
+| Controls and hit targets | For every bound element with an action binding, whether a pointer hits it where it is drawn (the hit-target validator, five points an element). |
+| Alignment and repetition error | Lines and repeats the true scene has among its bound elements, measured in the written scene, in viewport units. The scene model has no output for either. |
+| Inference latency | The time of each frame, taken while evaluating: a state's first frame. `measure inference` is the measurement in a process of its own. |
+
+Every metric is given for all the records of the split, and then for each layout family, visual preset, density, content length and state. A record is under every element state it shows, so the rows of `state` overlap.
+
+**The ablation.** The same records are asked of a second scene session whose scene model has the checkpoint's architecture and new weights drawn from the configuration's seed. Its scene validity, its fidelity and its structure loss are reported in rows of the same shape, beside the trained ones.
+
+**Held out or not.** The record says whether the checkpoint was fitted to the records it is measured on: `false` when its manifest names this dataset (or one with the same inputs and targets), `true` when its manifest lists the splits it read and this is not one of them, and `not known` when it was fitted to another dataset. A training run on part of a dataset states its splits as `fitted_to.splits` in the checkpoint manifest; that is issue #20's to write.
+
+| Option | Effect |
+| --- | --- |
+| `--checkpoint DIR` | The checkpoint folder. Required. |
+| `--data DIR` | The dataset folder, the one that holds `manifest.json`. Required. |
+| `--split NAME` | The split to measure on. Required for a dataset with splits; left out for one without, which is evaluated whole. |
+| `--config PATH` | Evaluation configuration. Default: `configs/evaluate/v1.json`. |
+| `--records DIR` | Folder the records are written under. Default: `records`. The evaluation goes to `evaluations/` inside it. |
+| `--json` | Print the record as JSON instead of text. |
+
+It exits 2 when the configuration, the checkpoint, the dataset or the split cannot be used, or the record already exists. Records are never overwritten. Opening `test`, `held-out-pairs` or `held-out-families` is recorded as that (`dataset.opened_to_measure_a_result`), and each opening leaves a record.
+
 ## Design source
 
 The design is original and is held twice. [DESIGN.md](DESIGN.md) is the written one, in the Google Labs DESIGN.md format (version alpha): tokens as YAML, then prose. `configs/design/v1.json` is the generator configuration, the machine-readable one the reference layout reads. `design check` keeps them the same.
@@ -596,8 +633,8 @@ The full account is [records/milestones/S3.md](records/milestones/S3.md).
 | --- | --- | --- |
 | `artifacts/` | No | Weights, datasets, run artifacts and anything else that stays on this machine. |
 | `artifacts/**/manifest.json`, `*.manifest.json`, `*.sha256`, `SHA256SUMS` | Yes | The manifests and hashes that describe those artifacts: of each dataset, of the pilot's review gallery, and of each checkpoint. |
-| `records/` | Yes | Doctor records, measurement records, training records with their loss logs, milestone records and reports. |
-| `configs/` | Yes | Versioned configurations: what was measured, the model size chosen from it, the design the generator draws, the layout families, the dataset configurations, the split rules, the known scenes the training renderer is checked on and the training runs. |
+| `records/` | Yes | Doctor records, measurement records, training records with their loss logs, evaluation records, milestone records and reports. |
+| `configs/` | Yes | Versioned configurations: what was measured, the model size chosen from it, the design the generator draws, the layout families, the dataset configurations, the split rules, the known scenes the training renderer is checked on, the training runs and how a checkpoint is evaluated. |
 | `src/core_ultra/assets/` | Yes | The font, with its licence. Recorded in `ASSETS.md`. |
 
 Weight and array files (`*.pt`, `*.safetensors`, `*.npz` and similar) are ignored wherever they land.

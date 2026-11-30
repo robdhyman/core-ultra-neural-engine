@@ -1,0 +1,1876 @@
+{
+  "kind": "evaluation",
+  "schema_version": 1,
+  "created_at": "2026-11-30T21:40:36Z",
+  "project": {
+    "name": "core-ultra",
+    "version": "0.0.1"
+  },
+  "label": "synthetic-domain result",
+  "command": "core-ultra evaluate --checkpoint <checkpoint folder> --data <dataset folder> --split <split>",
+  "rendering_mode": "D, Neural Scene",
+  "doctor": {
+    "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+    "sha256": "8228eb8b6dfc9ddc4c26c89d8d570047bea65ca4a9117080655dcc70e8910c8e",
+    "record": "doctor/20261130T214020Z-6b5d299af418.json"
+  },
+  "tied_to": {
+    "hardware": {
+      "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+      "doctor_record": "doctor/20261130T214020Z-6b5d299af418.json",
+      "device": "cpu",
+      "torch_threads": 4
+    },
+    "checkpoint": {
+      "run": "20261129T043403Z-tiny-fit-v1-6b5d299af418",
+      "sha256": "6790f213386fb7dca3059c1d5f9b6ba28c29b0543a58c245beea9a9675d94340"
+    },
+    "dataset": {
+      "name": "full",
+      "version": 1,
+      "manifest_sha256": "2b838cf106fc7dfc8cc6217489c70f3306562382dcb5362cf7bc7a7f1d9ae2e7"
+    },
+    "split": "validation",
+    "seeds": {
+      "training": 15,
+      "ablation": 17,
+      "dataset": 20261130
+    }
+  },
+  "config": {
+    "kind": "evaluation-config",
+    "name": "evaluate",
+    "version": 1,
+    "note": "How `evaluate` measures a checkpoint on a split, for issue #17. The ablation draws its random weights from seed 17. A pixel counts as apart when a channel differs by more than 16 levels of 255, the threshold `scene compare` uses. Two bound elements of a true scene share a line, or a size, when they are within a hundredth of a viewport unit. The five scenes least like their true ones are listed. A changed evaluation is a new version of this file, never an edit to this one once a record of it is committed.",
+    "ablation": {
+      "seed": 17
+    },
+    "fidelity": {
+      "levels_apart": 16
+    },
+    "relations": {
+      "tolerance": 0.01
+    },
+    "worst_listed": 5
+  },
+  "config_sha256": "32cfe36e3a1a0e27d4dec86ae0dacf9572358a19192039ce1ce3aa7771dad2c3",
+  "checkpoint": {
+    "run": "20261129T043403Z-tiny-fit-v1-6b5d299af418",
+    "sha256": "6790f213386fb7dca3059c1d5f9b6ba28c29b0543a58c245beea9a9675d94340",
+    "manifest_sha256": "2d2709851373b0d7a1cef7b9ecb9f63ba10c5dd4cb3c99e8e972e61755f8a4dc",
+    "parameters": 10839250,
+    "architecture": {
+      "d_model": 384,
+      "layers": 6,
+      "heads": 8,
+      "feedforward": 1536,
+      "dropout": 0.0,
+      "positions": {
+        "bound": 32,
+        "structural": 16
+      }
+    },
+    "training": {
+      "configuration": {
+        "name": "tiny-fit",
+        "version": 1,
+        "sha256": "f52dc042e9ddff73e886c15f65bc8431ec6e51dce83a9c2bff4aa2c55e131d56"
+      },
+      "seed": 15,
+      "steps": 8000,
+      "losses": [
+        "structure"
+      ]
+    },
+    "fitted_to": {
+      "name": "tiny",
+      "version": 1,
+      "records": 82,
+      "manifest_sha256": "bc9a6e8e0b5f4bd3b8710055860f6c46b23a7c9b023450ded49f99cc3a9c3335",
+      "inputs_and_targets_sha256": "9a8b5e3cad37841656f4eab3b6adb4782997e2163a74b7dbe7e2525b088b2515"
+    }
+  },
+  "dataset": {
+    "name": "full",
+    "version": 1,
+    "seed": 20261130,
+    "generator": {
+      "name": "core-ultra data generate",
+      "version": 5
+    },
+    "manifest_sha256": "2b838cf106fc7dfc8cc6217489c70f3306562382dcb5362cf7bc7a7f1d9ae2e7",
+    "configuration_sha256": "c722b560d0ee124f17cdfedff57da88760d53e2cf19a5f201586684837d3ee41",
+    "split": "validation",
+    "split_rules": {
+      "name": "core-ultra-splits",
+      "version": 1,
+      "file": "configs/splits/v1.json",
+      "sha256": "b1981c3d07441f3bcc6c99997314e7687c6b5b8fa3ae2f6b00e8de61a1534672"
+    },
+    "opened_to_measure_a_result": false,
+    "records": 622,
+    "sessions": 31,
+    "pixels_per_viewport_unit": [
+      1.0
+    ],
+    "held_out": "not known",
+    "held_out_because": "the checkpoint was fitted to another dataset, tiny version 1; its manifest does not say whether that dataset holds these designs"
+  },
+  "judged_by": {
+    "application_states": "each scripted session of the split run again on a kernel",
+    "bound_elements": "the documents app adapter, equal to the ones every record stores",
+    "true_scenes": "each record's target, valid and drawn again by the runtime renderer to the reference image its manifest names by hash",
+    "the_scene_models_own_confidence": "not read"
+  },
+  "definitions": {
+    "row": "One row is one set of dataset records: all the records of the split, or those with one value of one dimension. A record has one layout family, one visual preset, one density and one content length, and is under every element state it shows, so the rows of `state` overlap and their records add up to more than the split.",
+    "validity": "Each record's application state is asked of a scene session in D, Neural Scene once. `valid` scenes passed scene validation after projection and were drawn; `valid_as_written` needed no projection; `invalid` were refused, never repaired and never drawn, counted by problem code; `not_asked` are states the scene model was not built to be asked for, and no scene was written for them. Projection has no limit on distance, so `projection_distances` gives the largest move of each kind of value.",
+    "fidelity": "For each valid scene, the runtime renderer's image of it against the runtime renderer's image of the record's true scene, at the scale of the dataset's reference images, over every pixel and every channel, in levels of 255. `mean` is the mean over scenes of a scene's mean absolute difference; `share_of_pixels_over` is the mean share of a scene's pixels with a channel further apart than the configuration's `fidelity.levels_apart`. An invalid scene has no image and is not in these numbers: read them beside `validity`.",
+    "structure": "The scene model's output for the records it can be asked for, against each record's target, as `train` measures a fit: the structure loss with every term weighted 1, as one batch of the row's records counts it; how often each discrete choice is right; and the mean and the largest error of every box value in viewport units and of every style value in the scene's own units, with the record of the largest box error. It reads the output before projection and validation, so it is defined for invalid scenes too.",
+    "text": "`texts` are the texts the application supplied in the row's records, and `drawn_unchanged` those a valid, drawn scene carries character for character; a text of a scene that was refused or never written is not drawn. Clipping is the text-fit validator on each valid scene: a text that runs past its box, is too tall for it, is covered by something drawn later or has no glyph, counted by code. That validator is exact, so `texts_past_their_box` says how far as well: the texts that run past their box at all, those past it by more than one viewport unit, and the furthest.",
+    "hit_targets": "The hit-target validator on each valid scene: the runtime renderer is asked what a pointer hits at five points of every bound element, and the answer must be that element (a status may take one outer point). `controls` are the bound elements with an action binding; `other_elements` have none.",
+    "alignment": "Measured, never written by the scene model. In the record's true scene, every set of two or more bound elements that share a left edge, a right edge, a top, a bottom or a centre line, within the configuration's `relations.tolerance`. For each set, how far apart the valid written scene puts that line: largest minus smallest, in viewport units. `mean` is over all sets of the row.",
+    "repetition": "Measured, never written by the scene model. In the true scene, every set of two or more bound elements with one parent, one role and one size. `size` is, for each set, the larger of the spread of the written widths and of the written heights. `step` is for sets of three or more that the true scene spaces evenly: the larger of the spread of the written steps across and down. Viewport units, valid scenes only.",
+    "latency": "Wall-clock seconds of one call of the scene session for one state, on the CPU, taken while evaluating: each state is asked once, so this is a state's first frame, and the very first frame of the process is left out. `refused` are frames that ended at an invalid scene and drew nothing. `measure inference` is the measurement in a process of its own, with states asked again.",
+    "ablation": "The same records asked of a scene session whose scene model has the checkpoint's architecture and input vocabulary and new weights drawn from `ablation.seed`; nothing is read from the checkpoint file. Validity, fidelity and the structure loss are taken exactly as above."
+  },
+  "dimensions": [
+    "layout family",
+    "visual preset",
+    "density",
+    "content length",
+    "state"
+  ],
+  "conditions": {
+    "memory_available_bytes": 5398544384,
+    "swap_used_bytes": 3904045056,
+    "power_source": "AC Power",
+    "low_power_mode": false
+  },
+  "seconds": 15.516572041902691,
+  "rows": [
+    {
+      "dimension": "all",
+      "value": "all",
+      "records": 622,
+      "validity": {
+        "asked": 622,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 622,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 6696,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "layout family",
+      "value": "bottom-bar-list-left",
+      "records": 101,
+      "validity": {
+        "asked": 101,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 101,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1086,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "layout family",
+      "value": "bottom-bar-list-right",
+      "records": 85,
+      "validity": {
+        "asked": 85,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 85,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 966,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "layout family",
+      "value": "left-rail-list-right",
+      "records": 138,
+      "validity": {
+        "asked": 138,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 138,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1574,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "layout family",
+      "value": "left-rail-list-top",
+      "records": 61,
+      "validity": {
+        "asked": 61,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 61,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 574,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "layout family",
+      "value": "top-bar-list-left",
+      "records": 86,
+      "validity": {
+        "asked": 86,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 86,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 834,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "layout family",
+      "value": "top-bar-list-top",
+      "records": 151,
+      "validity": {
+        "asked": 151,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 151,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1662,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "visual preset",
+      "value": "calm-blue",
+      "records": 168,
+      "validity": {
+        "asked": 168,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 168,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1766,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "visual preset",
+      "value": "dense-ink",
+      "records": 145,
+      "validity": {
+        "asked": 145,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 145,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1567,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "visual preset",
+      "value": "night-teal",
+      "records": 143,
+      "validity": {
+        "asked": 143,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 143,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1461,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "visual preset",
+      "value": "warm-paper",
+      "records": 166,
+      "validity": {
+        "asked": 166,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 166,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1902,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "density",
+      "value": "compact",
+      "records": 236,
+      "validity": {
+        "asked": 236,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 236,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 2628,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "density",
+      "value": "preset",
+      "records": 224,
+      "validity": {
+        "asked": 224,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 224,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 2408,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "density",
+      "value": "roomy",
+      "records": 162,
+      "validity": {
+        "asked": 162,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 162,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1660,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "content length",
+      "value": "brief",
+      "records": 235,
+      "validity": {
+        "asked": 235,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 235,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 2350,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "content length",
+      "value": "long",
+      "records": 247,
+      "validity": {
+        "asked": 247,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 247,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 2905,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "content length",
+      "value": "medium",
+      "records": 140,
+      "validity": {
+        "asked": 140,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 140,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1441,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "default",
+      "records": 622,
+      "validity": {
+        "asked": 622,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 622,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 6696,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "disabled",
+      "records": 567,
+      "validity": {
+        "asked": 567,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 567,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 6085,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "focused",
+      "records": 37,
+      "validity": {
+        "asked": 37,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 37,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 394,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "hover",
+      "records": 197,
+      "validity": {
+        "asked": 197,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 197,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 2110,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "pressed",
+      "records": 160,
+      "validity": {
+        "asked": 160,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 0,
+        "invalid_by_code": {},
+        "not_asked": 160,
+        "scenes_with_projected_values": 0,
+        "values_projected": 0,
+        "projection_distances": []
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": null,
+      "text": {
+        "texts": 1716,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 0
+        }
+      }
+    }
+  ],
+  "worst_fidelity": [],
+  "ablation": {
+    "weights": "random",
+    "seed": 17,
+    "rows": [
+      {
+        "dimension": "all",
+        "value": "all",
+        "records": 622,
+        "validity": {
+          "asked": 622,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 622,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "layout family",
+        "value": "bottom-bar-list-left",
+        "records": 101,
+        "validity": {
+          "asked": 101,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 101,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "layout family",
+        "value": "bottom-bar-list-right",
+        "records": 85,
+        "validity": {
+          "asked": 85,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 85,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "layout family",
+        "value": "left-rail-list-right",
+        "records": 138,
+        "validity": {
+          "asked": 138,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 138,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "layout family",
+        "value": "left-rail-list-top",
+        "records": 61,
+        "validity": {
+          "asked": 61,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 61,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "layout family",
+        "value": "top-bar-list-left",
+        "records": 86,
+        "validity": {
+          "asked": 86,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 86,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "layout family",
+        "value": "top-bar-list-top",
+        "records": 151,
+        "validity": {
+          "asked": 151,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 151,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "visual preset",
+        "value": "calm-blue",
+        "records": 168,
+        "validity": {
+          "asked": 168,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 168,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "visual preset",
+        "value": "dense-ink",
+        "records": 145,
+        "validity": {
+          "asked": 145,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 145,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "visual preset",
+        "value": "night-teal",
+        "records": 143,
+        "validity": {
+          "asked": 143,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 143,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "visual preset",
+        "value": "warm-paper",
+        "records": 166,
+        "validity": {
+          "asked": 166,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 166,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "density",
+        "value": "compact",
+        "records": 236,
+        "validity": {
+          "asked": 236,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 236,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "density",
+        "value": "preset",
+        "records": 224,
+        "validity": {
+          "asked": 224,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 224,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "density",
+        "value": "roomy",
+        "records": 162,
+        "validity": {
+          "asked": 162,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 162,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "content length",
+        "value": "brief",
+        "records": 235,
+        "validity": {
+          "asked": 235,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 235,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "content length",
+        "value": "long",
+        "records": 247,
+        "validity": {
+          "asked": 247,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 247,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "content length",
+        "value": "medium",
+        "records": 140,
+        "validity": {
+          "asked": 140,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 140,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "state",
+        "value": "default",
+        "records": 622,
+        "validity": {
+          "asked": 622,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 622,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "state",
+        "value": "disabled",
+        "records": 567,
+        "validity": {
+          "asked": 567,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 567,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "state",
+        "value": "focused",
+        "records": 37,
+        "validity": {
+          "asked": 37,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 37,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "state",
+        "value": "hover",
+        "records": 197,
+        "validity": {
+          "asked": 197,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 197,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      },
+      {
+        "dimension": "state",
+        "value": "pressed",
+        "records": 160,
+        "validity": {
+          "asked": 160,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 0,
+          "invalid_by_code": {},
+          "not_asked": 160,
+          "scenes_with_projected_values": 0,
+          "values_projected": 0,
+          "projection_distances": []
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": null
+      }
+    ]
+  }
+}

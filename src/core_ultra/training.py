@@ -522,6 +522,21 @@ def load_checkpoint(folder: str | Path) -> tuple[Any, dict[str, Any]]:
     return model, manifest
 
 
+def untrained_model(manifest: Mapping[str, Any], seed: int) -> Any:
+    """A scene model of a checkpoint's architecture and input vocabulary with
+    new weights drawn from `seed`, in evaluation mode on the CPU. Nothing is
+    read from the checkpoint file: this is what `evaluate` puts in the place
+    of the trained weights to show what they add."""
+    import torch
+
+    from core_ultra import scene_model
+
+    torch.manual_seed(seed)
+    model = _build(scene_model.Vocabulary.from_json(manifest["scene_model"]["input_vocabulary"]), manifest["scene_model"]["architecture"])
+    model.eval()
+    return model
+
+
 # --- the run ---------------------------------------------------------------------------
 
 
@@ -550,21 +565,66 @@ def measure_fit(model: Any, dataset: Dataset, device: Any, weights: Mapping[str,
     in the scene's own units. With `renderer`, a `render_loss.RenderLoss` of
     the same records, also the render loss of every record under that
     assignment."""
+    output = model_output(model, dataset.examples, device, batch_size)
+    measured, slot_of = _fit_of_output(output, dataset.examples, weights)
+    if renderer is None:
+        return measured
+    import torch
+
+    with torch.no_grad():
+        values = renderer.measure(output, slot_of)
+    worst = max(range(len(values)), key=values.__getitem__)
+    rendered = {
+        "render_loss": statistics.fmean(values),
+        "render": {
+            "of": "every record, each drawn alone at the run's scale; the mean over the records",
+            "records": len(values),
+            "least": min(values),
+            "median": statistics.median(values),
+            "largest": values[worst],
+            "largest_at": dataset.examples[worst].id,
+        },
+    }
+    # The render loss sits after the structure loss, where a record has always held it.
+    return {"structure_loss": measured.pop("structure_loss"), **rendered, **measured}
+
+
+def model_output(model: Any, examples: Sequence[Any], device: Any, batch_size: int) -> dict[str, Any]:
+    """The model's output for these examples, on the CPU, with the model in
+    evaluation mode and no gradient kept."""
+    import torch
+
+    from core_ultra import scene_model
+
+    model.eval()
+    outputs: dict[str, list[Any]] = {}
+    with torch.no_grad():
+        for start in range(0, len(examples), batch_size):
+            part = model(scene_model.stack([item.inputs for item in examples[start : start + batch_size]], device))
+            for name, values in part.items():
+                outputs.setdefault(name, []).append(values.cpu())
+    return {name: torch.cat(values) for name, values in outputs.items()}
+
+
+def fit_of_output(output: Mapping[str, Any], examples: Sequence[Any], weights: Mapping[str, float]) -> dict[str, Any]:
+    """What `measure_fit` measures, for an output already taken
+    (`model_output`) of these examples: the structure loss as one batch of
+    them would count it, the choices that are right and the numeric errors.
+    `evaluate` takes the output of a split once and measures each part of it
+    with this."""
+    return _fit_of_output(output, examples, weights)[0]
+
+
+def _fit_of_output(output: Mapping[str, Any], examples: Sequence[Any], weights: Mapping[str, float]) -> tuple[dict[str, Any], Any]:
+    """The measurement and the assignment of slots it was taken under."""
     import torch
 
     from core_ultra import scene as scene_schema
     from core_ultra import scene_model, structure_loss
 
-    model.eval()
-    outputs: dict[str, list[Any]] = {}
     with torch.no_grad():
-        for start in range(0, len(dataset.examples), batch_size):
-            part = model(scene_model.stack([item.inputs for item in dataset.examples[start : start + batch_size]], device))
-            for name, values in part.items():
-                outputs.setdefault(name, []).append(values.cpu())
-        output = {name: torch.cat(values) for name, values in outputs.items()}
-        inputs = scene_model.stack([item.inputs for item in dataset.examples])
-        target = scene_model.stack([item.target for item in dataset.examples])
+        inputs = scene_model.stack([item.inputs for item in examples])
+        target = scene_model.stack([item.target for item in examples])
         loss = structure_loss.structure_loss(output, target, weights)
 
         size, slots = output["slot_presence"].shape
@@ -606,7 +666,7 @@ def measure_fit(model: Any, dataset: Dataset, device: Any, weights: Mapping[str,
                 "box": errors(written, true, mask, scene_schema.BOX_FIELDS),
                 "box_values_within_one_viewport_unit": {"right": int((gap[mask] <= 1.0).sum()), "of": int(mask.sum()) * gap.shape[2]},
                 "largest_box_error_at": {
-                    "record": dataset.examples[example].id,
+                    "record": examples[example].id,
                     "position": position,
                     "field": scene_schema.BOX_FIELDS[field],
                     "written": float(written[example, position, field]),
@@ -619,24 +679,8 @@ def measure_fit(model: Any, dataset: Dataset, device: Any, weights: Mapping[str,
             "bound": numeric(output["bound_box"], output["bound_style"], target["bound_box"], target["bound_style"], bound),
             "structural": numeric(at(output["slot_box"]), at(output["slot_style"]), target["structural_box"], target["structural_style"], present),
         }
-        rendered: dict[str, Any] = {}
-        if renderer is not None:
-            values = renderer.measure(output, slot_of)
-            worst = max(range(len(values)), key=values.__getitem__)
-            rendered = {
-                "render_loss": statistics.fmean(values),
-                "render": {
-                    "of": "every record, each drawn alone at the run's scale; the mean over the records",
-                    "records": len(values),
-                    "least": min(values),
-                    "median": statistics.median(values),
-                    "largest": values[worst],
-                    "largest_at": dataset.examples[worst].id,
-                },
-            }
-    return {
+    measured_fit = {
         "structure_loss": float(loss.total),
-        **rendered,
         "terms": {term: float(value) for term, value in loss.terms.items()},
         "choices_right": accuracy,
         "every_choice_right": all(entry["right"] == entry["of"] for entry in accuracy.values()),
@@ -646,6 +690,7 @@ def measure_fit(model: Any, dataset: Dataset, device: Any, weights: Mapping[str,
         },
         "largest_box_error": max(entry["largest"] for part in measured.values() for entry in part["box"].values()),
     }
+    return measured_fit, slot_of
 
 
 def run(

@@ -1,0 +1,16 @@
+{
+  "kind": "evaluation-config",
+  "name": "evaluate",
+  "version": 1,
+  "note": "How `evaluate` measures a checkpoint on a split, for issue #17. The ablation draws its random weights from seed 17. A pixel counts as apart when a channel differs by more than 16 levels of 255, the threshold `scene compare` uses. Two bound elements of a true scene share a line, or a size, when they are within a hundredth of a viewport unit. The five scenes least like their true ones are listed. A changed evaluation is a new version of this file, never an edit to this one once a record of it is committed.",
+  "ablation": {
+    "seed": 17
+  },
+  "fidelity": {
+    "levels_apart": 16
+  },
+  "relations": {
+    "tolerance": 0.01
+  },
+  "worst_listed": 5
+}
