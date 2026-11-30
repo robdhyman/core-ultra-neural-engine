@@ -1,0 +1,221 @@
+{
+  "kind": "pipeline-run",
+  "schema_version": 1,
+  "created_at": "2026-11-30T23:17:08Z",
+  "project": {
+    "name": "core-ultra",
+    "version": "0.0.1"
+  },
+  "doctor": {
+    "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+    "sha256": "2ca4b2310e81c6e6c6df08bcfac29cfe1b41ae7f4295c6743b8b7dfb19069566",
+    "record": "doctor/20261130T231708Z-6b5d299af418.json"
+  },
+  "configuration": {
+    "file": "configs/pipeline/smoke-v1.json",
+    "sha256": "e47739fff95e0dce430cb9095cc9aafaa6fc5c5eb8cba954a79d9d73410d5d77",
+    "contents": {
+      "kind": "pipeline-config",
+      "name": "smoke",
+      "version": 1,
+      "note": "Issue #19, the smoke configuration: generate the tiny dataset, train both arms briefly at the smoke size, evaluate each checkpoint and write a report, in minutes on the Mac of the doctor records. It checks that the whole pipeline runs and that every file a larger run needs is written. It measures nothing worth reading: both checkpoints are evaluated on the 82 records they were fitted to, so no row is about a state the scene model has not seen. A pilot or a full run is another file of this kind given to the same command. A changed pipeline is a new version of this file, never an edit to this one once a record of it is committed.",
+      "dataset": "configs/data/tiny-v1.json",
+      "arms": {
+        "structure-only": "configs/train/smoke-structure-v1.json",
+        "structure-plus-render": "configs/train/smoke-render-v1.json"
+      },
+      "evaluation": "configs/evaluate/v1.json",
+      "split": null
+    }
+  },
+  "stages_are": "each a `core-ultra` command started as a process of its own, in this order; `command` is the command as anyone can run it, and `wrote` the files it left, each with its SHA-256",
+  "completed": true,
+  "stopped_at": null,
+  "stages_not_run": [],
+  "seconds": 140.41723395790905,
+  "stages": [
+    {
+      "stage": "generate",
+      "command": [
+        "core-ultra",
+        "data",
+        "generate",
+        "--config",
+        "configs/data/tiny-v1.json",
+        "--out",
+        "artifacts/datasets/tiny-v1-generator-5"
+      ],
+      "exit_code": 0,
+      "seconds": 1.9957715407945216,
+      "wrote": {
+        "manifest": {
+          "path": "artifacts/datasets/tiny-v1-generator-5/manifest.json",
+          "sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13"
+        }
+      }
+    },
+    {
+      "stage": "train structure-only",
+      "command": [
+        "core-ultra",
+        "train",
+        "--config",
+        "configs/train/smoke-structure-v1.json",
+        "--data",
+        "artifacts/datasets/tiny-v1-generator-5",
+        "--records",
+        "records",
+        "--checkpoints",
+        "artifacts/checkpoints",
+        "--json"
+      ],
+      "exit_code": 0,
+      "seconds": 5.079514166805893,
+      "wrote": {
+        "record": {
+          "path": "records/training/20261130T231711Z-smoke-structure-v1-6b5d299af418.json",
+          "sha256": "cbb9b9fc726f6686ab25c641566df25687e58085eda5b44979fa19376a6d5ad1"
+        },
+        "loss_log": {
+          "path": "records/training/20261130T231711Z-smoke-structure-v1-6b5d299af418.loss.jsonl",
+          "sha256": "f5705a26c5dc173f42a50e066508926141ede555ccfe7df4132243c5225e52a4"
+        },
+        "checkpoint": {
+          "path": "artifacts/checkpoints/20261130T231711Z-smoke-structure-v1-6b5d299af418/checkpoint.pt",
+          "sha256": "bb0fef1ed76da06323a9e18ce4dac2bbe134cd45efa174662535e31687d05d7c"
+        },
+        "checkpoint_manifest": {
+          "path": "artifacts/checkpoints/20261130T231711Z-smoke-structure-v1-6b5d299af418/manifest.json",
+          "sha256": "d901964cbaff4fcb9042534d2b8aafcc76583bf1a35b43eccfc2811c4d09fb3a"
+        },
+        "doctor": {
+          "path": "records/doctor/20261130T231711Z-6b5d299af418.json",
+          "sha256": "9c196a8664e8809e071afc67538cbc099be63390027a4057f94e8dfd43997fe1"
+        }
+      }
+    },
+    {
+      "stage": "train structure-plus-render",
+      "command": [
+        "core-ultra",
+        "train",
+        "--config",
+        "configs/train/smoke-render-v1.json",
+        "--data",
+        "artifacts/datasets/tiny-v1-generator-5",
+        "--records",
+        "records",
+        "--checkpoints",
+        "artifacts/checkpoints",
+        "--json"
+      ],
+      "exit_code": 0,
+      "seconds": 123.45905016735196,
+      "wrote": {
+        "record": {
+          "path": "records/training/20261130T231716Z-smoke-render-v1-6b5d299af418.json",
+          "sha256": "9673b66d16d04be8d46b35f2fb9e2ef8deb789375349f8dd5deeef86c6f00042"
+        },
+        "loss_log": {
+          "path": "records/training/20261130T231716Z-smoke-render-v1-6b5d299af418.loss.jsonl",
+          "sha256": "241dd57d3a63cdd5ec9dcd25d540b7114dd19c243eef926be0438a0c9d3532f8"
+        },
+        "checkpoint": {
+          "path": "artifacts/checkpoints/20261130T231716Z-smoke-render-v1-6b5d299af418/checkpoint.pt",
+          "sha256": "d0dbbacca6c89b0eba02f7bacc97a9745edf23b5e39a4a9b86225e84f6b00598"
+        },
+        "checkpoint_manifest": {
+          "path": "artifacts/checkpoints/20261130T231716Z-smoke-render-v1-6b5d299af418/manifest.json",
+          "sha256": "0e22ebeccf0c5b0de8a22c09aef4958f90670b132c01ee8ccdf94068b6826a85"
+        },
+        "doctor": {
+          "path": "records/doctor/20261130T231716Z-6b5d299af418.json",
+          "sha256": "0981e4be5fd14251163c38ec0f5cacb32b4f63fd29986f20743319ad2a5b71d2"
+        }
+      }
+    },
+    {
+      "stage": "evaluate structure-only",
+      "command": [
+        "core-ultra",
+        "evaluate",
+        "--checkpoint",
+        "artifacts/checkpoints/20261130T231711Z-smoke-structure-v1-6b5d299af418",
+        "--data",
+        "artifacts/datasets/tiny-v1-generator-5",
+        "--config",
+        "configs/evaluate/v1.json",
+        "--records",
+        "records",
+        "--json"
+      ],
+      "exit_code": 0,
+      "seconds": 5.748928166925907,
+      "wrote": {
+        "record": {
+          "path": "records/evaluations/20261130T231924Z-evaluate-v1-whole-6b5d299af418.json",
+          "sha256": "7ebe47fd6a66c882f45ba22095e1c732ea709193c151fecfd52dea159867cd28"
+        },
+        "doctor": {
+          "path": "records/doctor/20261130T231920Z-6b5d299af418.json",
+          "sha256": "cb58438b59f73ffe7c1417679b25d006d50965669a4db0fc9d6b870689ee7711"
+        }
+      }
+    },
+    {
+      "stage": "evaluate structure-plus-render",
+      "command": [
+        "core-ultra",
+        "evaluate",
+        "--checkpoint",
+        "artifacts/checkpoints/20261130T231716Z-smoke-render-v1-6b5d299af418",
+        "--data",
+        "artifacts/datasets/tiny-v1-generator-5",
+        "--config",
+        "configs/evaluate/v1.json",
+        "--records",
+        "records",
+        "--json"
+      ],
+      "exit_code": 0,
+      "seconds": 3.986167374998331,
+      "wrote": {
+        "record": {
+          "path": "records/evaluations/20261130T231928Z-evaluate-v1-whole-6b5d299af418.json",
+          "sha256": "d5655ea8eb93347facaf835698c0da60e78620ff3888846c8a7d9ca07d940d23"
+        },
+        "doctor": {
+          "path": "records/doctor/20261130T231925Z-6b5d299af418.json",
+          "sha256": "d05b9b636ec66ca4fad447ea9549200f039b209c269f86104a0ea93bf2a753d2"
+        }
+      }
+    },
+    {
+      "stage": "report",
+      "command": [
+        "core-ultra",
+        "report",
+        "--evaluations",
+        "records/evaluations/20261130T231924Z-evaluate-v1-whole-6b5d299af418.json",
+        "records/evaluations/20261130T231928Z-evaluate-v1-whole-6b5d299af418.json",
+        "--records",
+        "records",
+        "--checkpoints",
+        "artifacts/checkpoints",
+        "--json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.03772016568109393,
+      "wrote": {
+        "record": {
+          "path": "records/reports/20261130T231928Z-report.json",
+          "sha256": "a218c4bcbe68839d730f48f10c4c40afac97a8cab142b0b2cd2f58564672cb80"
+        },
+        "page": {
+          "path": "records/reports/20261130T231928Z-report.md",
+          "sha256": "aac6de2a96afda584974f566908c1872cded312be97ceee1da8ca0011c97b0a5"
+        }
+      }
+    }
+  ]
+}

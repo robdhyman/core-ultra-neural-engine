@@ -1,0 +1,5435 @@
+{
+  "kind": "evaluation",
+  "schema_version": 1,
+  "created_at": "2026-11-30T23:19:28Z",
+  "project": {
+    "name": "core-ultra",
+    "version": "0.0.1"
+  },
+  "label": "synthetic-domain result",
+  "command": "core-ultra evaluate --checkpoint <checkpoint folder> --data <dataset folder>",
+  "rendering_mode": "D, Neural Scene",
+  "doctor": {
+    "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+    "sha256": "d05b9b636ec66ca4fad447ea9549200f039b209c269f86104a0ea93bf2a753d2",
+    "record": "doctor/20261130T231925Z-6b5d299af418.json"
+  },
+  "tied_to": {
+    "hardware": {
+      "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+      "doctor_record": "doctor/20261130T231925Z-6b5d299af418.json",
+      "device": "cpu",
+      "torch_threads": 4
+    },
+    "checkpoint": {
+      "run": "20261130T231716Z-smoke-render-v1-6b5d299af418",
+      "sha256": "d0dbbacca6c89b0eba02f7bacc97a9745edf23b5e39a4a9b86225e84f6b00598"
+    },
+    "dataset": {
+      "name": "tiny",
+      "version": 1,
+      "manifest_sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13"
+    },
+    "split": "whole dataset",
+    "seeds": {
+      "training": 19,
+      "ablation": 17,
+      "dataset": 20261126
+    }
+  },
+  "config": {
+    "kind": "evaluation-config",
+    "name": "evaluate",
+    "version": 1,
+    "note": "How `evaluate` measures a checkpoint on a split, for issue #17. The ablation draws its random weights from seed 17. A pixel counts as apart when a channel differs by more than 16 levels of 255, the threshold `scene compare` uses. Two bound elements of a true scene share a line, or a size, when they are within a hundredth of a viewport unit. The five scenes least like their true ones are listed. A changed evaluation is a new version of this file, never an edit to this one once a record of it is committed.",
+    "ablation": {
+      "seed": 17
+    },
+    "fidelity": {
+      "levels_apart": 16
+    },
+    "relations": {
+      "tolerance": 0.01
+    },
+    "worst_listed": 5
+  },
+  "config_sha256": "32cfe36e3a1a0e27d4dec86ae0dacf9572358a19192039ce1ce3aa7771dad2c3",
+  "checkpoint": {
+    "run": "20261130T231716Z-smoke-render-v1-6b5d299af418",
+    "sha256": "d0dbbacca6c89b0eba02f7bacc97a9745edf23b5e39a4a9b86225e84f6b00598",
+    "manifest_sha256": "0e22ebeccf0c5b0de8a22c09aef4958f90670b132c01ee8ccdf94068b6826a85",
+    "parameters": 99090,
+    "architecture": {
+      "d_model": 64,
+      "layers": 2,
+      "heads": 4,
+      "feedforward": 128,
+      "dropout": 0.0,
+      "positions": {
+        "bound": 32,
+        "structural": 16
+      }
+    },
+    "training": {
+      "configuration": {
+        "name": "smoke-render",
+        "version": 1,
+        "sha256": "ab74c69288b9ff3c7bad50c2de5d5f75fbf1c7c5cce15304da2a085a5f433bcb"
+      },
+      "seed": 19,
+      "steps": 150,
+      "losses": [
+        "structure",
+        "render"
+      ]
+    },
+    "fitted_to": {
+      "name": "tiny",
+      "version": 1,
+      "records": 82,
+      "manifest_sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13",
+      "inputs_and_targets_sha256": "9a8b5e3cad37841656f4eab3b6adb4782997e2163a74b7dbe7e2525b088b2515"
+    }
+  },
+  "dataset": {
+    "name": "tiny",
+    "version": 1,
+    "seed": 20261126,
+    "generator": {
+      "name": "core-ultra data generate",
+      "version": 5
+    },
+    "manifest_sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13",
+    "configuration_sha256": "77ec9410786da71c8018f516f8db1a658948e9211f32567e62f4a73a8c237a40",
+    "split": null,
+    "split_rules": null,
+    "opened_to_measure_a_result": false,
+    "records": 82,
+    "sessions": 4,
+    "pixels_per_viewport_unit": [
+      1.0
+    ],
+    "held_out": false,
+    "held_out_because": "the checkpoint was fitted to every record of this dataset"
+  },
+  "judged_by": {
+    "application_states": "each scripted session of the split run again on a kernel",
+    "bound_elements": "the documents app adapter, equal to the ones every record stores",
+    "true_scenes": "each record's target, valid and drawn again by the runtime renderer to the reference image its manifest names by hash",
+    "the_scene_models_own_confidence": "not read"
+  },
+  "definitions": {
+    "row": "One row is one set of dataset records: all the records of the split, or those with one value of one dimension. A record has one layout family, one visual preset, one density and one content length, and is under every element state it shows, so the rows of `state` overlap and their records add up to more than the split.",
+    "validity": "Each record's application state is asked of a scene session in D, Neural Scene once. `valid` scenes passed scene validation after projection and were drawn; `valid_as_written` needed no projection; `invalid` were refused, never repaired and never drawn, counted by problem code; `not_asked` are states the scene model was not built to be asked for, and no scene was written for them. Projection has no limit on distance, so `projection_distances` gives the largest move of each kind of value.",
+    "fidelity": "For each valid scene, the runtime renderer's image of it against the runtime renderer's image of the record's true scene, at the scale of the dataset's reference images, over every pixel and every channel, in levels of 255. `mean` is the mean over scenes of a scene's mean absolute difference; `share_of_pixels_over` is the mean share of a scene's pixels with a channel further apart than the configuration's `fidelity.levels_apart`. An invalid scene has no image and is not in these numbers: read them beside `validity`.",
+    "structure": "The scene model's output for the records it can be asked for, against each record's target, as `train` measures a fit: the structure loss with every term weighted 1, as one batch of the row's records counts it; how often each discrete choice is right; and the mean and the largest error of every box value in viewport units and of every style value in the scene's own units, with the record of the largest box error. It reads the output before projection and validation, so it is defined for invalid scenes too.",
+    "text": "`texts` are the texts the application supplied in the row's records, and `drawn_unchanged` those a valid, drawn scene carries character for character; a text of a scene that was refused or never written is not drawn. Clipping is the text-fit validator on each valid scene: a text that runs past its box, is too tall for it, is covered by something drawn later or has no glyph, counted by code. That validator is exact, so `texts_past_their_box` says how far as well: the texts that run past their box at all, those past it by more than one viewport unit, and the furthest.",
+    "hit_targets": "The hit-target validator on each valid scene: the runtime renderer is asked what a pointer hits at five points of every bound element, and the answer must be that element (a status may take one outer point). `controls` are the bound elements with an action binding; `other_elements` have none.",
+    "alignment": "Measured, never written by the scene model. In the record's true scene, every set of two or more bound elements that share a left edge, a right edge, a top, a bottom or a centre line, within the configuration's `relations.tolerance`. For each set, how far apart the valid written scene puts that line: largest minus smallest, in viewport units. `mean` is over all sets of the row.",
+    "repetition": "Measured, never written by the scene model. In the true scene, every set of two or more bound elements with one parent, one role and one size. `size` is, for each set, the larger of the spread of the written widths and of the written heights. `step` is for sets of three or more that the true scene spaces evenly: the larger of the spread of the written steps across and down. Viewport units, valid scenes only.",
+    "latency": "Wall-clock seconds of one call of the scene session for one state, on the CPU, taken while evaluating: each state is asked once, so this is a state's first frame, and the very first frame of the process is left out. `refused` are frames that ended at an invalid scene and drew nothing. `measure inference` is the measurement in a process of its own, with states asked again.",
+    "ablation": "The same records asked of a scene session whose scene model has the checkpoint's architecture and input vocabulary and new weights drawn from `ablation.seed`; nothing is read from the checkpoint file. Validity, fidelity and the structure loss are taken exactly as above."
+  },
+  "dimensions": [
+    "layout family",
+    "visual preset",
+    "density",
+    "content length",
+    "state"
+  ],
+  "conditions": {
+    "memory_available_bytes": 7853457408,
+    "swap_used_bytes": 7940014080,
+    "power_source": "AC Power",
+    "low_power_mode": false
+  },
+  "seconds": 3.046889584045857,
+  "rows": [
+    {
+      "dimension": "all",
+      "value": "all",
+      "records": 82,
+      "validity": {
+        "asked": 82,
+        "valid": 23,
+        "valid_as_written": 0,
+        "invalid": 59,
+        "invalid_by_code": {
+          "out_of_range": 59
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 82,
+        "values_projected": 5978,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 566,
+            "largest": 80.55460631847382,
+            "by_more_than_one_hundredth": 566
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 1091,
+            "largest": 7.271305561065674,
+            "by_more_than_one_hundredth": 990
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 4321,
+            "largest": 0.38669443130493164,
+            "by_more_than_one_hundredth": 1475
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 23,
+        "mean": 12.62889974921128,
+        "median": 12.384117772108844,
+        "largest": 17.116646825396824,
+        "largest_at": "rename-and-reorder-0.014",
+        "share_of_pixels_over": 0.37121105688652273,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 82,
+        "structure_loss": 0.22358132898807526,
+        "terms": {
+          "bound_box": 0.015559345483779907,
+          "bound_style": 0.09843018651008606,
+          "bound_parent": 0.003997493535280228,
+          "slot_presence": 0.0018678768537938595,
+          "slot_type": 0.0035324562340974808,
+          "slot_parent": 0.002925857901573181,
+          "slot_box": 0.007858975790441036,
+          "slot_style": 0.08940914273262024
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 888,
+            "of": 888
+          },
+          "slot_presence": {
+            "right": 1312,
+            "of": 1312
+          },
+          "slot_type": {
+            "right": 410,
+            "of": 410
+          },
+          "slot_parent": {
+            "right": 410,
+            "of": 410
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 201.35699462890625,
+                "mean": 18.271530151367188
+              },
+              "y": {
+                "largest": 87.5545883178711,
+                "mean": 8.890694618225098
+              },
+              "width": {
+                "largest": 202.2744140625,
+                "mean": 17.177759170532227
+              },
+              "height": {
+                "largest": 190.3919677734375,
+                "mean": 7.519578456878662
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 352,
+              "of": 3552
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.014",
+              "position": 10,
+              "field": "width",
+              "written": 517.7255859375,
+              "true": 720.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9631003737449646,
+                "mean": 0.15073968470096588
+              },
+              "fill[1]": {
+                "largest": 1.0013964176177979,
+                "mean": 0.1381450742483139
+              },
+              "fill[2]": {
+                "largest": 1.1564292907714844,
+                "mean": 0.14588360488414764
+              },
+              "fill[3]": {
+                "largest": 1.008671522140503,
+                "mean": 0.08988340944051743
+              },
+              "text_colour[0]": {
+                "largest": 1.0581508874893188,
+                "mean": 0.16840024292469025
+              },
+              "text_colour[1]": {
+                "largest": 0.9786214828491211,
+                "mean": 0.16796046495437622
+              },
+              "text_colour[2]": {
+                "largest": 0.9959505796432495,
+                "mean": 0.17788252234458923
+              },
+              "text_colour[3]": {
+                "largest": 0.31620609760284424,
+                "mean": 0.024114537984132767
+              },
+              "border_colour[0]": {
+                "largest": 0.6179749965667725,
+                "mean": 0.14325016736984253
+              },
+              "border_colour[1]": {
+                "largest": 0.7896322011947632,
+                "mean": 0.13400961458683014
+              },
+              "border_colour[2]": {
+                "largest": 0.7727170586585999,
+                "mean": 0.1332808881998062
+              },
+              "border_colour[3]": {
+                "largest": 0.3518560528755188,
+                "mean": 0.03131568804383278
+              },
+              "border_width": {
+                "largest": 1.7833805084228516,
+                "mean": 0.1614251285791397
+              },
+              "corner_radius": {
+                "largest": 8.100532531738281,
+                "mean": 2.131160259246826
+              },
+              "elevation": {
+                "largest": 9.369020462036133,
+                "mean": 0.7333557605743408
+              },
+              "opacity": {
+                "largest": 0.6578248143196106,
+                "mean": 0.03981488570570946
+              },
+              "type_size": {
+                "largest": 6.279764175415039,
+                "mean": 1.2401474714279175
+              },
+              "type_weight": {
+                "largest": 334.3765869140625,
+                "mean": 78.61351776123047
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 29.36199951171875,
+                "mean": 5.743529796600342
+              },
+              "y": {
+                "largest": 14.483707427978516,
+                "mean": 4.1689677238464355
+              },
+              "width": {
+                "largest": 21.37872314453125,
+                "mean": 4.6114702224731445
+              },
+              "height": {
+                "largest": 50.783470153808594,
+                "mean": 8.302806854248047
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 235,
+              "of": 1640
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.010",
+              "position": 3,
+              "field": "height",
+              "written": 68.57402801513672,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.756931483745575,
+                "mean": 0.15848079323768616
+              },
+              "fill[1]": {
+                "largest": 0.7997025847434998,
+                "mean": 0.17618350684642792
+              },
+              "fill[2]": {
+                "largest": 0.7413414716720581,
+                "mean": 0.17134617269039154
+              },
+              "fill[3]": {
+                "largest": 0.20770800113677979,
+                "mean": 0.029479313641786575
+              },
+              "text_colour[0]": {
+                "largest": 0.7568458914756775,
+                "mean": 0.1472044438123703
+              },
+              "text_colour[1]": {
+                "largest": 0.7598103284835815,
+                "mean": 0.14818379282951355
+              },
+              "text_colour[2]": {
+                "largest": 0.8449394106864929,
+                "mean": 0.18142490088939667
+              },
+              "text_colour[3]": {
+                "largest": 0.13433080911636353,
+                "mean": 0.02010360360145569
+              },
+              "border_colour[0]": {
+                "largest": 0.528245747089386,
+                "mean": 0.15052196383476257
+              },
+              "border_colour[1]": {
+                "largest": 0.7047004103660583,
+                "mean": 0.14431513845920563
+              },
+              "border_colour[2]": {
+                "largest": 0.6020119786262512,
+                "mean": 0.13425303995609283
+              },
+              "border_colour[3]": {
+                "largest": 0.1353212594985962,
+                "mean": 0.014928331598639488
+              },
+              "border_width": {
+                "largest": 0.4674718379974365,
+                "mean": 0.0870596170425415
+              },
+              "corner_radius": {
+                "largest": 6.371753692626953,
+                "mean": 1.8098337650299072
+              },
+              "elevation": {
+                "largest": 2.0494468212127686,
+                "mean": 0.5394645929336548
+              },
+              "opacity": {
+                "largest": 0.07165169715881348,
+                "mean": 0.010231238789856434
+              },
+              "type_size": {
+                "largest": 1.9373779296875,
+                "mean": 0.811225414276123
+              },
+              "type_weight": {
+                "largest": 76.2274169921875,
+                "mean": 13.059439659118652
+              }
+            }
+          }
+        },
+        "largest_box_error": 202.2744140625
+      },
+      "text": {
+        "texts": 795,
+        "drawn_unchanged": 229,
+        "scenes_judged": 23,
+        "texts_judged": 229,
+        "texts_clipped": 84,
+        "scenes_with_a_clipped_text": 23,
+        "clipped_by_code": {
+          "text_covered": 38,
+          "text_overflows": 53,
+          "text_too_tall": 31
+        },
+        "texts_past_their_box": 56,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 55,
+        "furthest_past_its_box": 142.1516517619043,
+        "furthest_past_its_box_at": "revise-and-undo-0.015"
+      },
+      "hit_targets": {
+        "scenes_judged": 23,
+        "controls": 178,
+        "controls_agreeing": 170,
+        "other_elements": 83,
+        "other_elements_agreeing": 67,
+        "scenes_with_a_disagreement": 21
+      },
+      "alignment": {
+        "scenes_judged": 23,
+        "sets": 147,
+        "mean": 24.11122765835552,
+        "largest": 107.7043342590332,
+        "largest_at": "revise-and-undo-0.016"
+      },
+      "repetition": {
+        "scenes_judged": 23,
+        "size": {
+          "sets": 12,
+          "mean": 37.36592450800041,
+          "largest": 57.35817193984985,
+          "largest_at": "rename-and-reorder-0.012"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 23,
+        "median": 0.04073920799419284,
+        "mean": 0.0462201705161968,
+        "p90": 0.07304987497627735,
+        "max": 0.0871257921680808,
+        "refused": {
+          "frames": 58,
+          "median": 0.001137603772804141,
+          "mean": 0.002712048036206899,
+          "p90": 0.007701832801103592,
+          "max": 0.026991624850779772
+        }
+      }
+    },
+    {
+      "dimension": "layout family",
+      "value": "top-bar-list-left",
+      "records": 82,
+      "validity": {
+        "asked": 82,
+        "valid": 23,
+        "valid_as_written": 0,
+        "invalid": 59,
+        "invalid_by_code": {
+          "out_of_range": 59
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 82,
+        "values_projected": 5978,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 566,
+            "largest": 80.55460631847382,
+            "by_more_than_one_hundredth": 566
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 1091,
+            "largest": 7.271305561065674,
+            "by_more_than_one_hundredth": 990
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 4321,
+            "largest": 0.38669443130493164,
+            "by_more_than_one_hundredth": 1475
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 23,
+        "mean": 12.62889974921128,
+        "median": 12.384117772108844,
+        "largest": 17.116646825396824,
+        "largest_at": "rename-and-reorder-0.014",
+        "share_of_pixels_over": 0.37121105688652273,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 82,
+        "structure_loss": 0.22358132898807526,
+        "terms": {
+          "bound_box": 0.015559345483779907,
+          "bound_style": 0.09843018651008606,
+          "bound_parent": 0.003997493535280228,
+          "slot_presence": 0.0018678768537938595,
+          "slot_type": 0.0035324562340974808,
+          "slot_parent": 0.002925857901573181,
+          "slot_box": 0.007858975790441036,
+          "slot_style": 0.08940914273262024
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 888,
+            "of": 888
+          },
+          "slot_presence": {
+            "right": 1312,
+            "of": 1312
+          },
+          "slot_type": {
+            "right": 410,
+            "of": 410
+          },
+          "slot_parent": {
+            "right": 410,
+            "of": 410
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 201.35699462890625,
+                "mean": 18.271530151367188
+              },
+              "y": {
+                "largest": 87.5545883178711,
+                "mean": 8.890694618225098
+              },
+              "width": {
+                "largest": 202.2744140625,
+                "mean": 17.177759170532227
+              },
+              "height": {
+                "largest": 190.3919677734375,
+                "mean": 7.519578456878662
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 352,
+              "of": 3552
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.014",
+              "position": 10,
+              "field": "width",
+              "written": 517.7255859375,
+              "true": 720.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9631003737449646,
+                "mean": 0.15073968470096588
+              },
+              "fill[1]": {
+                "largest": 1.0013964176177979,
+                "mean": 0.1381450742483139
+              },
+              "fill[2]": {
+                "largest": 1.1564292907714844,
+                "mean": 0.14588360488414764
+              },
+              "fill[3]": {
+                "largest": 1.008671522140503,
+                "mean": 0.08988340944051743
+              },
+              "text_colour[0]": {
+                "largest": 1.0581508874893188,
+                "mean": 0.16840024292469025
+              },
+              "text_colour[1]": {
+                "largest": 0.9786214828491211,
+                "mean": 0.16796046495437622
+              },
+              "text_colour[2]": {
+                "largest": 0.9959505796432495,
+                "mean": 0.17788252234458923
+              },
+              "text_colour[3]": {
+                "largest": 0.31620609760284424,
+                "mean": 0.024114537984132767
+              },
+              "border_colour[0]": {
+                "largest": 0.6179749965667725,
+                "mean": 0.14325016736984253
+              },
+              "border_colour[1]": {
+                "largest": 0.7896322011947632,
+                "mean": 0.13400961458683014
+              },
+              "border_colour[2]": {
+                "largest": 0.7727170586585999,
+                "mean": 0.1332808881998062
+              },
+              "border_colour[3]": {
+                "largest": 0.3518560528755188,
+                "mean": 0.03131568804383278
+              },
+              "border_width": {
+                "largest": 1.7833805084228516,
+                "mean": 0.1614251285791397
+              },
+              "corner_radius": {
+                "largest": 8.100532531738281,
+                "mean": 2.131160259246826
+              },
+              "elevation": {
+                "largest": 9.369020462036133,
+                "mean": 0.7333557605743408
+              },
+              "opacity": {
+                "largest": 0.6578248143196106,
+                "mean": 0.03981488570570946
+              },
+              "type_size": {
+                "largest": 6.279764175415039,
+                "mean": 1.2401474714279175
+              },
+              "type_weight": {
+                "largest": 334.3765869140625,
+                "mean": 78.61351776123047
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 29.36199951171875,
+                "mean": 5.743529796600342
+              },
+              "y": {
+                "largest": 14.483707427978516,
+                "mean": 4.1689677238464355
+              },
+              "width": {
+                "largest": 21.37872314453125,
+                "mean": 4.6114702224731445
+              },
+              "height": {
+                "largest": 50.783470153808594,
+                "mean": 8.302806854248047
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 235,
+              "of": 1640
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.010",
+              "position": 3,
+              "field": "height",
+              "written": 68.57402801513672,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.756931483745575,
+                "mean": 0.15848079323768616
+              },
+              "fill[1]": {
+                "largest": 0.7997025847434998,
+                "mean": 0.17618350684642792
+              },
+              "fill[2]": {
+                "largest": 0.7413414716720581,
+                "mean": 0.17134617269039154
+              },
+              "fill[3]": {
+                "largest": 0.20770800113677979,
+                "mean": 0.029479313641786575
+              },
+              "text_colour[0]": {
+                "largest": 0.7568458914756775,
+                "mean": 0.1472044438123703
+              },
+              "text_colour[1]": {
+                "largest": 0.7598103284835815,
+                "mean": 0.14818379282951355
+              },
+              "text_colour[2]": {
+                "largest": 0.8449394106864929,
+                "mean": 0.18142490088939667
+              },
+              "text_colour[3]": {
+                "largest": 0.13433080911636353,
+                "mean": 0.02010360360145569
+              },
+              "border_colour[0]": {
+                "largest": 0.528245747089386,
+                "mean": 0.15052196383476257
+              },
+              "border_colour[1]": {
+                "largest": 0.7047004103660583,
+                "mean": 0.14431513845920563
+              },
+              "border_colour[2]": {
+                "largest": 0.6020119786262512,
+                "mean": 0.13425303995609283
+              },
+              "border_colour[3]": {
+                "largest": 0.1353212594985962,
+                "mean": 0.014928331598639488
+              },
+              "border_width": {
+                "largest": 0.4674718379974365,
+                "mean": 0.0870596170425415
+              },
+              "corner_radius": {
+                "largest": 6.371753692626953,
+                "mean": 1.8098337650299072
+              },
+              "elevation": {
+                "largest": 2.0494468212127686,
+                "mean": 0.5394645929336548
+              },
+              "opacity": {
+                "largest": 0.07165169715881348,
+                "mean": 0.010231238789856434
+              },
+              "type_size": {
+                "largest": 1.9373779296875,
+                "mean": 0.811225414276123
+              },
+              "type_weight": {
+                "largest": 76.2274169921875,
+                "mean": 13.059439659118652
+              }
+            }
+          }
+        },
+        "largest_box_error": 202.2744140625
+      },
+      "text": {
+        "texts": 795,
+        "drawn_unchanged": 229,
+        "scenes_judged": 23,
+        "texts_judged": 229,
+        "texts_clipped": 84,
+        "scenes_with_a_clipped_text": 23,
+        "clipped_by_code": {
+          "text_covered": 38,
+          "text_overflows": 53,
+          "text_too_tall": 31
+        },
+        "texts_past_their_box": 56,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 55,
+        "furthest_past_its_box": 142.1516517619043,
+        "furthest_past_its_box_at": "revise-and-undo-0.015"
+      },
+      "hit_targets": {
+        "scenes_judged": 23,
+        "controls": 178,
+        "controls_agreeing": 170,
+        "other_elements": 83,
+        "other_elements_agreeing": 67,
+        "scenes_with_a_disagreement": 21
+      },
+      "alignment": {
+        "scenes_judged": 23,
+        "sets": 147,
+        "mean": 24.11122765835552,
+        "largest": 107.7043342590332,
+        "largest_at": "revise-and-undo-0.016"
+      },
+      "repetition": {
+        "scenes_judged": 23,
+        "size": {
+          "sets": 12,
+          "mean": 37.36592450800041,
+          "largest": 57.35817193984985,
+          "largest_at": "rename-and-reorder-0.012"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 23,
+        "median": 0.04073920799419284,
+        "mean": 0.0462201705161968,
+        "p90": 0.07304987497627735,
+        "max": 0.0871257921680808,
+        "refused": {
+          "frames": 58,
+          "median": 0.001137603772804141,
+          "mean": 0.002712048036206899,
+          "p90": 0.007701832801103592,
+          "max": 0.026991624850779772
+        }
+      }
+    },
+    {
+      "dimension": "visual preset",
+      "value": "calm-blue",
+      "records": 22,
+      "validity": {
+        "asked": 22,
+        "valid": 8,
+        "valid_as_written": 0,
+        "invalid": 14,
+        "invalid_by_code": {
+          "out_of_range": 14
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 22,
+        "values_projected": 1639,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 149,
+            "largest": 15.760755836963654,
+            "by_more_than_one_hundredth": 149
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 289,
+            "largest": 4.9051408767700195,
+            "by_more_than_one_hundredth": 247
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 1201,
+            "largest": 0.3162062168121338,
+            "by_more_than_one_hundredth": 336
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 8,
+        "mean": 11.70071486146542,
+        "median": 11.879784580498868,
+        "largest": 13.07141829648526,
+        "largest_at": "revise-and-undo-0.021",
+        "share_of_pixels_over": 0.3523074333900227,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 22,
+        "structure_loss": 0.1363295465707779,
+        "terms": {
+          "bound_box": 0.01418587937951088,
+          "bound_style": 0.06892148405313492,
+          "bound_parent": 0.0037394193932414055,
+          "slot_presence": 0.0017587699694558978,
+          "slot_type": 0.003612196072936058,
+          "slot_parent": 0.002827721880748868,
+          "slot_box": 0.004837868269532919,
+          "slot_style": 0.03644620627164841
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 240,
+            "of": 240
+          },
+          "slot_presence": {
+            "right": 352,
+            "of": 352
+          },
+          "slot_type": {
+            "right": 110,
+            "of": 110
+          },
+          "slot_parent": {
+            "right": 110,
+            "of": 110
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 201.35699462890625,
+                "mean": 12.32791805267334
+              },
+              "y": {
+                "largest": 69.37659454345703,
+                "mean": 7.327579975128174
+              },
+              "width": {
+                "largest": 202.2744140625,
+                "mean": 20.381502151489258
+              },
+              "height": {
+                "largest": 190.3919677734375,
+                "mean": 10.02178955078125
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 101,
+              "of": 960
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.014",
+              "position": 10,
+              "field": "width",
+              "written": 517.7255859375,
+              "true": 720.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9440556168556213,
+                "mean": 0.10856571793556213
+              },
+              "fill[1]": {
+                "largest": 0.9965748190879822,
+                "mean": 0.08173446357250214
+              },
+              "fill[2]": {
+                "largest": 1.1531893014907837,
+                "mean": 0.10213673859834671
+              },
+              "fill[3]": {
+                "largest": 0.9941315650939941,
+                "mean": 0.13737019896507263
+              },
+              "text_colour[0]": {
+                "largest": 0.19503501057624817,
+                "mean": 0.033737294375896454
+              },
+              "text_colour[1]": {
+                "largest": 0.20468074083328247,
+                "mean": 0.032002415508031845
+              },
+              "text_colour[2]": {
+                "largest": 0.1559290587902069,
+                "mean": 0.03968450799584389
+              },
+              "text_colour[3]": {
+                "largest": 0.31620609760284424,
+                "mean": 0.028624089434742928
+              },
+              "border_colour[0]": {
+                "largest": 0.605911910533905,
+                "mean": 0.15476666390895844
+              },
+              "border_colour[1]": {
+                "largest": 0.6334761381149292,
+                "mean": 0.15055742859840393
+              },
+              "border_colour[2]": {
+                "largest": 0.4899347424507141,
+                "mean": 0.13934729993343353
+              },
+              "border_colour[3]": {
+                "largest": 0.25824689865112305,
+                "mean": 0.027950238436460495
+              },
+              "border_width": {
+                "largest": 1.6121459007263184,
+                "mean": 0.1311330944299698
+              },
+              "corner_radius": {
+                "largest": 8.007390975952148,
+                "mean": 1.800927758216858
+              },
+              "elevation": {
+                "largest": 4.9051384925842285,
+                "mean": 0.6589685678482056
+              },
+              "opacity": {
+                "largest": 0.6578248143196106,
+                "mean": 0.04486102610826492
+              },
+              "type_size": {
+                "largest": 4.1670684814453125,
+                "mean": 0.6318534016609192
+              },
+              "type_weight": {
+                "largest": 196.2642822265625,
+                "mean": 46.23995590209961
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 9.844985008239746,
+                "mean": 3.7889347076416016
+              },
+              "y": {
+                "largest": 6.256467819213867,
+                "mean": 2.628166437149048
+              },
+              "width": {
+                "largest": 13.4007568359375,
+                "mean": 4.563854217529297
+              },
+              "height": {
+                "largest": 17.519943237304688,
+                "mean": 4.864821434020996
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 73,
+              "of": 440
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.011",
+              "position": 3,
+              "field": "height",
+              "written": 105.7168197631836,
+              "true": 88.1968765258789
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.09463417530059814,
+                "mean": 0.020590946078300476
+              },
+              "fill[1]": {
+                "largest": 0.35221949219703674,
+                "mean": 0.08378225564956665
+              },
+              "fill[2]": {
+                "largest": 0.2828752398490906,
+                "mean": 0.08120886981487274
+              },
+              "fill[3]": {
+                "largest": 0.01941227912902832,
+                "mean": 0.004769597202539444
+              },
+              "text_colour[0]": {
+                "largest": 0.03495537489652634,
+                "mean": 0.009829220362007618
+              },
+              "text_colour[1]": {
+                "largest": 0.03483199328184128,
+                "mean": 0.009342689998447895
+              },
+              "text_colour[2]": {
+                "largest": 0.02065136283636093,
+                "mean": 0.0055811479687690735
+              },
+              "text_colour[3]": {
+                "largest": 0.042623043060302734,
+                "mean": 0.010933715850114822
+              },
+              "border_colour[0]": {
+                "largest": 0.506406307220459,
+                "mean": 0.1782744973897934
+              },
+              "border_colour[1]": {
+                "largest": 0.11591708660125732,
+                "mean": 0.03273211047053337
+              },
+              "border_colour[2]": {
+                "largest": 0.3171727657318115,
+                "mean": 0.10372994095087051
+              },
+              "border_colour[3]": {
+                "largest": 0.03495907410979271,
+                "mean": 0.004487938713282347
+              },
+              "border_width": {
+                "largest": 0.13585993647575378,
+                "mean": 0.03726285696029663
+              },
+              "corner_radius": {
+                "largest": 6.371753692626953,
+                "mean": 2.275149345397949
+              },
+              "elevation": {
+                "largest": 1.097123622894287,
+                "mean": 0.3952004313468933
+              },
+              "opacity": {
+                "largest": 0.015823006629943848,
+                "mean": 0.004624177236109972
+              },
+              "type_size": {
+                "largest": 0.9563255310058594,
+                "mean": 0.3666052520275116
+              },
+              "type_weight": {
+                "largest": 20.59222412109375,
+                "mean": 6.581944465637207
+              }
+            }
+          }
+        },
+        "largest_box_error": 202.2744140625
+      },
+      "text": {
+        "texts": 215,
+        "drawn_unchanged": 78,
+        "scenes_judged": 8,
+        "texts_judged": 78,
+        "texts_clipped": 35,
+        "scenes_with_a_clipped_text": 8,
+        "clipped_by_code": {
+          "text_covered": 17,
+          "text_overflows": 21,
+          "text_too_tall": 10
+        },
+        "texts_past_their_box": 21,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 21,
+        "furthest_past_its_box": 142.1516517619043,
+        "furthest_past_its_box_at": "revise-and-undo-0.015"
+      },
+      "hit_targets": {
+        "scenes_judged": 8,
+        "controls": 58,
+        "controls_agreeing": 55,
+        "other_elements": 28,
+        "other_elements_agreeing": 22,
+        "scenes_with_a_disagreement": 6
+      },
+      "alignment": {
+        "scenes_judged": 8,
+        "sets": 39,
+        "mean": 32.505631828441835,
+        "largest": 107.7043342590332,
+        "largest_at": "revise-and-undo-0.016"
+      },
+      "repetition": {
+        "scenes_judged": 8,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 8,
+        "median": 0.05521762487478554,
+        "mean": 0.06032820843392983,
+        "p90": 0.0871257921680808,
+        "max": 0.0871257921680808,
+        "refused": {
+          "frames": 14,
+          "median": 0.0012307704892009497,
+          "mean": 0.002047074359974691,
+          "p90": 0.0033009168691933155,
+          "max": 0.009291124995797873
+        }
+      }
+    },
+    {
+      "dimension": "visual preset",
+      "value": "dense-ink",
+      "records": 25,
+      "validity": {
+        "asked": 25,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 25,
+        "invalid_by_code": {
+          "out_of_range": 25
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 25,
+        "values_projected": 1955,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 205,
+            "largest": 80.55460631847382,
+            "by_more_than_one_hundredth": 205
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 383,
+            "largest": 7.271305561065674,
+            "by_more_than_one_hundredth": 355
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 1367,
+            "largest": 0.38669443130493164,
+            "by_more_than_one_hundredth": 471
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": {
+        "records": 25,
+        "structure_loss": 0.17026306688785553,
+        "terms": {
+          "bound_box": 0.01502416841685772,
+          "bound_style": 0.06573300808668137,
+          "bound_parent": 0.0038738162256777287,
+          "slot_presence": 0.001826462452299893,
+          "slot_type": 0.003943474497646093,
+          "slot_parent": 0.0028080211486667395,
+          "slot_box": 0.007120094262063503,
+          "slot_style": 0.06993401795625687
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 259,
+            "of": 259
+          },
+          "slot_presence": {
+            "right": 400,
+            "of": 400
+          },
+          "slot_type": {
+            "right": 125,
+            "of": 125
+          },
+          "slot_parent": {
+            "right": 125,
+            "of": 125
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 152.48577880859375,
+                "mean": 18.17176055908203
+              },
+              "y": {
+                "largest": 87.5545883178711,
+                "mean": 8.015077590942383
+              },
+              "width": {
+                "largest": 107.25187683105469,
+                "mean": 13.45527458190918
+              },
+              "height": {
+                "largest": 109.49111938476562,
+                "mean": 6.646915912628174
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 118,
+              "of": 1036
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.003",
+              "position": 9,
+              "field": "x",
+              "written": 640.8923950195312,
+              "true": 793.378173828125
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9631003737449646,
+                "mean": 0.049176473170518875
+              },
+              "fill[1]": {
+                "largest": 1.0013964176177979,
+                "mean": 0.05706439167261124
+              },
+              "fill[2]": {
+                "largest": 1.1564292907714844,
+                "mean": 0.05071483924984932
+              },
+              "fill[3]": {
+                "largest": 0.9991019368171692,
+                "mean": 0.04769575595855713
+              },
+              "text_colour[0]": {
+                "largest": 0.22419479489326477,
+                "mean": 0.04582251235842705
+              },
+              "text_colour[1]": {
+                "largest": 0.1752975434064865,
+                "mean": 0.05580037087202072
+              },
+              "text_colour[2]": {
+                "largest": 0.17150211334228516,
+                "mean": 0.05860687419772148
+              },
+              "text_colour[3]": {
+                "largest": 0.24652743339538574,
+                "mean": 0.015890730544924736
+              },
+              "border_colour[0]": {
+                "largest": 0.6025609970092773,
+                "mean": 0.14132528007030487
+              },
+              "border_colour[1]": {
+                "largest": 0.7896322011947632,
+                "mean": 0.13632936775684357
+              },
+              "border_colour[2]": {
+                "largest": 0.7727170586585999,
+                "mean": 0.18199127912521362
+              },
+              "border_colour[3]": {
+                "largest": 0.20600593090057373,
+                "mean": 0.01783650368452072
+              },
+              "border_width": {
+                "largest": 1.7833805084228516,
+                "mean": 0.2203877866268158
+              },
+              "corner_radius": {
+                "largest": 8.100532531738281,
+                "mean": 2.3594460487365723
+              },
+              "elevation": {
+                "largest": 7.606073379516602,
+                "mean": 0.7281516790390015
+              },
+              "opacity": {
+                "largest": 0.4008502662181854,
+                "mean": 0.03275005519390106
+              },
+              "type_size": {
+                "largest": 6.279764175415039,
+                "mean": 1.9016319513320923
+              },
+              "type_weight": {
+                "largest": 252.59674072265625,
+                "mean": 108.72769927978516
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 19.301544189453125,
+                "mean": 5.132712364196777
+              },
+              "y": {
+                "largest": 8.551673889160156,
+                "mean": 3.023181438446045
+              },
+              "width": {
+                "largest": 13.267333984375,
+                "mean": 3.742064952850342
+              },
+              "height": {
+                "largest": 50.783470153808594,
+                "mean": 7.364160060882568
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 88,
+              "of": 500
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.010",
+              "position": 3,
+              "field": "height",
+              "written": 68.57402801513672,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.6725175380706787,
+                "mean": 0.13579149544239044
+              },
+              "fill[1]": {
+                "largest": 0.4223180115222931,
+                "mean": 0.09016893059015274
+              },
+              "fill[2]": {
+                "largest": 0.5288083553314209,
+                "mean": 0.11241193860769272
+              },
+              "fill[3]": {
+                "largest": 0.04998600482940674,
+                "mean": 0.011418535374104977
+              },
+              "text_colour[0]": {
+                "largest": 0.06676062941551208,
+                "mean": 0.02524980716407299
+              },
+              "text_colour[1]": {
+                "largest": 0.07915952801704407,
+                "mean": 0.03795480728149414
+              },
+              "text_colour[2]": {
+                "largest": 0.11399263143539429,
+                "mean": 0.0739237517118454
+              },
+              "text_colour[3]": {
+                "largest": 0.025685906410217285,
+                "mean": 0.007454348728060722
+              },
+              "border_colour[0]": {
+                "largest": 0.4169652462005615,
+                "mean": 0.1341591775417328
+              },
+              "border_colour[1]": {
+                "largest": 0.6695408821105957,
+                "mean": 0.26060301065444946
+              },
+              "border_colour[2]": {
+                "largest": 0.6020119786262512,
+                "mean": 0.2170638144016266
+              },
+              "border_colour[3]": {
+                "largest": 0.02894485369324684,
+                "mean": 0.008847192861139774
+              },
+              "border_width": {
+                "largest": 0.4674718379974365,
+                "mean": 0.17286202311515808
+              },
+              "corner_radius": {
+                "largest": 6.129608154296875,
+                "mean": 2.1731786727905273
+              },
+              "elevation": {
+                "largest": 1.0842857360839844,
+                "mean": 0.25108376145362854
+              },
+              "opacity": {
+                "largest": 0.026803255081176758,
+                "mean": 0.006654974538832903
+              },
+              "type_size": {
+                "largest": 1.766702651977539,
+                "mean": 1.0520780086517334
+              },
+              "type_weight": {
+                "largest": 25.255035400390625,
+                "mean": 6.867288112640381
+              }
+            }
+          }
+        },
+        "largest_box_error": 152.48577880859375
+      },
+      "text": {
+        "texts": 239,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 25,
+          "median": 0.001068874727934599,
+          "mean": 0.002426926624029875,
+          "p90": 0.007628499995917082,
+          "max": 0.013586957938969135
+        }
+      }
+    },
+    {
+      "dimension": "visual preset",
+      "value": "night-teal",
+      "records": 16,
+      "validity": {
+        "asked": 16,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 16,
+        "invalid_by_code": {
+          "out_of_range": 16
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 16,
+        "values_projected": 1036,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 107,
+            "largest": 22.460246086120605,
+            "by_more_than_one_hundredth": 107
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 148,
+            "largest": 4.839725494384766,
+            "by_more_than_one_hundredth": 136
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 781,
+            "largest": 0.308243989944458,
+            "by_more_than_one_hundredth": 384
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": {
+        "records": 16,
+        "structure_loss": 0.5249738693237305,
+        "terms": {
+          "bound_box": 0.018063247203826904,
+          "bound_style": 0.2265317589044571,
+          "bound_parent": 0.00424245186150074,
+          "slot_presence": 0.0022074480075389147,
+          "slot_type": 0.002811421174556017,
+          "slot_parent": 0.0033528178464621305,
+          "slot_box": 0.01034516654908657,
+          "slot_style": 0.25741952657699585
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 175,
+            "of": 175
+          },
+          "slot_presence": {
+            "right": 256,
+            "of": 256
+          },
+          "slot_type": {
+            "right": 80,
+            "of": 80
+          },
+          "slot_parent": {
+            "right": 80,
+            "of": 80
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 100.0906982421875,
+                "mean": 20.359825134277344
+              },
+              "y": {
+                "largest": 81.61487579345703,
+                "mean": 9.210454940795898
+              },
+              "width": {
+                "largest": 140.4112548828125,
+                "mean": 20.326541900634766
+              },
+              "height": {
+                "largest": 91.27752685546875,
+                "mean": 6.920077323913574
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 77,
+              "of": 700
+            },
+            "largest_box_error_at": {
+              "record": "first-documents-0.011",
+              "position": 11,
+              "field": "width",
+              "written": 415.5887451171875,
+              "true": 556.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.926306426525116,
+                "mean": 0.40340012311935425
+              },
+              "fill[1]": {
+                "largest": 0.9174813032150269,
+                "mean": 0.4203217923641205
+              },
+              "fill[2]": {
+                "largest": 0.8697125911712646,
+                "mean": 0.36766520142555237
+              },
+              "fill[3]": {
+                "largest": 1.0051140785217285,
+                "mean": 0.09049370139837265
+              },
+              "text_colour[0]": {
+                "largest": 1.0581508874893188,
+                "mean": 0.6856999397277832
+              },
+              "text_colour[1]": {
+                "largest": 0.9786214828491211,
+                "mean": 0.6921275854110718
+              },
+              "text_colour[2]": {
+                "largest": 0.9959505796432495,
+                "mean": 0.7262194752693176
+              },
+              "text_colour[3]": {
+                "largest": 0.2775639295578003,
+                "mean": 0.029039587825536728
+              },
+              "border_colour[0]": {
+                "largest": 0.4412173926830292,
+                "mean": 0.1140461266040802
+              },
+              "border_colour[1]": {
+                "largest": 0.35273149609565735,
+                "mean": 0.08653870224952698
+              },
+              "border_colour[2]": {
+                "largest": 0.42154282331466675,
+                "mean": 0.09854508191347122
+              },
+              "border_colour[3]": {
+                "largest": 0.3360742926597595,
+                "mean": 0.041880253702402115
+              },
+              "border_width": {
+                "largest": 1.321631669998169,
+                "mean": 0.17097926139831543
+              },
+              "corner_radius": {
+                "largest": 8.008357048034668,
+                "mean": 3.7160916328430176
+              },
+              "elevation": {
+                "largest": 9.369020462036133,
+                "mean": 0.8933258652687073
+              },
+              "opacity": {
+                "largest": 0.5921792387962341,
+                "mean": 0.0473216250538826
+              },
+              "type_size": {
+                "largest": 3.9173240661621094,
+                "mean": 1.0568655729293823
+              },
+              "type_weight": {
+                "largest": 277.68780517578125,
+                "mean": 75.82908630371094
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 24.4832763671875,
+                "mean": 7.7425408363342285
+              },
+              "y": {
+                "largest": 11.141120910644531,
+                "mean": 4.831521987915039
+              },
+              "width": {
+                "largest": 15.23028564453125,
+                "mean": 4.63535737991333
+              },
+              "height": {
+                "largest": 30.020660400390625,
+                "mean": 10.551470756530762
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 34,
+              "of": 320
+            },
+            "largest_box_error_at": {
+              "record": "first-documents-0.001",
+              "position": 3,
+              "field": "height",
+              "written": 101.94550323486328,
+              "true": 71.92484283447266
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.756931483745575,
+                "mean": 0.5267513990402222
+              },
+              "fill[1]": {
+                "largest": 0.7997025847434998,
+                "mean": 0.5620043873786926
+              },
+              "fill[2]": {
+                "largest": 0.7413414716720581,
+                "mean": 0.5409864187240601
+              },
+              "fill[3]": {
+                "largest": 0.20770800113677979,
+                "mean": 0.1184600368142128
+              },
+              "text_colour[0]": {
+                "largest": 0.7568458914756775,
+                "mean": 0.6408544182777405
+              },
+              "text_colour[1]": {
+                "largest": 0.7598103284835815,
+                "mean": 0.6517251133918762
+              },
+              "text_colour[2]": {
+                "largest": 0.8449394106864929,
+                "mean": 0.7984786033630371
+              },
+              "text_colour[3]": {
+                "largest": 0.13433080911636353,
+                "mean": 0.06801372766494751
+              },
+              "border_colour[0]": {
+                "largest": 0.26079803705215454,
+                "mean": 0.09472963213920593
+              },
+              "border_colour[1]": {
+                "largest": 0.7047004103660583,
+                "mean": 0.2569429278373718
+              },
+              "border_colour[2]": {
+                "largest": 0.4037209451198578,
+                "mean": 0.14045450091362
+              },
+              "border_colour[3]": {
+                "largest": 0.1353212594985962,
+                "mean": 0.048493556678295135
+              },
+              "border_width": {
+                "largest": 0.18297427892684937,
+                "mean": 0.05535506457090378
+              },
+              "corner_radius": {
+                "largest": 3.911090850830078,
+                "mean": 2.3870062828063965
+              },
+              "elevation": {
+                "largest": 1.3896970748901367,
+                "mean": 0.9343112707138062
+              },
+              "opacity": {
+                "largest": 0.07165169715881348,
+                "mean": 0.025282546877861023
+              },
+              "type_size": {
+                "largest": 0.6755409240722656,
+                "mean": 0.28324776887893677
+              },
+              "type_weight": {
+                "largest": 76.2274169921875,
+                "mean": 40.8118782043457
+              }
+            }
+          }
+        },
+        "largest_box_error": 140.4112548828125
+      },
+      "text": {
+        "texts": 156,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 15,
+          "median": 0.0012436248362064362,
+          "mean": 0.004241016476104657,
+          "p90": 0.008772041648626328,
+          "max": 0.026991624850779772
+        }
+      }
+    },
+    {
+      "dimension": "visual preset",
+      "value": "warm-paper",
+      "records": 19,
+      "validity": {
+        "asked": 19,
+        "valid": 15,
+        "valid_as_written": 0,
+        "invalid": 4,
+        "invalid_by_code": {
+          "out_of_range": 4
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 19,
+        "values_projected": 1348,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 105,
+            "largest": 32.22296714782715,
+            "by_more_than_one_hundredth": 105
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 271,
+            "largest": 4.964328289031982,
+            "by_more_than_one_hundredth": 252
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 972,
+            "largest": 0.3034793436527252,
+            "by_more_than_one_hundredth": 284
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 15,
+        "mean": 13.123931689342404,
+        "median": 13.229112457482993,
+        "largest": 17.116646825396824,
+        "largest_at": "rename-and-reorder-0.014",
+        "share_of_pixels_over": 0.3812929894179894,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 19,
+        "structure_loss": 0.13949419558048248,
+        "terms": {
+          "bound_box": 0.015699811279773712,
+          "bound_style": 0.06634080410003662,
+          "bound_parent": 0.004236291162669659,
+          "slot_presence": 0.001762749277986586,
+          "slot_type": 0.003506499109789729,
+          "slot_parent": 0.002834991319105029,
+          "slot_box": 0.010235678404569626,
+          "slot_style": 0.03487737476825714
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 214,
+            "of": 214
+          },
+          "slot_presence": {
+            "right": 304,
+            "of": 304
+          },
+          "slot_type": {
+            "right": 95,
+            "of": 95
+          },
+          "slot_parent": {
+            "right": 95,
+            "of": 95
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 177.16546630859375,
+                "mean": 23.350297927856445
+              },
+              "y": {
+                "largest": 69.44317626953125,
+                "mean": 11.441974639892578
+              },
+              "width": {
+                "largest": 185.62319946289062,
+                "mean": 15.515084266662598
+              },
+              "height": {
+                "largest": 105.67828369140625,
+                "mean": 6.259773254394531
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 56,
+              "of": 856
+            },
+            "largest_box_error_at": {
+              "record": "rename-and-reorder-0.011",
+              "position": 9,
+              "field": "width",
+              "written": 490.3768005371094,
+              "true": 676.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9474494457244873,
+                "mean": 0.11434271931648254
+              },
+              "fill[1]": {
+                "largest": 0.9641730785369873,
+                "mean": 0.06878767907619476
+              },
+              "fill[2]": {
+                "largest": 1.0339692831039429,
+                "mean": 0.12876300513744354
+              },
+              "fill[3]": {
+                "largest": 1.008671522140503,
+                "mean": 0.08718700706958771
+              },
+              "text_colour[0]": {
+                "largest": 0.1250108778476715,
+                "mean": 0.04475220665335655
+              },
+              "text_colour[1]": {
+                "largest": 0.20927715301513672,
+                "mean": 0.027540622279047966
+              },
+              "text_colour[2]": {
+                "largest": 0.14149761199951172,
+                "mean": 0.028821513056755066
+              },
+              "text_colour[3]": {
+                "largest": 0.1700345277786255,
+                "mean": 0.024982711300253868
+              },
+              "border_colour[0]": {
+                "largest": 0.6179749965667725,
+                "mean": 0.15654587745666504
+              },
+              "border_colour[1]": {
+                "largest": 0.6116338968276978,
+                "mean": 0.15146349370479584
+              },
+              "border_colour[2]": {
+                "largest": 0.39878004789352417,
+                "mean": 0.09592968225479126
+              },
+              "border_colour[3]": {
+                "largest": 0.3518560528755188,
+                "mean": 0.04276436194777489
+              },
+              "border_width": {
+                "largest": 1.307845115661621,
+                "mean": 0.11622325330972672
+              },
+              "corner_radius": {
+                "largest": 4.599167823791504,
+                "mean": 0.9291362166404724
+              },
+              "elevation": {
+                "largest": 4.9679484367370605,
+                "mean": 0.6922624707221985
+              },
+              "opacity": {
+                "largest": 0.31933826208114624,
+                "mean": 0.036567386239767075
+              },
+              "type_size": {
+                "largest": 4.111152648925781,
+                "mean": 1.271644949913025
+              },
+              "type_weight": {
+                "largest": 334.3765869140625,
+                "mean": 80.75067901611328
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 29.36199951171875,
+                "mean": 7.127074718475342
+              },
+              "y": {
+                "largest": 14.483707427978516,
+                "mean": 6.902728080749512
+              },
+              "width": {
+                "largest": 21.37872314453125,
+                "mean": 5.7904438972473145
+              },
+              "height": {
+                "largest": 46.66133117675781,
+                "mean": 11.625080108642578
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 40,
+              "of": 380
+            },
+            "largest_box_error_at": {
+              "record": "rename-and-reorder-0.007",
+              "position": 3,
+              "field": "height",
+              "written": 103.95523071289062,
+              "true": 150.61656188964844
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.11947941780090332,
+                "mean": 0.03787443786859512
+              },
+              "fill[1]": {
+                "largest": 0.32535457611083984,
+                "mean": 0.07144969701766968
+              },
+              "fill[2]": {
+                "largest": 0.167181134223938,
+                "mean": 0.04198475182056427
+              },
+              "fill[3]": {
+                "largest": 0.027285993099212646,
+                "mean": 0.006923610810190439
+              },
+              "text_colour[0]": {
+                "largest": 0.0737585574388504,
+                "mean": 0.051031894981861115
+              },
+              "text_colour[1]": {
+                "largest": 0.06976348906755447,
+                "mean": 0.02995053306221962
+              },
+              "text_colour[2]": {
+                "largest": 0.02148209512233734,
+                "mean": 0.006858224514871836
+              },
+              "text_colour[3]": {
+                "largest": 0.019119858741760254,
+                "mean": 0.00701975217089057
+              },
+              "border_colour[0]": {
+                "largest": 0.528245747089386,
+                "mean": 0.18690045177936554
+              },
+              "border_colour[1]": {
+                "largest": 0.10238540172576904,
+                "mean": 0.025661764666438103
+              },
+              "border_colour[2]": {
+                "largest": 0.1919029951095581,
+                "mean": 0.05541173368692398
+              },
+              "border_colour[3]": {
+                "largest": 0.03050391376018524,
+                "mean": 0.006753253750503063
+              },
+              "border_width": {
+                "largest": 0.1840231716632843,
+                "mean": 0.05851968377828598
+              },
+              "corner_radius": {
+                "largest": 1.3181133270263672,
+                "mean": 0.30692175030708313
+              },
+              "elevation": {
+                "largest": 2.0494468212127686,
+                "mean": 0.7534531950950623
+              },
+              "opacity": {
+                "largest": 0.023476123809814453,
+                "mean": 0.008754454553127289
+              },
+              "type_size": {
+                "largest": 1.9373779296875,
+                "mean": 1.4537501335144043
+              },
+              "type_weight": {
+                "largest": 16.169189453125,
+                "mean": 5.336790561676025
+              }
+            }
+          }
+        },
+        "largest_box_error": 185.62319946289062
+      },
+      "text": {
+        "texts": 185,
+        "drawn_unchanged": 151,
+        "scenes_judged": 15,
+        "texts_judged": 151,
+        "texts_clipped": 49,
+        "scenes_with_a_clipped_text": 15,
+        "clipped_by_code": {
+          "text_covered": 21,
+          "text_overflows": 32,
+          "text_too_tall": 21
+        },
+        "texts_past_their_box": 35,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 34,
+        "furthest_past_its_box": 49.561483934521675,
+        "furthest_past_its_box_at": "rename-and-reorder-0.007"
+      },
+      "hit_targets": {
+        "scenes_judged": 15,
+        "controls": 120,
+        "controls_agreeing": 115,
+        "other_elements": 55,
+        "other_elements_agreeing": 45,
+        "scenes_with_a_disagreement": 15
+      },
+      "alignment": {
+        "scenes_judged": 15,
+        "sets": 108,
+        "mean": 21.079915041379905,
+        "largest": 71.37229442596436,
+        "largest_at": "rename-and-reorder-0.012"
+      },
+      "repetition": {
+        "scenes_judged": 15,
+        "size": {
+          "sets": 12,
+          "mean": 37.36592450800041,
+          "largest": 57.35817193984985,
+          "largest_at": "rename-and-reorder-0.012"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 15,
+        "median": 0.03763070795685053,
+        "mean": 0.03869588362673918,
+        "p90": 0.04569529229775071,
+        "max": 0.050584417302161455,
+        "refused": {
+          "frames": 4,
+          "median": 0.001064708223566413,
+          "mean": 0.001087833079509437,
+          "p90": 0.001246666070073843,
+          "max": 0.001246666070073843
+        }
+      }
+    },
+    {
+      "dimension": "density",
+      "value": "preset",
+      "records": 82,
+      "validity": {
+        "asked": 82,
+        "valid": 23,
+        "valid_as_written": 0,
+        "invalid": 59,
+        "invalid_by_code": {
+          "out_of_range": 59
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 82,
+        "values_projected": 5978,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 566,
+            "largest": 80.55460631847382,
+            "by_more_than_one_hundredth": 566
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 1091,
+            "largest": 7.271305561065674,
+            "by_more_than_one_hundredth": 990
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 4321,
+            "largest": 0.38669443130493164,
+            "by_more_than_one_hundredth": 1475
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 23,
+        "mean": 12.62889974921128,
+        "median": 12.384117772108844,
+        "largest": 17.116646825396824,
+        "largest_at": "rename-and-reorder-0.014",
+        "share_of_pixels_over": 0.37121105688652273,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 82,
+        "structure_loss": 0.22358132898807526,
+        "terms": {
+          "bound_box": 0.015559345483779907,
+          "bound_style": 0.09843018651008606,
+          "bound_parent": 0.003997493535280228,
+          "slot_presence": 0.0018678768537938595,
+          "slot_type": 0.0035324562340974808,
+          "slot_parent": 0.002925857901573181,
+          "slot_box": 0.007858975790441036,
+          "slot_style": 0.08940914273262024
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 888,
+            "of": 888
+          },
+          "slot_presence": {
+            "right": 1312,
+            "of": 1312
+          },
+          "slot_type": {
+            "right": 410,
+            "of": 410
+          },
+          "slot_parent": {
+            "right": 410,
+            "of": 410
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 201.35699462890625,
+                "mean": 18.271530151367188
+              },
+              "y": {
+                "largest": 87.5545883178711,
+                "mean": 8.890694618225098
+              },
+              "width": {
+                "largest": 202.2744140625,
+                "mean": 17.177759170532227
+              },
+              "height": {
+                "largest": 190.3919677734375,
+                "mean": 7.519578456878662
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 352,
+              "of": 3552
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.014",
+              "position": 10,
+              "field": "width",
+              "written": 517.7255859375,
+              "true": 720.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9631003737449646,
+                "mean": 0.15073968470096588
+              },
+              "fill[1]": {
+                "largest": 1.0013964176177979,
+                "mean": 0.1381450742483139
+              },
+              "fill[2]": {
+                "largest": 1.1564292907714844,
+                "mean": 0.14588360488414764
+              },
+              "fill[3]": {
+                "largest": 1.008671522140503,
+                "mean": 0.08988340944051743
+              },
+              "text_colour[0]": {
+                "largest": 1.0581508874893188,
+                "mean": 0.16840024292469025
+              },
+              "text_colour[1]": {
+                "largest": 0.9786214828491211,
+                "mean": 0.16796046495437622
+              },
+              "text_colour[2]": {
+                "largest": 0.9959505796432495,
+                "mean": 0.17788252234458923
+              },
+              "text_colour[3]": {
+                "largest": 0.31620609760284424,
+                "mean": 0.024114537984132767
+              },
+              "border_colour[0]": {
+                "largest": 0.6179749965667725,
+                "mean": 0.14325016736984253
+              },
+              "border_colour[1]": {
+                "largest": 0.7896322011947632,
+                "mean": 0.13400961458683014
+              },
+              "border_colour[2]": {
+                "largest": 0.7727170586585999,
+                "mean": 0.1332808881998062
+              },
+              "border_colour[3]": {
+                "largest": 0.3518560528755188,
+                "mean": 0.03131568804383278
+              },
+              "border_width": {
+                "largest": 1.7833805084228516,
+                "mean": 0.1614251285791397
+              },
+              "corner_radius": {
+                "largest": 8.100532531738281,
+                "mean": 2.131160259246826
+              },
+              "elevation": {
+                "largest": 9.369020462036133,
+                "mean": 0.7333557605743408
+              },
+              "opacity": {
+                "largest": 0.6578248143196106,
+                "mean": 0.03981488570570946
+              },
+              "type_size": {
+                "largest": 6.279764175415039,
+                "mean": 1.2401474714279175
+              },
+              "type_weight": {
+                "largest": 334.3765869140625,
+                "mean": 78.61351776123047
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 29.36199951171875,
+                "mean": 5.743529796600342
+              },
+              "y": {
+                "largest": 14.483707427978516,
+                "mean": 4.1689677238464355
+              },
+              "width": {
+                "largest": 21.37872314453125,
+                "mean": 4.6114702224731445
+              },
+              "height": {
+                "largest": 50.783470153808594,
+                "mean": 8.302806854248047
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 235,
+              "of": 1640
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.010",
+              "position": 3,
+              "field": "height",
+              "written": 68.57402801513672,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.756931483745575,
+                "mean": 0.15848079323768616
+              },
+              "fill[1]": {
+                "largest": 0.7997025847434998,
+                "mean": 0.17618350684642792
+              },
+              "fill[2]": {
+                "largest": 0.7413414716720581,
+                "mean": 0.17134617269039154
+              },
+              "fill[3]": {
+                "largest": 0.20770800113677979,
+                "mean": 0.029479313641786575
+              },
+              "text_colour[0]": {
+                "largest": 0.7568458914756775,
+                "mean": 0.1472044438123703
+              },
+              "text_colour[1]": {
+                "largest": 0.7598103284835815,
+                "mean": 0.14818379282951355
+              },
+              "text_colour[2]": {
+                "largest": 0.8449394106864929,
+                "mean": 0.18142490088939667
+              },
+              "text_colour[3]": {
+                "largest": 0.13433080911636353,
+                "mean": 0.02010360360145569
+              },
+              "border_colour[0]": {
+                "largest": 0.528245747089386,
+                "mean": 0.15052196383476257
+              },
+              "border_colour[1]": {
+                "largest": 0.7047004103660583,
+                "mean": 0.14431513845920563
+              },
+              "border_colour[2]": {
+                "largest": 0.6020119786262512,
+                "mean": 0.13425303995609283
+              },
+              "border_colour[3]": {
+                "largest": 0.1353212594985962,
+                "mean": 0.014928331598639488
+              },
+              "border_width": {
+                "largest": 0.4674718379974365,
+                "mean": 0.0870596170425415
+              },
+              "corner_radius": {
+                "largest": 6.371753692626953,
+                "mean": 1.8098337650299072
+              },
+              "elevation": {
+                "largest": 2.0494468212127686,
+                "mean": 0.5394645929336548
+              },
+              "opacity": {
+                "largest": 0.07165169715881348,
+                "mean": 0.010231238789856434
+              },
+              "type_size": {
+                "largest": 1.9373779296875,
+                "mean": 0.811225414276123
+              },
+              "type_weight": {
+                "largest": 76.2274169921875,
+                "mean": 13.059439659118652
+              }
+            }
+          }
+        },
+        "largest_box_error": 202.2744140625
+      },
+      "text": {
+        "texts": 795,
+        "drawn_unchanged": 229,
+        "scenes_judged": 23,
+        "texts_judged": 229,
+        "texts_clipped": 84,
+        "scenes_with_a_clipped_text": 23,
+        "clipped_by_code": {
+          "text_covered": 38,
+          "text_overflows": 53,
+          "text_too_tall": 31
+        },
+        "texts_past_their_box": 56,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 55,
+        "furthest_past_its_box": 142.1516517619043,
+        "furthest_past_its_box_at": "revise-and-undo-0.015"
+      },
+      "hit_targets": {
+        "scenes_judged": 23,
+        "controls": 178,
+        "controls_agreeing": 170,
+        "other_elements": 83,
+        "other_elements_agreeing": 67,
+        "scenes_with_a_disagreement": 21
+      },
+      "alignment": {
+        "scenes_judged": 23,
+        "sets": 147,
+        "mean": 24.11122765835552,
+        "largest": 107.7043342590332,
+        "largest_at": "revise-and-undo-0.016"
+      },
+      "repetition": {
+        "scenes_judged": 23,
+        "size": {
+          "sets": 12,
+          "mean": 37.36592450800041,
+          "largest": 57.35817193984985,
+          "largest_at": "rename-and-reorder-0.012"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 23,
+        "median": 0.04073920799419284,
+        "mean": 0.0462201705161968,
+        "p90": 0.07304987497627735,
+        "max": 0.0871257921680808,
+        "refused": {
+          "frames": 58,
+          "median": 0.001137603772804141,
+          "mean": 0.002712048036206899,
+          "p90": 0.007701832801103592,
+          "max": 0.026991624850779772
+        }
+      }
+    },
+    {
+      "dimension": "content length",
+      "value": "unnamed",
+      "records": 82,
+      "validity": {
+        "asked": 82,
+        "valid": 23,
+        "valid_as_written": 0,
+        "invalid": 59,
+        "invalid_by_code": {
+          "out_of_range": 59
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 82,
+        "values_projected": 5978,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 566,
+            "largest": 80.55460631847382,
+            "by_more_than_one_hundredth": 566
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 1091,
+            "largest": 7.271305561065674,
+            "by_more_than_one_hundredth": 990
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 4321,
+            "largest": 0.38669443130493164,
+            "by_more_than_one_hundredth": 1475
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 23,
+        "mean": 12.62889974921128,
+        "median": 12.384117772108844,
+        "largest": 17.116646825396824,
+        "largest_at": "rename-and-reorder-0.014",
+        "share_of_pixels_over": 0.37121105688652273,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 82,
+        "structure_loss": 0.22358132898807526,
+        "terms": {
+          "bound_box": 0.015559345483779907,
+          "bound_style": 0.09843018651008606,
+          "bound_parent": 0.003997493535280228,
+          "slot_presence": 0.0018678768537938595,
+          "slot_type": 0.0035324562340974808,
+          "slot_parent": 0.002925857901573181,
+          "slot_box": 0.007858975790441036,
+          "slot_style": 0.08940914273262024
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 888,
+            "of": 888
+          },
+          "slot_presence": {
+            "right": 1312,
+            "of": 1312
+          },
+          "slot_type": {
+            "right": 410,
+            "of": 410
+          },
+          "slot_parent": {
+            "right": 410,
+            "of": 410
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 201.35699462890625,
+                "mean": 18.271530151367188
+              },
+              "y": {
+                "largest": 87.5545883178711,
+                "mean": 8.890694618225098
+              },
+              "width": {
+                "largest": 202.2744140625,
+                "mean": 17.177759170532227
+              },
+              "height": {
+                "largest": 190.3919677734375,
+                "mean": 7.519578456878662
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 352,
+              "of": 3552
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.014",
+              "position": 10,
+              "field": "width",
+              "written": 517.7255859375,
+              "true": 720.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9631003737449646,
+                "mean": 0.15073968470096588
+              },
+              "fill[1]": {
+                "largest": 1.0013964176177979,
+                "mean": 0.1381450742483139
+              },
+              "fill[2]": {
+                "largest": 1.1564292907714844,
+                "mean": 0.14588360488414764
+              },
+              "fill[3]": {
+                "largest": 1.008671522140503,
+                "mean": 0.08988340944051743
+              },
+              "text_colour[0]": {
+                "largest": 1.0581508874893188,
+                "mean": 0.16840024292469025
+              },
+              "text_colour[1]": {
+                "largest": 0.9786214828491211,
+                "mean": 0.16796046495437622
+              },
+              "text_colour[2]": {
+                "largest": 0.9959505796432495,
+                "mean": 0.17788252234458923
+              },
+              "text_colour[3]": {
+                "largest": 0.31620609760284424,
+                "mean": 0.024114537984132767
+              },
+              "border_colour[0]": {
+                "largest": 0.6179749965667725,
+                "mean": 0.14325016736984253
+              },
+              "border_colour[1]": {
+                "largest": 0.7896322011947632,
+                "mean": 0.13400961458683014
+              },
+              "border_colour[2]": {
+                "largest": 0.7727170586585999,
+                "mean": 0.1332808881998062
+              },
+              "border_colour[3]": {
+                "largest": 0.3518560528755188,
+                "mean": 0.03131568804383278
+              },
+              "border_width": {
+                "largest": 1.7833805084228516,
+                "mean": 0.1614251285791397
+              },
+              "corner_radius": {
+                "largest": 8.100532531738281,
+                "mean": 2.131160259246826
+              },
+              "elevation": {
+                "largest": 9.369020462036133,
+                "mean": 0.7333557605743408
+              },
+              "opacity": {
+                "largest": 0.6578248143196106,
+                "mean": 0.03981488570570946
+              },
+              "type_size": {
+                "largest": 6.279764175415039,
+                "mean": 1.2401474714279175
+              },
+              "type_weight": {
+                "largest": 334.3765869140625,
+                "mean": 78.61351776123047
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 29.36199951171875,
+                "mean": 5.743529796600342
+              },
+              "y": {
+                "largest": 14.483707427978516,
+                "mean": 4.1689677238464355
+              },
+              "width": {
+                "largest": 21.37872314453125,
+                "mean": 4.6114702224731445
+              },
+              "height": {
+                "largest": 50.783470153808594,
+                "mean": 8.302806854248047
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 235,
+              "of": 1640
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.010",
+              "position": 3,
+              "field": "height",
+              "written": 68.57402801513672,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.756931483745575,
+                "mean": 0.15848079323768616
+              },
+              "fill[1]": {
+                "largest": 0.7997025847434998,
+                "mean": 0.17618350684642792
+              },
+              "fill[2]": {
+                "largest": 0.7413414716720581,
+                "mean": 0.17134617269039154
+              },
+              "fill[3]": {
+                "largest": 0.20770800113677979,
+                "mean": 0.029479313641786575
+              },
+              "text_colour[0]": {
+                "largest": 0.7568458914756775,
+                "mean": 0.1472044438123703
+              },
+              "text_colour[1]": {
+                "largest": 0.7598103284835815,
+                "mean": 0.14818379282951355
+              },
+              "text_colour[2]": {
+                "largest": 0.8449394106864929,
+                "mean": 0.18142490088939667
+              },
+              "text_colour[3]": {
+                "largest": 0.13433080911636353,
+                "mean": 0.02010360360145569
+              },
+              "border_colour[0]": {
+                "largest": 0.528245747089386,
+                "mean": 0.15052196383476257
+              },
+              "border_colour[1]": {
+                "largest": 0.7047004103660583,
+                "mean": 0.14431513845920563
+              },
+              "border_colour[2]": {
+                "largest": 0.6020119786262512,
+                "mean": 0.13425303995609283
+              },
+              "border_colour[3]": {
+                "largest": 0.1353212594985962,
+                "mean": 0.014928331598639488
+              },
+              "border_width": {
+                "largest": 0.4674718379974365,
+                "mean": 0.0870596170425415
+              },
+              "corner_radius": {
+                "largest": 6.371753692626953,
+                "mean": 1.8098337650299072
+              },
+              "elevation": {
+                "largest": 2.0494468212127686,
+                "mean": 0.5394645929336548
+              },
+              "opacity": {
+                "largest": 0.07165169715881348,
+                "mean": 0.010231238789856434
+              },
+              "type_size": {
+                "largest": 1.9373779296875,
+                "mean": 0.811225414276123
+              },
+              "type_weight": {
+                "largest": 76.2274169921875,
+                "mean": 13.059439659118652
+              }
+            }
+          }
+        },
+        "largest_box_error": 202.2744140625
+      },
+      "text": {
+        "texts": 795,
+        "drawn_unchanged": 229,
+        "scenes_judged": 23,
+        "texts_judged": 229,
+        "texts_clipped": 84,
+        "scenes_with_a_clipped_text": 23,
+        "clipped_by_code": {
+          "text_covered": 38,
+          "text_overflows": 53,
+          "text_too_tall": 31
+        },
+        "texts_past_their_box": 56,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 55,
+        "furthest_past_its_box": 142.1516517619043,
+        "furthest_past_its_box_at": "revise-and-undo-0.015"
+      },
+      "hit_targets": {
+        "scenes_judged": 23,
+        "controls": 178,
+        "controls_agreeing": 170,
+        "other_elements": 83,
+        "other_elements_agreeing": 67,
+        "scenes_with_a_disagreement": 21
+      },
+      "alignment": {
+        "scenes_judged": 23,
+        "sets": 147,
+        "mean": 24.11122765835552,
+        "largest": 107.7043342590332,
+        "largest_at": "revise-and-undo-0.016"
+      },
+      "repetition": {
+        "scenes_judged": 23,
+        "size": {
+          "sets": 12,
+          "mean": 37.36592450800041,
+          "largest": 57.35817193984985,
+          "largest_at": "rename-and-reorder-0.012"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 23,
+        "median": 0.04073920799419284,
+        "mean": 0.0462201705161968,
+        "p90": 0.07304987497627735,
+        "max": 0.0871257921680808,
+        "refused": {
+          "frames": 58,
+          "median": 0.001137603772804141,
+          "mean": 0.002712048036206899,
+          "p90": 0.007701832801103592,
+          "max": 0.026991624850779772
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "default",
+      "records": 82,
+      "validity": {
+        "asked": 82,
+        "valid": 23,
+        "valid_as_written": 0,
+        "invalid": 59,
+        "invalid_by_code": {
+          "out_of_range": 59
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 82,
+        "values_projected": 5978,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 566,
+            "largest": 80.55460631847382,
+            "by_more_than_one_hundredth": 566
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 1091,
+            "largest": 7.271305561065674,
+            "by_more_than_one_hundredth": 990
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 4321,
+            "largest": 0.38669443130493164,
+            "by_more_than_one_hundredth": 1475
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 23,
+        "mean": 12.62889974921128,
+        "median": 12.384117772108844,
+        "largest": 17.116646825396824,
+        "largest_at": "rename-and-reorder-0.014",
+        "share_of_pixels_over": 0.37121105688652273,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 82,
+        "structure_loss": 0.22358132898807526,
+        "terms": {
+          "bound_box": 0.015559345483779907,
+          "bound_style": 0.09843018651008606,
+          "bound_parent": 0.003997493535280228,
+          "slot_presence": 0.0018678768537938595,
+          "slot_type": 0.0035324562340974808,
+          "slot_parent": 0.002925857901573181,
+          "slot_box": 0.007858975790441036,
+          "slot_style": 0.08940914273262024
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 888,
+            "of": 888
+          },
+          "slot_presence": {
+            "right": 1312,
+            "of": 1312
+          },
+          "slot_type": {
+            "right": 410,
+            "of": 410
+          },
+          "slot_parent": {
+            "right": 410,
+            "of": 410
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 201.35699462890625,
+                "mean": 18.271530151367188
+              },
+              "y": {
+                "largest": 87.5545883178711,
+                "mean": 8.890694618225098
+              },
+              "width": {
+                "largest": 202.2744140625,
+                "mean": 17.177759170532227
+              },
+              "height": {
+                "largest": 190.3919677734375,
+                "mean": 7.519578456878662
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 352,
+              "of": 3552
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.014",
+              "position": 10,
+              "field": "width",
+              "written": 517.7255859375,
+              "true": 720.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9631003737449646,
+                "mean": 0.15073968470096588
+              },
+              "fill[1]": {
+                "largest": 1.0013964176177979,
+                "mean": 0.1381450742483139
+              },
+              "fill[2]": {
+                "largest": 1.1564292907714844,
+                "mean": 0.14588360488414764
+              },
+              "fill[3]": {
+                "largest": 1.008671522140503,
+                "mean": 0.08988340944051743
+              },
+              "text_colour[0]": {
+                "largest": 1.0581508874893188,
+                "mean": 0.16840024292469025
+              },
+              "text_colour[1]": {
+                "largest": 0.9786214828491211,
+                "mean": 0.16796046495437622
+              },
+              "text_colour[2]": {
+                "largest": 0.9959505796432495,
+                "mean": 0.17788252234458923
+              },
+              "text_colour[3]": {
+                "largest": 0.31620609760284424,
+                "mean": 0.024114537984132767
+              },
+              "border_colour[0]": {
+                "largest": 0.6179749965667725,
+                "mean": 0.14325016736984253
+              },
+              "border_colour[1]": {
+                "largest": 0.7896322011947632,
+                "mean": 0.13400961458683014
+              },
+              "border_colour[2]": {
+                "largest": 0.7727170586585999,
+                "mean": 0.1332808881998062
+              },
+              "border_colour[3]": {
+                "largest": 0.3518560528755188,
+                "mean": 0.03131568804383278
+              },
+              "border_width": {
+                "largest": 1.7833805084228516,
+                "mean": 0.1614251285791397
+              },
+              "corner_radius": {
+                "largest": 8.100532531738281,
+                "mean": 2.131160259246826
+              },
+              "elevation": {
+                "largest": 9.369020462036133,
+                "mean": 0.7333557605743408
+              },
+              "opacity": {
+                "largest": 0.6578248143196106,
+                "mean": 0.03981488570570946
+              },
+              "type_size": {
+                "largest": 6.279764175415039,
+                "mean": 1.2401474714279175
+              },
+              "type_weight": {
+                "largest": 334.3765869140625,
+                "mean": 78.61351776123047
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 29.36199951171875,
+                "mean": 5.743529796600342
+              },
+              "y": {
+                "largest": 14.483707427978516,
+                "mean": 4.1689677238464355
+              },
+              "width": {
+                "largest": 21.37872314453125,
+                "mean": 4.6114702224731445
+              },
+              "height": {
+                "largest": 50.783470153808594,
+                "mean": 8.302806854248047
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 235,
+              "of": 1640
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.010",
+              "position": 3,
+              "field": "height",
+              "written": 68.57402801513672,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.756931483745575,
+                "mean": 0.15848079323768616
+              },
+              "fill[1]": {
+                "largest": 0.7997025847434998,
+                "mean": 0.17618350684642792
+              },
+              "fill[2]": {
+                "largest": 0.7413414716720581,
+                "mean": 0.17134617269039154
+              },
+              "fill[3]": {
+                "largest": 0.20770800113677979,
+                "mean": 0.029479313641786575
+              },
+              "text_colour[0]": {
+                "largest": 0.7568458914756775,
+                "mean": 0.1472044438123703
+              },
+              "text_colour[1]": {
+                "largest": 0.7598103284835815,
+                "mean": 0.14818379282951355
+              },
+              "text_colour[2]": {
+                "largest": 0.8449394106864929,
+                "mean": 0.18142490088939667
+              },
+              "text_colour[3]": {
+                "largest": 0.13433080911636353,
+                "mean": 0.02010360360145569
+              },
+              "border_colour[0]": {
+                "largest": 0.528245747089386,
+                "mean": 0.15052196383476257
+              },
+              "border_colour[1]": {
+                "largest": 0.7047004103660583,
+                "mean": 0.14431513845920563
+              },
+              "border_colour[2]": {
+                "largest": 0.6020119786262512,
+                "mean": 0.13425303995609283
+              },
+              "border_colour[3]": {
+                "largest": 0.1353212594985962,
+                "mean": 0.014928331598639488
+              },
+              "border_width": {
+                "largest": 0.4674718379974365,
+                "mean": 0.0870596170425415
+              },
+              "corner_radius": {
+                "largest": 6.371753692626953,
+                "mean": 1.8098337650299072
+              },
+              "elevation": {
+                "largest": 2.0494468212127686,
+                "mean": 0.5394645929336548
+              },
+              "opacity": {
+                "largest": 0.07165169715881348,
+                "mean": 0.010231238789856434
+              },
+              "type_size": {
+                "largest": 1.9373779296875,
+                "mean": 0.811225414276123
+              },
+              "type_weight": {
+                "largest": 76.2274169921875,
+                "mean": 13.059439659118652
+              }
+            }
+          }
+        },
+        "largest_box_error": 202.2744140625
+      },
+      "text": {
+        "texts": 795,
+        "drawn_unchanged": 229,
+        "scenes_judged": 23,
+        "texts_judged": 229,
+        "texts_clipped": 84,
+        "scenes_with_a_clipped_text": 23,
+        "clipped_by_code": {
+          "text_covered": 38,
+          "text_overflows": 53,
+          "text_too_tall": 31
+        },
+        "texts_past_their_box": 56,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 55,
+        "furthest_past_its_box": 142.1516517619043,
+        "furthest_past_its_box_at": "revise-and-undo-0.015"
+      },
+      "hit_targets": {
+        "scenes_judged": 23,
+        "controls": 178,
+        "controls_agreeing": 170,
+        "other_elements": 83,
+        "other_elements_agreeing": 67,
+        "scenes_with_a_disagreement": 21
+      },
+      "alignment": {
+        "scenes_judged": 23,
+        "sets": 147,
+        "mean": 24.11122765835552,
+        "largest": 107.7043342590332,
+        "largest_at": "revise-and-undo-0.016"
+      },
+      "repetition": {
+        "scenes_judged": 23,
+        "size": {
+          "sets": 12,
+          "mean": 37.36592450800041,
+          "largest": 57.35817193984985,
+          "largest_at": "rename-and-reorder-0.012"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 23,
+        "median": 0.04073920799419284,
+        "mean": 0.0462201705161968,
+        "p90": 0.07304987497627735,
+        "max": 0.0871257921680808,
+        "refused": {
+          "frames": 58,
+          "median": 0.001137603772804141,
+          "mean": 0.002712048036206899,
+          "p90": 0.007701832801103592,
+          "max": 0.026991624850779772
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "disabled",
+      "records": 72,
+      "validity": {
+        "asked": 72,
+        "valid": 18,
+        "valid_as_written": 0,
+        "invalid": 54,
+        "invalid_by_code": {
+          "out_of_range": 54
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 72,
+        "values_projected": 5266,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 488,
+            "largest": 80.55460631847382,
+            "by_more_than_one_hundredth": 488
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 981,
+            "largest": 7.271305561065674,
+            "by_more_than_one_hundredth": 897
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 3797,
+            "largest": 0.38669443130493164,
+            "by_more_than_one_hundredth": 1284
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 18,
+        "mean": 12.705900710978836,
+        "median": 12.787914186507937,
+        "largest": 17.116646825396824,
+        "largest_at": "rename-and-reorder-0.014",
+        "share_of_pixels_over": 0.33485284391534387,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 72,
+        "structure_loss": 0.21819531917572021,
+        "terms": {
+          "bound_box": 0.01521108578890562,
+          "bound_style": 0.09475972503423691,
+          "bound_parent": 0.004121423698961735,
+          "slot_presence": 0.0018650873098522425,
+          "slot_type": 0.003559756325557828,
+          "slot_parent": 0.0029148191679269075,
+          "slot_box": 0.00815529003739357,
+          "slot_style": 0.08760814368724823
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 774,
+            "of": 774
+          },
+          "slot_presence": {
+            "right": 1152,
+            "of": 1152
+          },
+          "slot_type": {
+            "right": 360,
+            "of": 360
+          },
+          "slot_parent": {
+            "right": 360,
+            "of": 360
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 201.35699462890625,
+                "mean": 19.209932327270508
+              },
+              "y": {
+                "largest": 87.5545883178711,
+                "mean": 8.670144081115723
+              },
+              "width": {
+                "largest": 202.2744140625,
+                "mean": 16.002304077148438
+              },
+              "height": {
+                "largest": 190.3919677734375,
+                "mean": 6.9706501960754395
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 315,
+              "of": 3096
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.014",
+              "position": 10,
+              "field": "width",
+              "written": 517.7255859375,
+              "true": 720.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9631003737449646,
+                "mean": 0.1413167268037796
+              },
+              "fill[1]": {
+                "largest": 1.0013964176177979,
+                "mean": 0.12929891049861908
+              },
+              "fill[2]": {
+                "largest": 1.1564292907714844,
+                "mean": 0.139120414853096
+              },
+              "fill[3]": {
+                "largest": 1.008671522140503,
+                "mean": 0.08075571805238724
+              },
+              "text_colour[0]": {
+                "largest": 1.0581508874893188,
+                "mean": 0.1574416309595108
+              },
+              "text_colour[1]": {
+                "largest": 0.9786214828491211,
+                "mean": 0.15895730257034302
+              },
+              "text_colour[2]": {
+                "largest": 0.9959505796432495,
+                "mean": 0.16675545275211334
+              },
+              "text_colour[3]": {
+                "largest": 0.24652743339538574,
+                "mean": 0.022113485261797905
+              },
+              "border_colour[0]": {
+                "largest": 0.6179749965667725,
+                "mean": 0.14298388361930847
+              },
+              "border_colour[1]": {
+                "largest": 0.7896322011947632,
+                "mean": 0.13525962829589844
+              },
+              "border_colour[2]": {
+                "largest": 0.7727170586585999,
+                "mean": 0.13420537114143372
+              },
+              "border_colour[3]": {
+                "largest": 0.3518560528755188,
+                "mean": 0.030127497389912605
+              },
+              "border_width": {
+                "largest": 1.7833805084228516,
+                "mean": 0.15694858133792877
+              },
+              "corner_radius": {
+                "largest": 8.100532531738281,
+                "mean": 2.1196839809417725
+              },
+              "elevation": {
+                "largest": 9.369020462036133,
+                "mean": 0.7370913028717041
+              },
+              "opacity": {
+                "largest": 0.4008502662181854,
+                "mean": 0.03620097041130066
+              },
+              "type_size": {
+                "largest": 6.279764175415039,
+                "mean": 1.32197904586792
+              },
+              "type_weight": {
+                "largest": 334.3765869140625,
+                "mean": 80.9334487915039
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 29.36199951171875,
+                "mean": 5.958950519561768
+              },
+              "y": {
+                "largest": 14.483707427978516,
+                "mean": 4.37037992477417
+              },
+              "width": {
+                "largest": 21.37872314453125,
+                "mean": 4.5532402992248535
+              },
+              "height": {
+                "largest": 50.783470153808594,
+                "mean": 8.666625022888184
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 205,
+              "of": 1440
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.010",
+              "position": 3,
+              "field": "height",
+              "written": 68.57402801513672,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.756931483745575,
+                "mean": 0.15637458860874176
+              },
+              "fill[1]": {
+                "largest": 0.7928194403648376,
+                "mean": 0.16904029250144958
+              },
+              "fill[2]": {
+                "largest": 0.7413414716720581,
+                "mean": 0.1645077019929886
+              },
+              "fill[3]": {
+                "largest": 0.20770800113677979,
+                "mean": 0.028425518423318863
+              },
+              "text_colour[0]": {
+                "largest": 0.7568458914756775,
+                "mean": 0.1397939771413803
+              },
+              "text_colour[1]": {
+                "largest": 0.7598103284835815,
+                "mean": 0.14072708785533905
+              },
+              "text_colour[2]": {
+                "largest": 0.8442772030830383,
+                "mean": 0.17271007597446442
+              },
+              "text_colour[3]": {
+                "largest": 0.13433080911636353,
+                "mean": 0.019180530682206154
+              },
+              "border_colour[0]": {
+                "largest": 0.528245747089386,
+                "mean": 0.15019772946834564
+              },
+              "border_colour[1]": {
+                "largest": 0.6999040246009827,
+                "mean": 0.15037530660629272
+              },
+              "border_colour[2]": {
+                "largest": 0.6020119786262512,
+                "mean": 0.13704268634319305
+              },
+              "border_colour[3]": {
+                "largest": 0.1353212594985962,
+                "mean": 0.014803518541157246
+              },
+              "border_width": {
+                "largest": 0.4674718379974365,
+                "mean": 0.09432601928710938
+              },
+              "corner_radius": {
+                "largest": 6.371753692626953,
+                "mean": 1.7523280382156372
+              },
+              "elevation": {
+                "largest": 2.0494468212127686,
+                "mean": 0.5363484025001526
+              },
+              "opacity": {
+                "largest": 0.07165169715881348,
+                "mean": 0.01023428700864315
+              },
+              "type_size": {
+                "largest": 1.9373779296875,
+                "mean": 0.8807781934738159
+              },
+              "type_weight": {
+                "largest": 76.2274169921875,
+                "mean": 12.69701862335205
+              }
+            }
+          }
+        },
+        "largest_box_error": 202.2744140625
+      },
+      "text": {
+        "texts": 691,
+        "drawn_unchanged": 178,
+        "scenes_judged": 18,
+        "texts_judged": 178,
+        "texts_clipped": 61,
+        "scenes_with_a_clipped_text": 18,
+        "clipped_by_code": {
+          "text_covered": 27,
+          "text_overflows": 38,
+          "text_too_tall": 24
+        },
+        "texts_past_their_box": 41,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 40,
+        "furthest_past_its_box": 49.561483934521675,
+        "furthest_past_its_box_at": "rename-and-reorder-0.007"
+      },
+      "hit_targets": {
+        "scenes_judged": 18,
+        "controls": 138,
+        "controls_agreeing": 133,
+        "other_elements": 67,
+        "other_elements_agreeing": 54,
+        "scenes_with_a_disagreement": 18
+      },
+      "alignment": {
+        "scenes_judged": 18,
+        "sets": 117,
+        "mean": 19.889697486646156,
+        "largest": 71.37229442596436,
+        "largest_at": "rename-and-reorder-0.012"
+      },
+      "repetition": {
+        "scenes_judged": 18,
+        "size": {
+          "sets": 12,
+          "mean": 37.36592450800041,
+          "largest": 57.35817193984985,
+          "largest_at": "rename-and-reorder-0.012"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 18,
+        "median": 0.039256833493709564,
+        "mean": 0.03990253728503982,
+        "p90": 0.050584417302161455,
+        "max": 0.052411667071282864,
+        "refused": {
+          "frames": 53,
+          "median": 0.0011295410804450512,
+          "mean": 0.0023699873390625108,
+          "p90": 0.007628499995917082,
+          "max": 0.013586957938969135
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "focused",
+      "records": 7,
+      "validity": {
+        "asked": 7,
+        "valid": 0,
+        "valid_as_written": 0,
+        "invalid": 7,
+        "invalid_by_code": {
+          "out_of_range": 7
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 7,
+        "values_projected": 500,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 52,
+            "largest": 12.670378983020782,
+            "by_more_than_one_hundredth": 52
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 97,
+            "largest": 5.146286487579346,
+            "by_more_than_one_hundredth": 92
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 351,
+            "largest": 0.303521066904068,
+            "by_more_than_one_hundredth": 116
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 0
+      },
+      "structure": {
+        "records": 7,
+        "structure_loss": 0.21495112776756287,
+        "terms": {
+          "bound_box": 0.01943185180425644,
+          "bound_style": 0.09495427459478378,
+          "bound_parent": 0.0033643378410488367,
+          "slot_presence": 0.0018519508885219693,
+          "slot_type": 0.0036531533114612103,
+          "slot_parent": 0.0028821786399930716,
+          "slot_box": 0.006682872772216797,
+          "slot_style": 0.08213051408529282
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 76,
+            "of": 76
+          },
+          "slot_presence": {
+            "right": 112,
+            "of": 112
+          },
+          "slot_type": {
+            "right": 35,
+            "of": 35
+          },
+          "slot_parent": {
+            "right": 35,
+            "of": 35
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 198.9912109375,
+                "mean": 16.145837783813477
+              },
+              "y": {
+                "largest": 53.78117370605469,
+                "mean": 7.713644027709961
+              },
+              "width": {
+                "largest": 202.2744140625,
+                "mean": 26.0306453704834
+              },
+              "height": {
+                "largest": 190.3919677734375,
+                "mean": 14.036949157714844
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 28,
+              "of": 304
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.014",
+              "position": 10,
+              "field": "width",
+              "written": 517.7255859375,
+              "true": 720.0
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9383065700531006,
+                "mean": 0.1370401680469513
+              },
+              "fill[1]": {
+                "largest": 0.9174813032150269,
+                "mean": 0.12632659077644348
+              },
+              "fill[2]": {
+                "largest": 0.8421850800514221,
+                "mean": 0.13654568791389465
+              },
+              "fill[3]": {
+                "largest": 0.8457844853401184,
+                "mean": 0.1147318109869957
+              },
+              "text_colour[0]": {
+                "largest": 0.9899641871452332,
+                "mean": 0.1388159990310669
+              },
+              "text_colour[1]": {
+                "largest": 0.8706244230270386,
+                "mean": 0.15061499178409576
+              },
+              "text_colour[2]": {
+                "largest": 0.8652693629264832,
+                "mean": 0.15092448890209198
+              },
+              "text_colour[3]": {
+                "largest": 0.18347638845443726,
+                "mean": 0.024435309693217278
+              },
+              "border_colour[0]": {
+                "largest": 0.5230820775032043,
+                "mean": 0.15009041130542755
+              },
+              "border_colour[1]": {
+                "largest": 0.5802490711212158,
+                "mean": 0.14044177532196045
+              },
+              "border_colour[2]": {
+                "largest": 0.5419841408729553,
+                "mean": 0.14644259214401245
+              },
+              "border_colour[3]": {
+                "largest": 0.3413262665271759,
+                "mean": 0.03256668150424957
+              },
+              "border_width": {
+                "largest": 0.9402706623077393,
+                "mean": 0.18296347558498383
+              },
+              "corner_radius": {
+                "largest": 7.533389091491699,
+                "mean": 2.191880464553833
+              },
+              "elevation": {
+                "largest": 5.146284580230713,
+                "mean": 0.6209708452224731
+              },
+              "opacity": {
+                "largest": 0.178361177444458,
+                "mean": 0.026670845225453377
+              },
+              "type_size": {
+                "largest": 6.069524765014648,
+                "mean": 1.263481855392456
+              },
+              "type_weight": {
+                "largest": 271.26654052734375,
+                "mean": 83.27392578125
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 20.6937255859375,
+                "mean": 5.563878059387207
+              },
+              "y": {
+                "largest": 8.483924865722656,
+                "mean": 3.4215991497039795
+              },
+              "width": {
+                "largest": 10.9898681640625,
+                "mean": 3.9296579360961914
+              },
+              "height": {
+                "largest": 46.25804138183594,
+                "mean": 6.575641632080078
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 28,
+              "of": 140
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.014",
+              "position": 3,
+              "field": "height",
+              "written": 73.09945678710938,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.7242742776870728,
+                "mean": 0.14572453498840332
+              },
+              "fill[1]": {
+                "largest": 0.7904447913169861,
+                "mean": 0.15349417924880981
+              },
+              "fill[2]": {
+                "largest": 0.7200427651405334,
+                "mean": 0.15424537658691406
+              },
+              "fill[3]": {
+                "largest": 0.19106751680374146,
+                "mean": 0.024835459887981415
+              },
+              "text_colour[0]": {
+                "largest": 0.7296499013900757,
+                "mean": 0.11379371583461761
+              },
+              "text_colour[1]": {
+                "largest": 0.7284017205238342,
+                "mean": 0.11584855616092682
+              },
+              "text_colour[2]": {
+                "largest": 0.8413164019584656,
+                "mean": 0.14790575206279755
+              },
+              "text_colour[3]": {
+                "largest": 0.10953408479690552,
+                "mean": 0.01732766442000866
+              },
+              "border_colour[0]": {
+                "largest": 0.519835889339447,
+                "mean": 0.14839160442352295
+              },
+              "border_colour[1]": {
+                "largest": 0.6905741095542908,
+                "mean": 0.1611926555633545
+              },
+              "border_colour[2]": {
+                "largest": 0.5923663377761841,
+                "mean": 0.15088151395320892
+              },
+              "border_colour[3]": {
+                "largest": 0.1199677586555481,
+                "mean": 0.011756667867302895
+              },
+              "border_width": {
+                "largest": 0.4674718379974365,
+                "mean": 0.09798439592123032
+              },
+              "corner_radius": {
+                "largest": 6.109096527099609,
+                "mean": 1.954623818397522
+              },
+              "elevation": {
+                "largest": 1.7655799388885498,
+                "mean": 0.4777985215187073
+              },
+              "opacity": {
+                "largest": 0.058370232582092285,
+                "mean": 0.008078307844698429
+              },
+              "type_size": {
+                "largest": 1.766702651977539,
+                "mean": 0.8438746333122253
+              },
+              "type_weight": {
+                "largest": 66.01974487304688,
+                "mean": 10.240817070007324
+              }
+            }
+          }
+        },
+        "largest_box_error": 202.2744140625
+      },
+      "text": {
+        "texts": 68,
+        "drawn_unchanged": 0,
+        "scenes_judged": 0,
+        "texts_judged": 0,
+        "texts_clipped": 0,
+        "scenes_with_a_clipped_text": 0,
+        "clipped_by_code": {},
+        "texts_past_their_box": 0,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 0
+      },
+      "hit_targets": {
+        "scenes_judged": 0,
+        "controls": 0,
+        "controls_agreeing": 0,
+        "other_elements": 0,
+        "other_elements_agreeing": 0,
+        "scenes_with_a_disagreement": 0
+      },
+      "alignment": {
+        "scenes_judged": 0,
+        "sets": 0
+      },
+      "repetition": {
+        "scenes_judged": 0,
+        "size": {
+          "sets": 0
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 0,
+        "refused": {
+          "frames": 7,
+          "median": 0.0011015832424163818,
+          "mean": 0.001135238047157015,
+          "p90": 0.0013876250013709068,
+          "max": 0.0013876250013709068
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "hover",
+      "records": 26,
+      "validity": {
+        "asked": 26,
+        "valid": 7,
+        "valid_as_written": 0,
+        "invalid": 19,
+        "invalid_by_code": {
+          "out_of_range": 19
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 26,
+        "values_projected": 1883,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 167,
+            "largest": 32.22296714782715,
+            "by_more_than_one_hundredth": 167
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 343,
+            "largest": 5.14812707901001,
+            "by_more_than_one_hundredth": 308
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 1373,
+            "largest": 0.3146216869354248,
+            "by_more_than_one_hundredth": 480
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 7,
+        "mean": 12.456197208049886,
+        "median": 12.543376204648526,
+        "largest": 16.310036848072563,
+        "largest_at": "rename-and-reorder-0.013",
+        "share_of_pixels_over": 0.35008118723679943,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 26,
+        "structure_loss": 0.22284087538719177,
+        "terms": {
+          "bound_box": 0.01489679142832756,
+          "bound_style": 0.09893827885389328,
+          "bound_parent": 0.004087755922228098,
+          "slot_presence": 0.001872766064479947,
+          "slot_type": 0.0035358844324946404,
+          "slot_parent": 0.0029170457273721695,
+          "slot_box": 0.0078321173787117,
+          "slot_style": 0.08876025676727295
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 279,
+            "of": 279
+          },
+          "slot_presence": {
+            "right": 416,
+            "of": 416
+          },
+          "slot_type": {
+            "right": 130,
+            "of": 130
+          },
+          "slot_parent": {
+            "right": 130,
+            "of": 130
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 201.35699462890625,
+                "mean": 18.159929275512695
+              },
+              "y": {
+                "largest": 81.61487579345703,
+                "mean": 8.814227104187012
+              },
+              "width": {
+                "largest": 198.58450317382812,
+                "mean": 15.832274436950684
+              },
+              "height": {
+                "largest": 101.08755493164062,
+                "mean": 6.91633939743042
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 107,
+              "of": 1116
+            },
+            "largest_box_error_at": {
+              "record": "revise-and-undo-0.013",
+              "position": 11,
+              "field": "x",
+              "written": 988.7594604492188,
+              "true": 787.4024658203125
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9631003737449646,
+                "mean": 0.15272918343544006
+              },
+              "fill[1]": {
+                "largest": 1.0013964176177979,
+                "mean": 0.13847823441028595
+              },
+              "fill[2]": {
+                "largest": 1.1564292907714844,
+                "mean": 0.15009444952011108
+              },
+              "fill[3]": {
+                "largest": 1.008671522140503,
+                "mean": 0.09045262634754181
+              },
+              "text_colour[0]": {
+                "largest": 1.0581508874893188,
+                "mean": 0.16701455414295197
+              },
+              "text_colour[1]": {
+                "largest": 0.9782571792602539,
+                "mean": 0.16485606133937836
+              },
+              "text_colour[2]": {
+                "largest": 0.9803375005722046,
+                "mean": 0.17639514803886414
+              },
+              "text_colour[3]": {
+                "largest": 0.31462156772613525,
+                "mean": 0.02547486312687397
+              },
+              "border_colour[0]": {
+                "largest": 0.6179749965667725,
+                "mean": 0.14340004324913025
+              },
+              "border_colour[1]": {
+                "largest": 0.6334761381149292,
+                "mean": 0.13251890242099762
+              },
+              "border_colour[2]": {
+                "largest": 0.547049880027771,
+                "mean": 0.13151922821998596
+              },
+              "border_colour[3]": {
+                "largest": 0.34481653571128845,
+                "mean": 0.03272908926010132
+              },
+              "border_width": {
+                "largest": 1.6018733978271484,
+                "mean": 0.1485927402973175
+              },
+              "corner_radius": {
+                "largest": 7.969099998474121,
+                "mean": 2.0983753204345703
+              },
+              "elevation": {
+                "largest": 9.33922004699707,
+                "mean": 0.7374839782714844
+              },
+              "opacity": {
+                "largest": 0.6578248143196106,
+                "mean": 0.05186443403363228
+              },
+              "type_size": {
+                "largest": 6.176996231079102,
+                "mean": 1.2351356744766235
+              },
+              "type_weight": {
+                "largest": 332.911865234375,
+                "mean": 77.56961059570312
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 26.033050537109375,
+                "mean": 5.697628021240234
+              },
+              "y": {
+                "largest": 13.096118927001953,
+                "mean": 4.0904412269592285
+              },
+              "width": {
+                "largest": 21.37872314453125,
+                "mean": 4.6555633544921875
+              },
+              "height": {
+                "largest": 50.783470153808594,
+                "mean": 8.318365097045898
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 78,
+              "of": 520
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.010",
+              "position": 3,
+              "field": "height",
+              "written": 68.57402801513672,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.756931483745575,
+                "mean": 0.15683312714099884
+              },
+              "fill[1]": {
+                "largest": 0.7963424324989319,
+                "mean": 0.1747942715883255
+              },
+              "fill[2]": {
+                "largest": 0.7412018775939941,
+                "mean": 0.16981467604637146
+              },
+              "fill[3]": {
+                "largest": 0.20770800113677979,
+                "mean": 0.029515042901039124
+              },
+              "text_colour[0]": {
+                "largest": 0.7511509656906128,
+                "mean": 0.14515002071857452
+              },
+              "text_colour[1]": {
+                "largest": 0.7598103284835815,
+                "mean": 0.146344393491745
+              },
+              "text_colour[2]": {
+                "largest": 0.8442772030830383,
+                "mean": 0.17943984270095825
+              },
+              "text_colour[3]": {
+                "largest": 0.13433080911636353,
+                "mean": 0.019654985517263412
+              },
+              "border_colour[0]": {
+                "largest": 0.528245747089386,
+                "mean": 0.15093278884887695
+              },
+              "border_colour[1]": {
+                "largest": 0.7008669376373291,
+                "mean": 0.14409801363945007
+              },
+              "border_colour[2]": {
+                "largest": 0.5964919924736023,
+                "mean": 0.1344587504863739
+              },
+              "border_colour[3]": {
+                "largest": 0.13103383779525757,
+                "mean": 0.014746574684977531
+              },
+              "border_width": {
+                "largest": 0.45749616622924805,
+                "mean": 0.08754413574934006
+              },
+              "corner_radius": {
+                "largest": 6.243592262268066,
+                "mean": 1.8097195625305176
+              },
+              "elevation": {
+                "largest": 1.7277915477752686,
+                "mean": 0.5173086524009705
+              },
+              "opacity": {
+                "largest": 0.06715506315231323,
+                "mean": 0.01027661468833685
+              },
+              "type_size": {
+                "largest": 1.9373779296875,
+                "mean": 0.8046573400497437
+              },
+              "type_weight": {
+                "largest": 76.2274169921875,
+                "mean": 12.817460060119629
+              }
+            }
+          }
+        },
+        "largest_box_error": 201.35699462890625
+      },
+      "text": {
+        "texts": 250,
+        "drawn_unchanged": 69,
+        "scenes_judged": 7,
+        "texts_judged": 69,
+        "texts_clipped": 26,
+        "scenes_with_a_clipped_text": 7,
+        "clipped_by_code": {
+          "text_covered": 12,
+          "text_overflows": 15,
+          "text_too_tall": 10
+        },
+        "texts_past_their_box": 17,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 17,
+        "furthest_past_its_box": 136.74082223996515,
+        "furthest_past_its_box_at": "revise-and-undo-0.016"
+      },
+      "hit_targets": {
+        "scenes_judged": 7,
+        "controls": 54,
+        "controls_agreeing": 51,
+        "other_elements": 25,
+        "other_elements_agreeing": 20,
+        "scenes_with_a_disagreement": 7
+      },
+      "alignment": {
+        "scenes_judged": 7,
+        "sets": 45,
+        "mean": 24.43359669794639,
+        "largest": 107.7043342590332,
+        "largest_at": "revise-and-undo-0.016"
+      },
+      "repetition": {
+        "scenes_judged": 7,
+        "size": {
+          "sets": 4,
+          "mean": 38.505155416205525,
+          "largest": 56.88464641571045,
+          "largest_at": "rename-and-reorder-0.013"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 7,
+        "median": 0.04034341685473919,
+        "mean": 0.04346279786633594,
+        "p90": 0.07420733384788036,
+        "max": 0.07420733384788036,
+        "refused": {
+          "frames": 19,
+          "median": 0.0011048326268792152,
+          "mean": 0.0011343112656552541,
+          "p90": 0.0013014590367674828,
+          "max": 0.0013717501424252987
+        }
+      }
+    },
+    {
+      "dimension": "state",
+      "value": "pressed",
+      "records": 19,
+      "validity": {
+        "asked": 19,
+        "valid": 6,
+        "valid_as_written": 0,
+        "invalid": 13,
+        "invalid_by_code": {
+          "out_of_range": 13
+        },
+        "not_asked": 0,
+        "scenes_with_projected_values": 19,
+        "values_projected": 1349,
+        "projection_distances": [
+          {
+            "kind": "box",
+            "unit": "viewport units",
+            "values": 133,
+            "largest": 23.476077616214752,
+            "by_more_than_one_hundredth": 133
+          },
+          {
+            "kind": "border width, corner radius or elevation",
+            "unit": "viewport units",
+            "values": 241,
+            "largest": 5.0669121742248535,
+            "by_more_than_one_hundredth": 221
+          },
+          {
+            "kind": "colour channel or opacity",
+            "unit": "0 to 1",
+            "values": 975,
+            "largest": 0.3121241331100464,
+            "by_more_than_one_hundredth": 332
+          }
+        ]
+      },
+      "fidelity": {
+        "scenes": 6,
+        "mean": 12.703848379629628,
+        "median": 12.372289540816327,
+        "largest": 17.116646825396824,
+        "largest_at": "rename-and-reorder-0.014",
+        "share_of_pixels_over": 0.33120346749811036,
+        "largest_pixel_difference": 255
+      },
+      "structure": {
+        "records": 19,
+        "structure_loss": 0.22803722321987152,
+        "terms": {
+          "bound_box": 0.015447509475052357,
+          "bound_style": 0.09989602863788605,
+          "bound_parent": 0.004278433974832296,
+          "slot_presence": 0.0018578931922093034,
+          "slot_type": 0.0034474737476557493,
+          "slot_parent": 0.002984775463119149,
+          "slot_box": 0.008338808082044125,
+          "slot_style": 0.09178629517555237
+        },
+        "choices_right": {
+          "bound_parent": {
+            "right": 203,
+            "of": 203
+          },
+          "slot_presence": {
+            "right": 304,
+            "of": 304
+          },
+          "slot_type": {
+            "right": 95,
+            "of": 95
+          },
+          "slot_parent": {
+            "right": 95,
+            "of": 95
+          }
+        },
+        "every_choice_right": true,
+        "errors": {
+          "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+          "bound": {
+            "box": {
+              "x": {
+                "largest": 173.6627197265625,
+                "mean": 19.379758834838867
+              },
+              "y": {
+                "largest": 81.47055053710938,
+                "mean": 9.358602523803711
+              },
+              "width": {
+                "largest": 135.81271362304688,
+                "mean": 16.905885696411133
+              },
+              "height": {
+                "largest": 65.0948486328125,
+                "mean": 6.420511245727539
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 82,
+              "of": 812
+            },
+            "largest_box_error_at": {
+              "record": "rename-and-reorder-0.005",
+              "position": 9,
+              "field": "x",
+              "written": 751.0708618164062,
+              "true": 924.7335815429688
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.9342232346534729,
+                "mean": 0.15253284573554993
+              },
+              "fill[1]": {
+                "largest": 0.8799208402633667,
+                "mean": 0.14320634305477142
+              },
+              "fill[2]": {
+                "largest": 0.8658746480941772,
+                "mean": 0.1527620553970337
+              },
+              "fill[3]": {
+                "largest": 0.8434922695159912,
+                "mean": 0.09121755510568619
+              },
+              "text_colour[0]": {
+                "largest": 0.9900522828102112,
+                "mean": 0.17500965297222137
+              },
+              "text_colour[1]": {
+                "largest": 0.9786214828491211,
+                "mean": 0.17447002232074738
+              },
+              "text_colour[2]": {
+                "largest": 0.9959505796432495,
+                "mean": 0.18684200942516327
+              },
+              "text_colour[3]": {
+                "largest": 0.31212401390075684,
+                "mean": 0.025008302181959152
+              },
+              "border_colour[0]": {
+                "largest": 0.5267101526260376,
+                "mean": 0.14093562960624695
+              },
+              "border_colour[1]": {
+                "largest": 0.6327203512191772,
+                "mean": 0.13205642998218536
+              },
+              "border_colour[2]": {
+                "largest": 0.5469978451728821,
+                "mean": 0.12746956944465637
+              },
+              "border_colour[3]": {
+                "largest": 0.3518560528755188,
+                "mean": 0.03132916986942291
+              },
+              "border_width": {
+                "largest": 1.5909173488616943,
+                "mean": 0.158186137676239
+              },
+              "corner_radius": {
+                "largest": 8.008357048034668,
+                "mean": 2.085563898086548
+              },
+              "elevation": {
+                "largest": 9.338312149047852,
+                "mean": 0.7833076119422913
+              },
+              "opacity": {
+                "largest": 0.4491807222366333,
+                "mean": 0.03889267146587372
+              },
+              "type_size": {
+                "largest": 6.279764175415039,
+                "mean": 1.2552586793899536
+              },
+              "type_weight": {
+                "largest": 331.641357421875,
+                "mean": 77.74411010742188
+              }
+            }
+          },
+          "structural": {
+            "box": {
+              "x": {
+                "largest": 29.36199951171875,
+                "mean": 6.040351390838623
+              },
+              "y": {
+                "largest": 13.940448760986328,
+                "mean": 4.519430637359619
+              },
+              "width": {
+                "largest": 21.125030517578125,
+                "mean": 5.144011497497559
+              },
+              "height": {
+                "largest": 48.153053283691406,
+                "mean": 8.743908882141113
+              }
+            },
+            "box_values_within_one_viewport_unit": {
+              "right": 46,
+              "of": 380
+            },
+            "largest_box_error_at": {
+              "record": "find-and-sort-0.011",
+              "position": 3,
+              "field": "height",
+              "written": 71.2044448852539,
+              "true": 119.35749816894531
+            },
+            "style": {
+              "fill[0]": {
+                "largest": 0.7548491954803467,
+                "mean": 0.1613309532403946
+              },
+              "fill[1]": {
+                "largest": 0.7955750823020935,
+                "mean": 0.18285596370697021
+              },
+              "fill[2]": {
+                "largest": 0.7359694242477417,
+                "mean": 0.17627732455730438
+              },
+              "fill[3]": {
+                "largest": 0.20680373907089233,
+                "mean": 0.03148695454001427
+              },
+              "text_colour[0]": {
+                "largest": 0.7545314431190491,
+                "mean": 0.15767566859722137
+              },
+              "text_colour[1]": {
+                "largest": 0.7591825723648071,
+                "mean": 0.1579146534204483
+              },
+              "text_colour[2]": {
+                "largest": 0.8393054604530334,
+                "mean": 0.1915513277053833
+              },
+              "text_colour[3]": {
+                "largest": 0.1331837773323059,
+                "mean": 0.02231176756322384
+              },
+              "border_colour[0]": {
+                "largest": 0.5247945189476013,
+                "mean": 0.15156246721744537
+              },
+              "border_colour[1]": {
+                "largest": 0.7047004103660583,
+                "mean": 0.13854776322841644
+              },
+              "border_colour[2]": {
+                "largest": 0.5913421511650085,
+                "mean": 0.12858974933624268
+              },
+              "border_colour[3]": {
+                "largest": 0.1353212594985962,
+                "mean": 0.01691121980547905
+              },
+              "border_width": {
+                "largest": 0.43636059761047363,
+                "mean": 0.08879445493221283
+              },
+              "corner_radius": {
+                "largest": 6.193140029907227,
+                "mean": 1.7620205879211426
+              },
+              "elevation": {
+                "largest": 2.0494468212127686,
+                "mean": 0.5551633834838867
+              },
+              "opacity": {
+                "largest": 0.07165169715881348,
+                "mean": 0.01139767561107874
+              },
+              "type_size": {
+                "largest": 1.805685043334961,
+                "mean": 0.814738392829895
+              },
+              "type_weight": {
+                "largest": 75.46231079101562,
+                "mean": 14.767810821533203
+              }
+            }
+          }
+        },
+        "largest_box_error": 173.6627197265625
+      },
+      "text": {
+        "texts": 182,
+        "drawn_unchanged": 59,
+        "scenes_judged": 6,
+        "texts_judged": 59,
+        "texts_clipped": 22,
+        "scenes_with_a_clipped_text": 6,
+        "clipped_by_code": {
+          "text_covered": 10,
+          "text_overflows": 14,
+          "text_too_tall": 9
+        },
+        "texts_past_their_box": 15,
+        "texts_past_their_box_by_more_than_one_viewport_unit": 14,
+        "furthest_past_its_box": 137.32178121596576,
+        "furthest_past_its_box_at": "revise-and-undo-0.017"
+      },
+      "hit_targets": {
+        "scenes_judged": 6,
+        "controls": 45,
+        "controls_agreeing": 43,
+        "other_elements": 22,
+        "other_elements_agreeing": 17,
+        "scenes_with_a_disagreement": 6
+      },
+      "alignment": {
+        "scenes_judged": 6,
+        "sets": 36,
+        "mean": 24.37109525367204,
+        "largest": 104.00131225585938,
+        "largest_at": "revise-and-undo-0.017"
+      },
+      "repetition": {
+        "scenes_judged": 6,
+        "size": {
+          "sets": 3,
+          "mean": 31.222883065541584,
+          "largest": 57.018043994903564,
+          "largest_at": "rename-and-reorder-0.014"
+        },
+        "step": {
+          "sets": 0
+        }
+      },
+      "latency": {
+        "frames": 6,
+        "median": 0.03900591656565666,
+        "mean": 0.043699458319072924,
+        "p90": 0.07304987497627735,
+        "max": 0.07304987497627735,
+        "refused": {
+          "frames": 13,
+          "median": 0.0010965419933199883,
+          "mean": 0.001108041677910548,
+          "p90": 0.0012436248362064362,
+          "max": 0.001371957827359438
+        }
+      }
+    }
+  ],
+  "worst_fidelity": [
+    {
+      "record": "rename-and-reorder-0.014",
+      "mean": 17.116646825396824,
+      "layout_family": "top-bar-list-left",
+      "visual_preset": "warm-paper"
+    },
+    {
+      "record": "rename-and-reorder-0.013",
+      "mean": 16.310036848072563,
+      "layout_family": "top-bar-list-left",
+      "visual_preset": "warm-paper"
+    },
+    {
+      "record": "rename-and-reorder-0.012",
+      "mean": 15.887558460884353,
+      "layout_family": "top-bar-list-left",
+      "visual_preset": "warm-paper"
+    },
+    {
+      "record": "rename-and-reorder-0.018",
+      "mean": 14.995030116213153,
+      "layout_family": "top-bar-list-left",
+      "visual_preset": "warm-paper"
+    },
+    {
+      "record": "rename-and-reorder-0.010",
+      "mean": 14.097874503968255,
+      "layout_family": "top-bar-list-left",
+      "visual_preset": "warm-paper"
+    }
+  ],
+  "ablation": {
+    "weights": "random",
+    "seed": 17,
+    "rows": [
+      {
+        "dimension": "all",
+        "value": "all",
+        "records": 82,
+        "validity": {
+          "asked": 82,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 82,
+          "invalid_by_code": {
+            "out_of_range": 82,
+            "tree": 82
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 22342,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 1054,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 1054
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 2158,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 2156
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 18180,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 17959
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 950,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 950
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 82,
+          "structure_loss": 10.394569396972656
+        }
+      },
+      {
+        "dimension": "layout family",
+        "value": "top-bar-list-left",
+        "records": 82,
+        "validity": {
+          "asked": 82,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 82,
+          "invalid_by_code": {
+            "out_of_range": 82,
+            "tree": 82
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 22342,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 1054,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 1054
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 2158,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 2156
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 18180,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 17959
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 950,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 950
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 82,
+          "structure_loss": 10.394569396972656
+        }
+      },
+      {
+        "dimension": "visual preset",
+        "value": "calm-blue",
+        "records": 22,
+        "validity": {
+          "asked": 22,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 22,
+          "invalid_by_code": {
+            "out_of_range": 22,
+            "tree": 22
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 22,
+          "values_projected": 6032,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 275,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 275
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 590,
+              "largest": 26.53247833251953,
+              "by_more_than_one_hundredth": 590
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 4918,
+              "largest": 2.0758626461029053,
+              "by_more_than_one_hundredth": 4846
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 249,
+              "largest": 1347.3995685577393,
+              "by_more_than_one_hundredth": 249
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 22,
+          "structure_loss": 10.225939750671387
+        }
+      },
+      {
+        "dimension": "visual preset",
+        "value": "dense-ink",
+        "records": 25,
+        "validity": {
+          "asked": 25,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 25,
+          "invalid_by_code": {
+            "out_of_range": 25,
+            "tree": 25
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 25,
+          "values_projected": 6688,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 289,
+              "largest": 1740.8980178833008,
+              "by_more_than_one_hundredth": 289
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 586,
+              "largest": 27.273010969161987,
+              "by_more_than_one_hundredth": 584
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 5527,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 5463
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 286,
+              "largest": 1372.7140188217163,
+              "by_more_than_one_hundredth": 286
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 25,
+          "structure_loss": 10.53209400177002
+        }
+      },
+      {
+        "dimension": "visual preset",
+        "value": "night-teal",
+        "records": 16,
+        "validity": {
+          "asked": 16,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 16,
+          "invalid_by_code": {
+            "out_of_range": 16,
+            "tree": 16
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 16,
+          "values_projected": 4412,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 230,
+              "largest": 1737.428970336914,
+              "by_more_than_one_hundredth": 230
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 459,
+              "largest": 19.973804339766502,
+              "by_more_than_one_hundredth": 459
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 3539,
+              "largest": 2.004091262817383,
+              "by_more_than_one_hundredth": 3497
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 184,
+              "largest": 1371.7368602752686,
+              "by_more_than_one_hundredth": 184
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 16,
+          "structure_loss": 10.587549209594727
+        }
+      },
+      {
+        "dimension": "visual preset",
+        "value": "warm-paper",
+        "records": 19,
+        "validity": {
+          "asked": 19,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 19,
+          "invalid_by_code": {
+            "out_of_range": 19,
+            "tree": 19
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 19,
+          "values_projected": 5210,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 260,
+              "largest": 2020.4079246520996,
+              "by_more_than_one_hundredth": 260
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 523,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 523
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 4196,
+              "largest": 2.063450336456299,
+              "by_more_than_one_hundredth": 4153
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 231,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 231
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 19,
+          "structure_loss": 10.249533653259277
+        }
+      },
+      {
+        "dimension": "density",
+        "value": "preset",
+        "records": 82,
+        "validity": {
+          "asked": 82,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 82,
+          "invalid_by_code": {
+            "out_of_range": 82,
+            "tree": 82
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 22342,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 1054,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 1054
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 2158,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 2156
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 18180,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 17959
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 950,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 950
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 82,
+          "structure_loss": 10.394569396972656
+        }
+      },
+      {
+        "dimension": "content length",
+        "value": "unnamed",
+        "records": 82,
+        "validity": {
+          "asked": 82,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 82,
+          "invalid_by_code": {
+            "out_of_range": 82,
+            "tree": 82
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 22342,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 1054,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 1054
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 2158,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 2156
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 18180,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 17959
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 950,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 950
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 82,
+          "structure_loss": 10.394569396972656
+        }
+      },
+      {
+        "dimension": "state",
+        "value": "default",
+        "records": 82,
+        "validity": {
+          "asked": 82,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 82,
+          "invalid_by_code": {
+            "out_of_range": 82,
+            "tree": 82
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 22342,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 1054,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 1054
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 2158,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 2156
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 18180,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 17959
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 950,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 950
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 82,
+          "structure_loss": 10.394569396972656
+        }
+      },
+      {
+        "dimension": "state",
+        "value": "disabled",
+        "records": 72,
+        "validity": {
+          "asked": 72,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 72,
+          "invalid_by_code": {
+            "out_of_range": 72,
+            "tree": 72
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 72,
+          "values_projected": 19575,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 938,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 938
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 1865,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 1863
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 15927,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 15734
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 845,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 845
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 72,
+          "structure_loss": 10.440109252929688
+        }
+      },
+      {
+        "dimension": "state",
+        "value": "focused",
+        "records": 7,
+        "validity": {
+          "asked": 7,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 7,
+          "invalid_by_code": {
+            "out_of_range": 7,
+            "tree": 7
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 7,
+          "values_projected": 1875,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 78,
+              "largest": 2008.342227935791,
+              "by_more_than_one_hundredth": 78
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 180,
+              "largest": 17.322755452245474,
+              "by_more_than_one_hundredth": 180
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 1535,
+              "largest": 2.0205044746398926,
+              "by_more_than_one_hundredth": 1517
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 82,
+              "largest": 1157.423710823059,
+              "by_more_than_one_hundredth": 82
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 7,
+          "structure_loss": 10.384024620056152
+        }
+      },
+      {
+        "dimension": "state",
+        "value": "hover",
+        "records": 26,
+        "validity": {
+          "asked": 26,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 26,
+          "invalid_by_code": {
+            "out_of_range": 26,
+            "tree": 26
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 26,
+          "values_projected": 7077,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 355,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 355
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 711,
+              "largest": 26.53247833251953,
+              "by_more_than_one_hundredth": 711
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 5686,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 5618
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 325,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 325
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 26,
+          "structure_loss": 10.422338485717773
+        }
+      },
+      {
+        "dimension": "state",
+        "value": "pressed",
+        "records": 19,
+        "validity": {
+          "asked": 19,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 19,
+          "invalid_by_code": {
+            "out_of_range": 19,
+            "tree": 19
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 19,
+          "values_projected": 5134,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 227,
+              "largest": 2018.099193572998,
+              "by_more_than_one_hundredth": 227
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 442,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 442
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 4229,
+              "largest": 2.0704970359802246,
+              "by_more_than_one_hundredth": 4177
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 236,
+              "largest": 1397.284483909607,
+              "by_more_than_one_hundredth": 236
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure": {
+          "records": 19,
+          "structure_loss": 10.456138610839844
+        }
+      }
+    ]
+  }
+}

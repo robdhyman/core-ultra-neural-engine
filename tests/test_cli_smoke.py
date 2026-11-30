@@ -387,3 +387,41 @@ def test_arms_that_differ_in_more_than_their_loss_are_refused(tmp_path):
     result = run_cli("pipeline", "--config", config, "--plan")
     assert result.returncode == 2
     assert "the arms differ in steps" in result.stderr
+
+
+# --- the committed smoke run -------------------------------------------------------------
+
+COMMITTED = REPO_ROOT / "records" / "pipelines" / "20261130T231708Z-smoke-v1-6b5d299af418.json"
+
+
+def test_the_committed_smoke_run_is_the_committed_configuration_and_ran_in_minutes():
+    record = json.loads(COMMITTED.read_text())
+    assert record["configuration"]["file"] == str(SMOKE)
+    assert record["configuration"]["sha256"] == sha256((REPO_ROOT / SMOKE).read_bytes())
+    assert record["completed"] is True and [stage["exit_code"] for stage in record["stages"]] == [0] * 6
+    assert record["seconds"] < 5 * 60
+    doctor = REPO_ROOT / "records" / record["doctor"]["record"]
+    assert sha256(doctor.read_bytes()) == record["doctor"]["sha256"]
+
+
+def test_every_file_the_committed_smoke_run_wrote_is_committed_as_it_was_written():
+    """The weights are not in git; where they are on this machine they are held to their hash too."""
+    record = json.loads(COMMITTED.read_text())
+    for stage in record["stages"]:
+        for what, entry in stage["wrote"].items():
+            path = REPO_ROOT / entry["path"]
+            assert not Path(entry["path"]).is_absolute()
+            if what == "checkpoint" and not path.exists():
+                continue
+            assert sha256(path.read_bytes()) == entry["sha256"], f"{stage['stage']}: {what}"
+
+
+def test_the_committed_report_is_what_report_builds_from_the_committed_records(tmp_path):
+    record = json.loads(COMMITTED.read_text())
+    stages = {stage["stage"]: stage for stage in record["stages"]}
+    result = run_cli("report", "--evaluations", *(stages[f"evaluate {arm}"]["wrote"]["record"]["path"] for arm in ARMS), "--out", tmp_path)
+    assert result.returncode == 0, result.stderr
+    (again,) = tmp_path.glob("*.json")
+    committed = json.loads((REPO_ROOT / stages["report"]["wrote"]["record"]["path"]).read_text())
+    assert json.loads(again.read_text())["rows"] == committed["rows"]
+    assert sorted(row["arm"] for row in committed["rows"]) == sorted(ARMS)
