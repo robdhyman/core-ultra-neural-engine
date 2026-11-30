@@ -1,8 +1,8 @@
 """The project's single command-line entry point.
 
-`doctor`, `measure step`, `measure generation`, `design check`, `design draw`,
-`data generate`, `data check`, `data gallery`, `renderer check` and `train`
-exist so far. The spec's later verbs (`evaluate`, `report`) are added by the
+`doctor`, `measure step`, `measure generation`, `measure inference`,
+`design check`, `design draw`, `data generate`, `data check`, `data gallery`,
+`renderer check` and `train` exist so far. The spec's later verbs (`evaluate`, `report`) are added by the
 issues that build them.
 
 `scene export` and `scene compare` (issue #32) write a scene as an editable
@@ -113,6 +113,24 @@ def _parser() -> argparse.ArgumentParser:
     generation.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
     generation.add_argument("--json", action="store_true", help="print the measurement record as JSON instead of text")
     generation.set_defaults(run=_measure_generation)
+    inference = kinds.add_parser(
+        "inference",
+        help="time a frame of D, Neural Scene with a checkpoint",
+        description=(
+            "Ask a scene session for every application state of a dataset configuration in D, Neural Scene "
+            "with the scene model of a checkpoint, in a process of its own, and save a measurement record of "
+            "the time a frame takes on the CPU, the phases of a frame, the forward pass alone on each device, "
+            "the peak memory and the count of invalid scenes and projected values, with the doctor record it "
+            "is tied to. Exits 1 when doctor lists a problem, another measurement is running or the measuring "
+            "process fails, and 2 when the configuration or the checkpoint cannot be used or the record "
+            "already exists."
+        ),
+    )
+    inference.add_argument("--checkpoint", type=Path, required=True, metavar="DIR", help="checkpoint folder, such as artifacts/checkpoints/<run>")
+    inference.add_argument("--config", type=Path, default=None, metavar="PATH", help="measurement configuration (default: configs/measure/inference-v1.json)")
+    inference.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
+    inference.add_argument("--json", action="store_true", help="print the measurement record as JSON instead of text")
+    inference.set_defaults(run=_measure_inference)
 
     design = verbs.add_parser(
         "design",
@@ -428,6 +446,70 @@ def _measure_generation(args: argparse.Namespace) -> int:
     print(f"Doctor record      {saved['doctor']['path']}", file=notice)
     print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
     return 0 if record["runs_wrote_the_same_manifest"] else 1
+
+
+def _measure_inference(args: argparse.Namespace) -> int:
+    from core_ultra import doctor, inference_measurement, step_measurement, training
+
+    def unusable(error: inference_measurement.ConfigError) -> int:
+        print(f"core-ultra: the measurement configuration cannot be used ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return 2
+
+    def no_checkpoint(error: training.CheckpointError) -> int:
+        print(f"core-ultra: nothing was measured, because the checkpoint cannot be used: {error}", file=sys.stderr)
+        return 2
+
+    try:
+        config = inference_measurement.load_config(args.config or inference_measurement.DEFAULT_CONFIG)
+        # Before doctor and anything else: weights that are not their manifest's stop here.
+        training.load_checkpoint(args.checkpoint)
+    except inference_measurement.ConfigError as error:
+        return unusable(error)
+    except training.CheckpointError as error:
+        return no_checkpoint(error)
+
+    running = step_measurement.other_measurements()
+    if running:
+        print(
+            "core-ultra: nothing was measured, because another measurement is running "
+            f"(process {', '.join(map(str, running))}); overlapping measurements slow each other",
+            file=sys.stderr,
+        )
+        return 1
+    report = doctor.collect_report()
+    if report["problems"]:
+        print("core-ultra: nothing was measured, because doctor lists a problem:", file=sys.stderr)
+        for problem in report["problems"]:
+            print(f"  - {problem}", file=sys.stderr)
+        return 1
+
+    try:
+        record = inference_measurement.measure(config, args.checkpoint, report, progress=lambda message: print(message, file=sys.stderr, flush=True))
+    except inference_measurement.ConfigError as error:
+        return unusable(error)
+    except training.CheckpointError as error:
+        return no_checkpoint(error)
+    except RuntimeError as error:
+        print(f"core-ultra: nothing was measured, because the measuring process failed: {error}", file=sys.stderr)
+        return 1
+    root = args.records or inference_measurement.DEFAULT_RECORDS_ROOT
+    try:
+        saved = inference_measurement.save(record, report, root)
+    except FileExistsError as error:
+        print(f"core-ultra: {error.filename} already exists; records are never overwritten", file=sys.stderr)
+        return 2
+
+    sys.stdout.write(inference_measurement.to_json(record) if args.json else inference_measurement.to_text(record))
+    # With --json, stdout stays a single JSON document.
+    notice = sys.stderr if args.json else sys.stdout
+    print(file=notice)
+    print(f"Saved record       {saved['measurement']['path']}", file=notice)
+    print(f"Record SHA-256     {saved['measurement']['sha256']}", file=notice)
+    print(f"Doctor record      {saved['doctor']['path']}", file=notice)
+    print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
+    return 0
 
 
 def _design_check(args: argparse.Namespace) -> int:

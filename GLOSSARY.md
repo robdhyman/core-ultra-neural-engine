@@ -156,6 +156,14 @@ _Avoid_: Training curve, metrics file, history
 The weights a training run leaves, with a manifest that gives their hash, the scene model's size and input vocabulary, and the dataset they were fitted to. The weights stay on the machine; the manifest is committed. Weights whose hash is not their manifest's are never loaded.
 _Avoid_: Model file, snapshot, weights alone
 
+**Projection**:
+Moving a number of a candidate scene that lies outside its allowed bounds onto the nearest bound, before scene validation. Every projected value is logged and counted, apart from invalid scenes. A value with no nearest bound (a box without area, a number that is not finite) is never projected, and nothing about the tree or the bound elements is. D, Neural Scene is always projected; A, Reference never. There is no limit on how far a value is moved, so the distances are reported with the count.
+_Avoid_: Repair, clamp, fix-up, correction
+
+**Inference latency**:
+The wall-clock time one frame takes in D, Neural Scene through the scene session: from application state and conditioning to the validated scene and its image, for one state at a time. A state's first frame and its frames again are given apart, because the runtime renderer shapes a text once and keeps it. `measure inference` measures it.
+_Avoid_: Speed, frame rate alone, response time
+
 ### Experiments
 
 **Variant**:
