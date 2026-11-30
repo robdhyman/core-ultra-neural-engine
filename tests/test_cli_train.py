@@ -177,10 +177,14 @@ def test_the_run_starts_from_new_weights_drawn_from_its_seed(run, record, exampl
 
 
 def test_train_has_no_option_to_start_from_a_checkpoint():
+    # `--resume` (issue #19) continues an interrupted run under its own
+    # configuration and dataset and is refused for any other
+    # (tests/test_cli_train_resume.py); it is not a way to start a run.
     usage = run_cli("train", "--help").stdout
     assert "--config" in usage and "--data" in usage
-    for word in ("--resume", "--init", "--from", "--weights"):
+    for word in ("--init", "--from", "--weights", "--start"):
         assert word not in usage
+    assert "never a way to start another run from saved weights" in " ".join(usage.split())
 
 
 def test_the_structure_loss_is_the_only_loss_and_nothing_is_drawn(record):

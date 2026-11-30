@@ -1,0 +1,54 @@
+{
+  "kind": "training-config",
+  "name": "smoke-render",
+  "version": 1,
+  "note": "Issue #19, the structure-plus-render arm of the smoke configuration (configs/pipeline/smoke-v1.json), written before it was run. It is smoke-structure-v1 with a render loss and nothing else changed: the same scene model, dataset, seed, steps, optimiser, resume state and caps. One record is drawn a step at scale 1, because a picture is what a step of this arm costs (about 0.7 s a record on the Apple GPU path, measured in a scratch trial whose record was not kept); the render weight rises from zero to 0.1 over 50 steps. The renderer check it names is the one tiny-render-fit-v3 names. The render loss is not judged: this run shows that the arm trains, logs both losses apart and leaves a checkpoint, not that pictures help.",
+  "scene_model": "configs/scene-model/smoke-v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 19,
+  "device": "mps",
+  "steps": 150,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.003,
+    "weight_decay": 0.0,
+    "warmup_steps": 10,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    },
+    "weights": {
+      "structure": 1.0,
+      "render": 0.1
+    },
+    "render": {
+      "renderer_check": {
+        "record": "records/renderer/20261129T190052Z-stage-3-6b5d299af418.json",
+        "sha256": "fe07324d5e2ae1a906ff14017c525ee914c6b54a9df26f7e46ef0273b0e75dd3"
+      },
+      "scale": 1.0,
+      "records_per_step": 1,
+      "ramp_steps": 50
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  },
+  "resume_every": 50,
+  "caps": {
+    "elapsed_seconds": 600,
+    "process_footprint_bytes": 12884901888
+  }
+}

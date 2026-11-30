@@ -1,0 +1,41 @@
+{
+  "kind": "training-config",
+  "name": "smoke-structure",
+  "version": 1,
+  "note": "Issue #19, the structure-only arm of the smoke configuration (configs/pipeline/smoke-v1.json), written before it was run. It exists to show that the pipeline runs, in minutes; it fits nothing and no result is claimed from it. The scene model is the smoke size, the dataset the tiny one, 150 steps on all 82 records. The steps and the learning rate were set after scratch trials on the CPU whose records were not kept: 150 steps at 0.003 left a structure loss near 0.2 and 56 valid scenes of 82, enough for every column of a report's row to hold a number. `fit.structure_loss_at_most` is a tenth of where the eight terms start together and says only that the run learned. A resume state is saved every 50 steps. The caps are ten minutes of steps and 12 GiB of process footprint, far above what the run needs: they are there so that a run that goes wrong stops. It differs from smoke-render-v1 in its name, its note and its loss, and in nothing else.",
+  "scene_model": "configs/scene-model/smoke-v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 19,
+  "device": "mps",
+  "steps": 150,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.003,
+    "weight_decay": 0.0,
+    "warmup_steps": 10,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  },
+  "resume_every": 50,
+  "caps": {
+    "elapsed_seconds": 600,
+    "process_footprint_bytes": 12884901888
+  }
+}

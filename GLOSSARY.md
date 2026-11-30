@@ -156,6 +156,14 @@ _Avoid_: Training curve, metrics file, history
 The weights a training run leaves, with a manifest that gives their hash, the scene model's size and input vocabulary, and the dataset they were fitted to. The weights stay on the machine; the manifest is committed. Weights whose hash is not their manifest's are never loaded.
 _Avoid_: Model file, snapshot, weights alone
 
+**Resume state**:
+What an unfinished training run saves, every so many steps, so that it can be continued after an interruption: the weights, the optimiser's state, where each seeded order of records stands and the loss log so far. It continues its own run under the same configuration, dataset and environment and nothing else; it is deleted when the run ends. It is not a checkpoint, and no run starts from one.
+_Avoid_: Checkpoint (that is what a finished run leaves), snapshot, autosave
+
+**Compute cap**:
+A limit a training configuration sets on what a run may use: the wall-clock time of its steps, summed over every resumption, or the peak memory of its process. A run at or over a cap takes no further step, keeps what it had and says in its record which cap stopped it. A run that stopped at its cap is over.
+_Avoid_: Budget (that is what is agreed for an arm), timeout, limit alone
+
 **Projection**:
 Moving a number of a candidate scene that lies outside its allowed bounds onto the nearest bound, before scene validation. Every projected value is logged and counted, apart from invalid scenes. A value with no nearest bound (a box without area, a number that is not finite) is never projected, and nothing about the tree or the bound elements is. D, Neural Scene is always projected; A, Reference never. There is no limit on how far a value is moved, so the distances are reported with the count.
 _Avoid_: Repair, clamp, fix-up, correction
@@ -187,6 +195,22 @@ _Avoid_: Rhythm loss, consistency score
 **Ablation**:
 The same evaluation with the trained weights replaced by random ones of the same architecture, drawn from a stated seed. What the trained weights add is the difference between the two.
 _Avoid_: Baseline (that is the structure-only arm), control
+
+**Arm**:
+One of the two ways the same scene model is trained: the **structure-only arm**, on the structure loss alone, and the **structure-plus-render arm**, on the structure loss and the render loss. The arms of one comparison differ in their loss and in nothing else. A checkpoint's arm is read from the losses its manifest lists.
+_Avoid_: Variant (that is an interface alternative), condition, model A and model B
+
+**Report**:
+The rows of both arms side by side, built from evaluation records on disk: for each, the arm, what its training run cost, what was measured, the ablation and the breakdowns. Each evaluation record is used only when it leads back by hash to its doctor record, its checkpoint's manifest, its training record and that run's loss log. A report measures nothing. `report` writes it.
+_Avoid_: Results, summary, dashboard, review gallery (that shows a dataset)
+
+**Pipeline configuration**:
+The file that names what one run from data to report uses: a dataset configuration, a training configuration for each arm, an evaluation configuration and a split. `pipeline` starts the commands in order from it. Smoke, pilot and full are pipeline configurations, never programs.
+_Avoid_: Preset (that is a visual preset), profile, mode, recipe
+
+**Smoke configuration**:
+The pipeline configuration small enough to run from data to report in minutes: the tiny dataset and a scene model of a size that trains in seconds. It shows that the pipeline runs and that every file is written. Its numbers are about records the checkpoints were fitted to, and nothing is concluded from them.
+_Avoid_: Smoke test (the tests run it; it is a configuration), tiny-set fit (that must fit), quick run
 
 ### Experiments
 

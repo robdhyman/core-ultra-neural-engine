@@ -2,8 +2,8 @@
 
 `doctor`, `measure step`, `measure generation`, `measure inference`,
 `design check`, `design draw`, `data generate`, `data check`, `data gallery`,
-`renderer check`, `train` and `evaluate` exist so far. The spec's last verb, `report`, is added by the
-issue that builds it.
+`renderer check`, `train`, `evaluate` and `report` exist. `pipeline` (issue
+#19) starts those commands in order from one configuration.
 
 `scene export` and `scene compare` (issue #32) write a scene as an editable
 SVG and measure that SVG against the runtime renderer.
@@ -346,6 +346,44 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
     evaluate.add_argument("--json", action="store_true", help="print the record as JSON instead of text")
     evaluate.set_defaults(run=_evaluate)
+
+    report = verbs.add_parser(
+        "report",
+        help="lay the arms' rows side by side, from evaluation records on disk",
+        description=(
+            "Build one row for each evaluation record given: the arm its checkpoint was trained in, what that "
+            "training run cost and what `evaluate` measured, with the random-weights ablation and the breakdowns. "
+            "Nothing is measured and no model is loaded. A record is used only when it leads back, hash by hash, to "
+            "its doctor record, its checkpoint's manifest, its training record and that run's loss log; both arms "
+            "must be there for every dataset and split. Saves the report as a JSON record and a Markdown page. "
+            "Nothing is claimed from the rows. Exits 2 when a file given cannot be used or the report already exists."
+        ),
+    )
+    report.add_argument("--evaluations", type=Path, required=True, nargs="+", metavar="PATH", help="evaluation records, such as records/evaluations/<record>.json, of both arms")
+    report.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the doctor and training records are read under (default: records)")
+    report.add_argument("--checkpoints", type=Path, default=None, metavar="DIR", help="folder the checkpoints' manifests are read under (default: artifacts/checkpoints)")
+    report.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder the report is written to (default: <records>/reports)")
+    report.add_argument("--json", action="store_true", help="print the report as JSON instead of text")
+    report.set_defaults(run=_report)
+
+    pipeline = verbs.add_parser(
+        "pipeline",
+        help="start the commands from data to report in order, from one configuration",
+        description=(
+            "Start, each as a process of its own and in this order: `data generate`, `train` for the structure-only "
+            "arm, `train` for the structure-plus-render arm, `evaluate` for each checkpoint and `report`, with the "
+            "configurations a pipeline configuration names. Saves a record of every command as it was run, its exit "
+            "code and time and the files it wrote, with the doctor record it is tied to. A stage that does not exit "
+            "with 0 is the last. Exits 1 when a stage failed and 2 when the configuration cannot be used or the "
+            "record already exists."
+        ),
+    )
+    pipeline.add_argument("--config", type=Path, required=True, metavar="PATH", help="pipeline configuration, such as configs/pipeline/smoke-v1.json")
+    pipeline.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
+    pipeline.add_argument("--artifacts", type=Path, default=None, metavar="DIR", help="folder the dataset and the checkpoints are written under (default: artifacts)")
+    pipeline.add_argument("--plan", action="store_true", help="print the commands as JSON and start nothing")
+    pipeline.add_argument("--json", action="store_true", help="print the record as JSON instead of text")
+    pipeline.set_defaults(run=_pipeline)
     return parser
 
 
@@ -868,6 +906,71 @@ def _evaluate(args: argparse.Namespace) -> int:
     print(f"Doctor record      {saved['doctor']['path']}", file=notice)
     print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
     return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    from core_ultra import report
+
+    records = args.records or report.DEFAULT_RECORDS_ROOT
+    try:
+        record = report.build(args.evaluations, records, args.checkpoints or report.DEFAULT_CHECKPOINTS_ROOT)
+    except report.SourceError as error:
+        print(f"core-ultra: no report was written, because the evaluations given cannot be used ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return 2
+    try:
+        saved = report.save(record, args.out or records / report.REPORTS_DIR)
+    except FileExistsError as error:
+        print(f"core-ultra: {error.filename} already exists; records are never overwritten", file=sys.stderr)
+        return 2
+
+    sys.stdout.write(report.to_json(record) if args.json else report.to_text(record))
+    # With --json, stdout stays a single JSON document.
+    notice = sys.stderr if args.json else sys.stdout
+    print(file=notice)
+    print(f"Saved record       {saved['record']['path']}", file=notice)
+    print(f"Record SHA-256     {saved['record']['sha256']}", file=notice)
+    print(f"Page               {saved['page']['path']}", file=notice)
+    print(f"Page SHA-256       {saved['page']['sha256']}", file=notice)
+    return 0
+
+
+def _pipeline(args: argparse.Namespace) -> int:
+    import json
+
+    from core_ultra import doctor, pipeline
+
+    try:
+        config = pipeline.load_config(args.config)
+    except pipeline.ConfigError as error:
+        print(f"core-ultra: the pipeline configuration cannot be used ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return 2
+    records = args.records or pipeline.DEFAULT_RECORDS_ROOT
+    artifacts = args.artifacts or pipeline.DEFAULT_ARTIFACTS_ROOT
+    if args.plan:
+        print(json.dumps(pipeline.plan(config, records, artifacts), ensure_ascii=False, indent=2))
+        return 0
+
+    report = doctor.collect_report()
+    record = pipeline.run(config, report, records, artifacts, progress=lambda message: print(message, file=sys.stderr, flush=True))
+    try:
+        saved = pipeline.save(record, report, records)
+    except FileExistsError as error:
+        print(f"core-ultra: {error.filename} already exists; records are never overwritten", file=sys.stderr)
+        return 2
+
+    sys.stdout.write(pipeline.to_json(record) if args.json else pipeline.to_text(record))
+    # With --json, stdout stays a single JSON document.
+    notice = sys.stderr if args.json else sys.stdout
+    print(file=notice)
+    print(f"Saved record       {saved['pipeline']['path']}", file=notice)
+    print(f"Record SHA-256     {saved['pipeline']['sha256']}", file=notice)
+    print(f"Doctor record      {saved['doctor']['path']}", file=notice)
+    print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
+    return 0 if record["completed"] else 1
 
 
 def _write_once(path: Path, data: bytes) -> bool:

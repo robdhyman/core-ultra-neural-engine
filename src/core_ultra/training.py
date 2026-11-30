@@ -64,6 +64,29 @@ New weights, always. A run starts from the weights its seed draws. There is no
 option to start from a checkpoint, and `load_checkpoint` is for measuring and
 drawing with a model, not for carrying one into another run. A checkpoint's
 manifest states which dataset it was fitted to.
+
+Resuming is not starting. A configuration that gives `resume_every` saves a
+resume state every that many steps, in the run's checkpoint folder:
+`resume.json`, with the loss log so far, the times of the steps and what the
+run is (its configuration, dataset and environment, each by hash), and
+`resume-<step>.pt`, the weights, the optimiser's state, the state of each
+seeded order of records and PyTorch's CPU random state. `run(resume=folder)`
+continues that run, under its own name, from the step after the state, and
+refuses (`ResumeError`) a state of another configuration, dataset or
+environment or one whose file is not the one named by hash. On the CPU the
+resumed run takes the steps the uninterrupted run takes, bit for bit; the
+Apple GPU path is not bit-for-bit repeatable with or without an interruption,
+and its dropout draws from a random state that is not saved. The record lists
+each resumption under `resumed`. When the run ends, the resume state is
+deleted: a finished run cannot be resumed, and a resume state is never a
+checkpoint.
+
+Compute caps. A configuration's `caps` may hold `elapsed_seconds` and
+`process_footprint_bytes` (see `CAPS`). Both are looked at after every step
+but the last. A run at or over a cap takes no further step: the checkpoint,
+the loss log and the record are written as for any run, the record's
+`stopped` says which cap, what the run had reached and after which step, and
+`completed` is false. Such a run is over; it leaves no resume state.
 """
 
 from __future__ import annotations

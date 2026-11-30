@@ -1,0 +1,17 @@
+{
+  "kind": "scene-model-config",
+  "name": "scene-model-smoke",
+  "version": 1,
+  "note": "The scene model at a size that trains in seconds, for the smoke configuration of issue #19 and for nothing else: 64 dimensions and 2 layers, about a hundredth of the parameters of configs/scene-model/v1.json, the size the command-line tests have used since issue #15. It was not chosen from a measurement and no result is claimed from it. The positions and the number format are those of version 1, so the same code paths run.",
+  "model": {
+    "d_model": 64,
+    "layers": 2,
+    "heads": 4,
+    "feedforward": 128
+  },
+  "positions": {
+    "bound": 32,
+    "structural": 16
+  },
+  "dtype": "float32"
+}
