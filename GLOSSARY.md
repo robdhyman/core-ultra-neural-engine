@@ -164,6 +164,30 @@ _Avoid_: Repair, clamp, fix-up, correction
 The wall-clock time one frame takes in D, Neural Scene through the scene session: from application state and conditioning to the validated scene and its image, for one state at a time. A state's first frame and its frames again are given apart, because the runtime renderer shapes a text once and keeps it. `measure inference` measures it.
 _Avoid_: Speed, frame rate alone, response time
 
+**Evaluation**:
+One measurement of a checkpoint on one split of a written dataset, in D, Neural Scene, saved as one record. What is expected comes from the kernel, the adapter and the record's true scene, never from the scene model's own confidence. `evaluate` makes it.
+_Avoid_: Benchmark, score, test run
+
+**Synthetic-domain result**:
+A result measured on dataset records the generator wrote. Every evaluation is labelled one until the hand-authored evaluation set exists.
+_Avoid_: Result alone, real-world result
+
+**Visual fidelity**:
+How close the runtime renderer's image of a written scene is to its image of the true scene, in levels of 255 over every pixel and channel. Only a valid scene has one, so it is always read beside scene validity.
+_Avoid_: Accuracy, pixel loss, render loss (that is the training renderer's)
+
+**Alignment error**:
+For a set of bound elements that share an edge or a centre line in the true scene, how far apart the written scene puts that line, in viewport units. Measured in evaluation; the scene model has no output for it.
+_Avoid_: Misalignment score, alignment loss
+
+**Repetition error**:
+For a set of bound elements the true scene repeats (one parent, one role, one size), how far the written scene's sizes are from equal, and, where the true scene spaces them evenly, how far its steps are from equal. Viewport units. Measured in evaluation; the scene model has no output for it.
+_Avoid_: Rhythm loss, consistency score
+
+**Ablation**:
+The same evaluation with the trained weights replaced by random ones of the same architecture, drawn from a stated seed. What the trained weights add is the difference between the two.
+_Avoid_: Baseline (that is the structure-only arm), control
+
 ### Experiments
 
 **Variant**:

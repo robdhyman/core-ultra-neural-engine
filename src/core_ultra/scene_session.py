@@ -304,7 +304,7 @@ class SessionReport:
 
 
 class SceneSession:
-    def __init__(self, layout: Any = None, checkpoint: Any = None) -> None:
+    def __init__(self, layout: Any = None, checkpoint: Any = None, *, scene_writer: Any = None) -> None:
         """`layout` is the layout (`core_ultra.layout_family.load`) whose
         design conditions the session draws; without one, the default layout
         configuration's.
@@ -312,9 +312,16 @@ class SceneSession:
         `checkpoint` is the folder of the checkpoint whose scene model writes
         the scene in D, Neural Scene (`core_ultra.training.load_checkpoint`
         reads it, and refuses weights that are not the ones its manifest
-        names). A session without one draws A, Reference only."""
+        names). A session without one draws A, Reference only.
+
+        `scene_writer` is a scene writer made elsewhere
+        (`core_ultra.neural_scene.NeuralSceneWriter`), in the place of a
+        checkpoint's: `evaluate` gives one whose scene model has random
+        weights. A session takes a checkpoint or a scene writer, never both."""
+        if checkpoint is not None and scene_writer is not None:
+            raise ValueError("a scene session takes a checkpoint or a scene writer, not both")
         self._layout = layout
-        self._writer: Any = None
+        self._writer: Any = scene_writer
         if checkpoint is not None:
             # Imported here so that a session without a scene model loads no PyTorch.
             from core_ultra import neural_scene

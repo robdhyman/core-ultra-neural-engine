@@ -184,7 +184,7 @@ def test_a_missing_dependency_still_prints_readable_text():
     assert "psutil" in result.stdout
 
 
-@pytest.mark.parametrize("verb", ["evaluate", "report"])
+@pytest.mark.parametrize("verb", ["report"])
 def test_later_verbs_are_not_offered_yet(verb):
     # `--help` so that a verb which has since been added prints its help and
     # exits 0 here, and this test fails at once, instead of starting the work
