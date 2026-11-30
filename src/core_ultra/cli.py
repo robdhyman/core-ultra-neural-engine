@@ -314,6 +314,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     train.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
     train.add_argument("--checkpoints", type=Path, default=None, metavar="DIR", help="folder the checkpoint is written under (default: artifacts/checkpoints)")
+    train.add_argument(
+        "--resume",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help="continue an interrupted run from the resume state in its checkpoint folder, under the same configuration and dataset; never a way to start another run from saved weights",
+    )
     train.add_argument("--json", action="store_true", help="print the record as JSON instead of text")
     train.set_defaults(run=_train)
 
@@ -778,9 +785,15 @@ def _train(args: argparse.Namespace) -> int:
             args.records or training.DEFAULT_RECORDS_ROOT,
             args.checkpoints or training.DEFAULT_CHECKPOINTS_ROOT,
             progress=lambda message: print(message, file=sys.stderr, flush=True),
+            resume=args.resume,
         )
     except FileExistsError as error:
         print(f"core-ultra: {error.filename} already exists; nothing was trained and nothing is overwritten", file=sys.stderr)
+        return 2
+    except training.ResumeError as error:
+        print(f"core-ultra: nothing was trained, because the run cannot be resumed ({len(error.problems)}):", file=sys.stderr)
+        for problem in error.problems:
+            print(f"  - {problem}", file=sys.stderr)
         return 2
     except training.RenderError as error:
         print(f"core-ultra: nothing was trained, because the render loss cannot be used ({len(error.problems)}):", file=sys.stderr)
@@ -805,7 +818,9 @@ def _train(args: argparse.Namespace) -> int:
     print(f"Its manifest       {saved['checkpoint_manifest']['path']}", file=notice)
     print(f"Doctor record      {saved['doctor']['path']}", file=notice)
     print(f"Doctor SHA-256     {saved['doctor']['sha256']}", file=notice)
-    return 0 if record["passed"] else 1
+    if record["stopped"] is not None:
+        print(f"core-ultra: the run stopped at a cap after step {record['stopped']['after_step']} of {record['steps']} ({record['stopped']['by']}); what it had is saved", file=sys.stderr)
+    return 0 if record["passed"] and record["completed"] else 1
 
 
 def _evaluate(args: argparse.Namespace) -> int:
