@@ -446,6 +446,10 @@ class Dataset:
     sources: tuple[tuple[Any, Any], ...] = ()
 
 
+# The one split of a dataset with splits that `train` reads.
+TRAINED_SPLIT = "train"
+
+
 def inputs_and_targets_sha256(manifest: Mapping[str, Any]) -> str:
     """One hash of what a dataset teaches: every record's id with the hashes
     of its model inputs and of its target, in the manifest's order. Two
@@ -465,9 +469,14 @@ def default_dataset_folder(config: Config) -> Path:
 def load_dataset(folder: str | Path, config: Config) -> Dataset:
     """Every record of the dataset in `folder`, checked and encoded.
 
+    Of a dataset with splits, every record of the split `train` and no
+    other: the file of a record in another split is never opened, so nothing
+    held out can reach a weight. `identity["splits"]` then says so, and
+    `evaluate` reads it from the checkpoint's manifest.
+
     Raises `DatasetError` unless the folder's manifest is of the dataset
-    configuration the training configuration names, has no splits, and every
-    record file has the hash the manifest gives.
+    configuration the training configuration names and every record file
+    read has the hash the manifest gives.
     """
     from core_ultra import design, layout_family, scene_model
 
@@ -483,14 +492,21 @@ def load_dataset(folder: str | Path, config: Config) -> Dataset:
     try:
         generated_from = manifest["configuration"]["sha256"]
         provenance = {name: {"file": manifest["asset_provenance"][name]["file"], "sha256": manifest["asset_provenance"][name]["sha256"]} for name in ("layout", "design")}
-        entries = [{field: entry[field] for field in ("id", "file", "sha256", "inputs_sha256", "target_sha256")} for entry in manifest["records"]]
+        with_splits = "splits" in manifest
+        in_dataset = len(manifest["records"])
+        entries = [
+            {field: entry[field] for field in ("id", "file", "sha256", "inputs_sha256", "target_sha256")}
+            for entry in manifest["records"]
+            if not with_splits or entry.get("split") == TRAINED_SPLIT
+        ]
+        split_rules = dict(manifest["splits"]["rules"]) if with_splits and entries else None
         named = {"name": manifest["dataset"]["name"], "version": manifest["dataset"]["version"], "generator": manifest["generator"]}
     except (KeyError, TypeError):
         raise DatasetError([f"{folder / MANIFEST_NAME} does not hold what a dataset manifest holds"]) from None
     if generated_from != config.dataset_sha256:
         problems.append(f"it was generated from another configuration than {config.dataset_file}")
-    if "splits" in manifest:
-        problems.append("its manifest has splits; this command trains on a whole dataset and would not keep the held-out parts apart")
+    if with_splits and not entries:
+        problems.append(f"its manifest has splits and none of its records is in the split {TRAINED_SPLIT}")
     if not manifest["records"]:
         problems.append("it has no records")
     if problems:
@@ -540,6 +556,8 @@ def load_dataset(folder: str | Path, config: Config) -> Dataset:
         "design": dict(manifest["asset_provenance"]["design"]),
         "fields_read": ["inputs", "target"],
     }
+    if with_splits:
+        identity |= {"splits": [TRAINED_SPLIT], "records_in_dataset": in_dataset, "split_rules": split_rules}
     return Dataset(identity=identity, vocabulary=vocabulary, examples=tuple(examples), sources=tuple(sources))
 
 
@@ -1104,7 +1122,7 @@ def run(
         },
         "fitted_to": dataset_identity,
         "use": (
-            f"Fitted to the {dataset_identity['name']} dataset, version {dataset_identity['version']}, and to nothing else. "
+            f"Fitted to the {dataset_identity['name']} dataset, version {dataset_identity['version']}{_of_split(dataset_identity)}, and to nothing else. "
             "A run on another dataset starts from new weights, never from these."
         ),
     }
@@ -1345,7 +1363,7 @@ def to_text(record: Mapping[str, Any]) -> str:
     lines = [
         f"Run                {record['run']}",
         f"Scene model        {model['parameters']:,} parameters (d_model {architecture['d_model']}, {architecture['layers']} layers, {architecture['heads']} heads), from {model['configuration']['file']}",
-        f"Dataset            {dataset['name']} version {dataset['version']}, {dataset['records']} records, generator version {dataset['generator']['version']}",
+        f"Dataset            {dataset['name']} version {dataset['version']}, {dataset['records']} records{_of_split(dataset)}, generator version {dataset['generator']['version']}",
         f"Started from       {record['started_from']}, seed {record['configuration']['contents']['seed']}",
         f"Losses             structure: {record['losses']['structure']}",
         f"                   render: {record['losses']['render']}",
@@ -1401,6 +1419,12 @@ def to_text(record: Mapping[str, Any]) -> str:
         judged += f"; render loss {fit['render_loss']:.6f}, " + (f"to be at most {fit['render_loss_at_most']}" if fit["render_loss_judged"] else "not judged")
     lines += ["", f"Fit                {'PASSED' if fit['passed'] else 'FAILED'}: {judged}"]
     return "\n".join(lines) + "\n"
+
+
+def _of_split(dataset: Mapping[str, Any]) -> str:
+    if "splits" not in dataset:
+        return ""
+    return f" of its split {', '.join(dataset['splits'])} ({dataset['records_in_dataset']} in the dataset, split by {dataset['split_rules']['file']})"
 
 
 def _gib(count: int | None) -> str:

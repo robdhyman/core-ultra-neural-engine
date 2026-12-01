@@ -335,9 +335,11 @@ def test_a_record_that_is_not_the_one_the_manifest_names_is_refused(folder, data
     assert not (folder / "altered-run" / "records").exists()
 
 
-def test_a_dataset_with_splits_is_refused(folder, dataset, small_model):
-    """Training on a part of a dataset is issue #20's; here a held-out part
-    would be trained on with the rest."""
+def test_a_manifest_that_has_splits_and_gives_no_record_one_is_refused(folder, dataset, small_model):
+    """A dataset with splits is trained on its split `train` and on nothing
+    else (issue #20; `tests/test_cli_evaluate.py` trains on one). A manifest
+    that says it has splits and does not say which records are in `train`
+    is never trained on whole."""
     split = folder / "split-data"
     shutil.copytree(dataset, split)
     manifest = json.loads((split / "manifest.json").read_text())
@@ -345,7 +347,8 @@ def test_a_dataset_with_splits_is_refused(folder, dataset, small_model):
     (split / "manifest.json").write_text(json.dumps(manifest))
     result = train(folder, "split-run", tiny_fit(small_model), split)
     assert result.returncode == 2
-    assert "its manifest has splits" in result.stderr
+    assert "its manifest has splits and none of its records is in the split train" in result.stderr
+    assert not (folder / "split-run" / "records").exists()
 
 
 def test_a_manifest_that_is_not_a_datasets_is_refused_without_a_traceback(folder, small_model):
@@ -749,3 +752,33 @@ def test_git_ignores_the_weights_and_keeps_their_manifest(committed):
     assert ignored(f"{where}/checkpoint.pt")
     assert not ignored(f"{where}/manifest.json")
     assert not ignored(f"records/{committed['loss_log']['file']}")
+
+
+# --- the structure-only baseline on the full dataset (issue #20) ---------------------------------
+
+BASELINE_SEEDS = (21, 22, 23)
+BASELINE_PROBE = REPO_ROOT / "configs" / "train" / "full-structure-probe-v1.json"
+
+
+def baseline_config(seed: int) -> Path:
+    return REPO_ROOT / "configs" / "train" / f"full-structure-seed-{seed}-v1.json"
+
+
+def test_the_three_baseline_configurations_differ_in_their_seed_alone_and_state_their_budget():
+    configs = {seed: json.loads(baseline_config(seed).read_text()) for seed in BASELINE_SEEDS}
+    same = lambda config: {key: value for key, value in config.items() if key not in ("name", "note", "seed")}  # noqa: E731
+    assert same(configs[21]) == same(configs[22]) == same(configs[23])
+    for seed, config in configs.items():
+        assert config["seed"] == seed and config["name"] == f"full-structure-seed-{seed}"
+        assert config["dataset"] == "configs/data/full-v1.json" and config["scene_model"] == "configs/scene-model/v1.json"
+        assert set(config["loss"]) == {"structure"}
+        # The budget: steps, records a step, and the caps a run stops at.
+        assert (config["steps"], config["batch_size"]) == (16000, 128)
+        assert config["caps"] == {"elapsed_seconds": 7200, "process_footprint_bytes": 8 * 2**30}
+        assert config["resume_every"] == 1000
+        assert training.load_config(baseline_config(seed)).name == config["name"]
+    # They are the probe with more steps: the scene model, the optimiser and the loss are the probe's.
+    probe = json.loads(BASELINE_PROBE.read_text())
+    assert probe["seed"] not in BASELINE_SEEDS
+    apart = ("name", "note", "seed", "steps", "fit", "caps", "resume_every")
+    assert {key: value for key, value in probe.items() if key not in apart} == {key: value for key, value in configs[21].items() if key not in apart}

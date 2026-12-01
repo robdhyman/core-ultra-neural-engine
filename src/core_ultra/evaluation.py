@@ -703,7 +703,7 @@ def evaluate(
             "configuration": {name: manifest["training"]["configuration"][name] for name in ("name", "version", "sha256")},
             **{name: manifest["training"][name] for name in ("seed", "steps", "losses")},
         },
-        "fitted_to": {name: fitted[name] for name in ("name", "version", "records", "manifest_sha256", "inputs_and_targets_sha256") if name in fitted},
+        "fitted_to": {name: fitted[name] for name in ("name", "version", "records", "splits", "manifest_sha256", "inputs_and_targets_sha256") if name in fitted},
     }
     doctor_json = {
         "environment_id": doctor_report["environment_id"],
