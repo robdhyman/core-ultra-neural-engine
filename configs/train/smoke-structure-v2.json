@@ -1,0 +1,41 @@
+{
+  "kind": "training-config",
+  "name": "smoke-structure",
+  "version": 2,
+  "note": "Issue #48: smoke-structure-v1 at the version of smoke-render-v2, and nothing else changed. The two arms of a pipeline differ in their name, note and loss and in nothing else, the version included, and the render arm needed a second version to name the renderer check made after the training renderer's texts were corrected. This arm draws nothing and names no check; version 1 still runs. It is the structure-only arm of configs/pipeline/smoke-v2.json. It exists to show that the pipeline runs, in minutes; it fits nothing and no result is read from it. The scene model, dataset, steps, learning rate, threshold, resume state and caps are version 1's, whose note says where each came from. It differs from smoke-render-v2 in its name, its note and its loss, and in nothing else.",
+  "scene_model": "configs/scene-model/smoke-v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 19,
+  "device": "mps",
+  "steps": 150,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.003,
+    "weight_decay": 0.0,
+    "warmup_steps": 10,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  },
+  "resume_every": 50,
+  "caps": {
+    "elapsed_seconds": 600,
+    "process_footprint_bytes": 12884901888
+  }
+}

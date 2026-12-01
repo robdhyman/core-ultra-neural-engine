@@ -928,6 +928,51 @@ def test_the_third_version_of_a_render_configuration_is_the_second_with_the_chec
 
 
 @pytest.mark.parametrize("name", ["tiny-render-fit", "tiny-render-probe"])
+def test_the_fourth_version_of_a_render_configuration_is_the_third_with_the_check_made_since_the_texts_were_corrected(name):
+    """Issue #48 changed what the training renderer's file says of the
+    runtime renderer's shadow, and nothing it draws. The file's hash is
+    another all the same, so the check was run again and version 4 names its
+    record. Nothing else that a run reads changed, the thresholds included:
+    the picture is the one version 3's were measured through."""
+    ours, theirs = (json.loads((CONFIGS / f"{name}-v{version}.json").read_text()) for version in (4, 3))
+    assert ours["version"] == 4 and "#48" in ours["note"]
+    same = lambda config: {key: value for key, value in config.items() if key not in ("version", "note", "loss")}  # noqa: E731
+    assert same(ours) == same(theirs)
+    assert {key: value for key, value in ours["loss"].items() if key != "render"} == {key: value for key, value in theirs["loss"].items() if key != "render"}
+    render, earlier = ours["loss"]["render"], theirs["loss"]["render"]
+    assert {key: value for key, value in render.items() if key != "renderer_check"} == {key: value for key, value in earlier.items() if key != "renderer_check"}
+    data, data_earlier = ((REPO_ROOT / config["renderer_check"]["record"]).read_bytes() for config in (render, earlier))
+    check, check_earlier = json.loads(data), json.loads(data_earlier)
+    assert sha256(data) == render["renderer_check"]["sha256"] and data != data_earlier
+    assert check["passed"] is True and check["config"]["version"] == 5 and check["training_renderer_stage"] == 3
+    assert check["training_renderer_sha256"] == training_renderer.source_sha256() != check_earlier["training_renderer_sha256"]
+    # The list the report quotes holds no fault of the runtime renderer that is fixed.
+    assert any("#46" in line for line in check_earlier["not_seen_by_the_render_loss"])
+    assert not any("#46" in line or "nested outlines" in line for line in check["not_seen_by_the_render_loss"])
+    # Only texts changed: every number the two checks took of a picture or a gradient is the same, on the CPU and on the Apple GPU path.
+    for part in ("support_matrix", "finite_differences", "apple_gpu_path", "moves", "zero_gradients", "agreement", "limits", "text", "shadow"):
+        assert check[part] == check_earlier[part], part
+    changed = {key for key in check if check[key] != check_earlier[key]}
+    assert changed == {"created_at", "doctor", "training_renderer_sha256", "config", "config_sha256", "definitions", "not_seen_by_the_render_loss"}
+    assert {key for key in check["config"] if check["config"][key] != check_earlier["config"][key]} == {"about", "scenes"}
+    assert [entry["name"] for entry in check["config"]["scenes"] if entry not in check_earlier["config"]["scenes"]] == ["shadow-under-opacity"]
+    assert "#46" not in json.dumps(check)
+    assert {key for key in check["definitions"] if check["definitions"][key] != check_earlier["definitions"][key]} == {"shadow_over_paint_or_under_opacity"}
+
+
+@pytest.mark.parametrize("name", ["tiny-render-fit-v3", "tiny-render-probe-v3", "smoke-render-v1"])
+def test_a_check_of_the_file_before_its_texts_were_corrected_no_longer_vouches(name):
+    """Issue #48. A check is of the training renderer's file as it was when
+    the check ran, a comment included."""
+    render = json.loads((CONFIGS / f"{name}.json").read_text())["loss"]["render"]
+    before = json.loads((REPO_ROOT / render["renderer_check"]["record"]).read_text())
+    assert before["passed"] is True and before["training_renderer_stage"] == training_renderer.STAGE
+    with pytest.raises(render_loss.CheckError) as refused:
+        render_loss.vouch(before, render["scale"])
+    assert [f"it checked a training renderer whose source file has SHA-256 {before['training_renderer_sha256']}" in problem for problem in refused.value.problems] == [True]
+
+
+@pytest.mark.parametrize("name", ["tiny-render-fit", "tiny-render-probe", "smoke-render"])
 def test_the_newest_version_of_a_render_configuration_names_a_check_that_vouches_for_the_renderer_as_it_is(name):
     """So there is always a render configuration `train` takes. After a
     change to the training renderer's file the check is run again and a new
@@ -938,7 +983,7 @@ def test_the_newest_version_of_a_render_configuration_names_a_check_that_vouches
     assert sha256(data) == render["renderer_check"]["sha256"]
     vouched = render_loss.vouch(json.loads(data), render["scale"])
     assert vouched["training_renderer_sha256"] == training_renderer.source_sha256() and vouched["training_renderer_stage"] == training_renderer.STAGE
-    assert int(newest.stem.rsplit("-v", 1)[1]) >= 3
+    assert int(newest.stem.rsplit("-v", 1)[1]) >= (2 if name == "smoke-render" else 4)
 
 
 def test_the_committed_render_fit_is_the_tiny_fit_with_a_render_loss_added_and_nothing_else_changed(evidence):

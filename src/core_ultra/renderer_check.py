@@ -142,8 +142,9 @@ DEFINITIONS = {
     ),
     "shadow_over_paint_or_under_opacity": (
         "a row of the agreement in whose scene some element with an elevation above zero has an opacity below 1, "
-        "or casts its shadow over something painted before it: there the runtime renderer's shadow is not the one "
-        "it states (issue #46). A shadow's reach is taken as its element's box moved down by half the elevation "
+        "or casts its shadow over something painted before it. The runtime renderer's shadow is the one it states "
+        "there as on nothing, to within about 3 levels of 255; these rows are summed up apart because they are "
+        "where it would show if that stopped being so. A shadow's reach is taken as its element's box moved down by half the elevation "
         "and grown by the elevation on every side; what is painted before it is every earlier shadow's reach and "
         "the box of every earlier element with a fill, a border or a text, and an opacity above zero"
     ),
@@ -1176,9 +1177,10 @@ def _agreement(entry: dict[str, Any], scale: float, samples: int) -> dict[str, A
 
 
 def _shadow_over_paint_or_under_opacity(scene: Any) -> bool:
-    """Whether some shadow of the scene is drawn where the runtime renderer's
-    is not the one it states (issue #46): under an opacity below 1, or over
-    something painted before it."""
+    """Whether some shadow of the scene is drawn under an opacity below 1, or
+    over something painted before it. The runtime renderer's shadow is the
+    one it states there too; a scene of this kind is where it would show if
+    it were not."""
     painted: list[tuple[float, float, float, float]] = []
     for element in scene.elements:
         style = element.style
@@ -1284,9 +1286,10 @@ def check(config: dict[str, Any], doctor_report: dict[str, Any], progress: Progr
                 for primitive in (*drawn_primitives(), TOGETHER)
                 if any(row["primitive"] == primitive for row in agreement)
             },
-            # Over something painted, and under an opacity below 1, the
-            # runtime renderer's shadow is not the one it states (issue #46):
-            # those scenes are also summed up apart from the shadow's others.
+            # Scenes with a shadow over something painted, or under an opacity
+            # below 1, are also summed up apart from the shadow's others: the
+            # runtime renderer's shadow is the one it states in both, and
+            # these rows are where it would show if it were not.
             "shadow_on_nothing_at_full_opacity": _agreement_summary([row for row in agreement if row["primitive"] == SHADOW and not row["shadow_over_paint_or_under_opacity"]]),
             "shadow_over_paint_or_under_opacity": _agreement_summary([row for row in agreement if row["shadow_over_paint_or_under_opacity"]]),
             "rows": agreement,
@@ -1473,7 +1476,7 @@ def to_text(record: dict[str, Any]) -> str:
             for comparison in _COMPARISONS
         )
         lines.append(f"    {'mean, largest, largest':<34}  {cells}".rstrip())
-    for label, key in (("shadow, on nothing at an opacity of 1", "shadow_on_nothing_at_full_opacity"), ("a shadow over paint or under an opacity below 1 (issue #46)", "shadow_over_paint_or_under_opacity")):
+    for label, key in (("shadow, on nothing at an opacity of 1", "shadow_on_nothing_at_full_opacity"), ("shadow, over paint or under an opacity below 1", "shadow_over_paint_or_under_opacity")):
         summary = agreement[key]
         if summary["scenes_drawn"]:
             cells = "".join(

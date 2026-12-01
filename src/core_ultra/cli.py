@@ -378,7 +378,7 @@ def _parser() -> argparse.ArgumentParser:
             "record already exists."
         ),
     )
-    pipeline.add_argument("--config", type=Path, required=True, metavar="PATH", help="pipeline configuration, such as configs/pipeline/smoke-v1.json")
+    pipeline.add_argument("--config", type=Path, required=True, metavar="PATH", help="pipeline configuration, such as configs/pipeline/smoke-v2.json")
     pipeline.add_argument("--records", type=Path, default=None, metavar="DIR", help="folder the records are written under (default: records)")
     pipeline.add_argument("--artifacts", type=Path, default=None, metavar="DIR", help="folder the dataset and the checkpoints are written under (default: artifacts)")
     pipeline.add_argument("--plan", action="store_true", help="print the commands as JSON and start nothing")

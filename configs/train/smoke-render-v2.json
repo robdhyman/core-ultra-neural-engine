@@ -1,0 +1,54 @@
+{
+  "kind": "training-config",
+  "name": "smoke-render",
+  "version": 2,
+  "note": "Issue #48: smoke-render-v1 with the renderer check made after the training renderer's texts were corrected, and nothing else changed. Issue #48 corrected what src/core_ultra/training_renderer.py says of the runtime renderer's shadow, in its text and in the list of what the render loss cannot see, and nothing it draws. The file's SHA-256 is another all the same, so the check was run again: this file names records/renderer/20261201T223851Z-stage-3-6b5d299af418.json, a passed check on configs/renderer/check-v5.json of the file as it is at issue #48, in which every number of the check before it (records/renderer/20261129T190052Z-stage-3-6b5d299af418.json) is the same. Version 1 names the check before it, of the file as it was, and `train` refuses it; the committed smoke run (records/pipelines/20261130T231708Z-smoke-v1-6b5d299af418.json) is of version 1. It is the structure-plus-render arm of configs/pipeline/smoke-v2.json: smoke-structure-v1 with a render loss and nothing else changed, one record drawn a step at scale 1, the render weight rising from zero to 0.1 over 50 steps. The renderer check it names is the one tiny-render-fit-v4 names. The render loss is not judged: a run shows that the arm trains, logs both losses apart and leaves a checkpoint, not that pictures help.",
+  "scene_model": "configs/scene-model/smoke-v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 19,
+  "device": "mps",
+  "steps": 150,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.003,
+    "weight_decay": 0.0,
+    "warmup_steps": 10,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    },
+    "weights": {
+      "structure": 1.0,
+      "render": 0.1
+    },
+    "render": {
+      "renderer_check": {
+        "record": "records/renderer/20261201T223851Z-stage-3-6b5d299af418.json",
+        "sha256": "c3565be7a499c0b9aff9c0e179f28808d5eeb8f876a216b00a57afa70a2b1864"
+      },
+      "scale": 1.0,
+      "records_per_step": 1,
+      "ramp_steps": 50
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  },
+  "resume_every": 50,
+  "caps": {
+    "elapsed_seconds": 600,
+    "process_footprint_bytes": 12884901888
+  }
+}
