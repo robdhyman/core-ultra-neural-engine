@@ -1,0 +1,690 @@
+{
+  "kind": "training-run",
+  "schema_version": 3,
+  "run": "20261201T024958Z-full-structure-seed-22-v1-6b5d299af418",
+  "created_at": "2026-12-01T02:49:58Z",
+  "project": {
+    "name": "core-ultra",
+    "version": "0.0.1"
+  },
+  "doctor": {
+    "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+    "sha256": "ba60391ee1c9acb9fda2bd01d2139b2b256933ea9e82cd1276bc64c6b5d55035",
+    "record": "doctor/20261201T024957Z-6b5d299af418.json"
+  },
+  "torch": "2.15.0",
+  "device": "mps",
+  "dtype": "float32",
+  "apple_gpu_path": {
+    "used": true,
+    "cpu_fallback_allowed": false,
+    "profiled": false
+  },
+  "configuration": {
+    "file": "configs/train/full-structure-seed-22-v1.json",
+    "sha256": "ad6fc16d98e6eb5d867b2d346bc9e47ff0302ed648cb9ecc6414b1a3cece262f",
+    "contents": {
+      "kind": "training-config",
+      "name": "full-structure-seed-22",
+      "version": 1,
+      "note": "Issue #20, the structure-only baseline, seed 22 of 21, 22 and 23, written before any of the three was run. The structure-only arm on the split `train` of the full dataset (5,576 records) under the budget of records/milestones/S4.md, issue 20: 16,000 steps of 128 records, about 367 passes, on the Apple GPU path, at most two hours of steps and 8 GiB of process footprint. The budget is four times the probe's (configs/train/full-structure-probe-v1.json, seed 20): after 4,000 steps the probe's structure loss on `train` was 0.0088 and still falling, and on `validation` 0.0140, so more steps were the first thing to give it. At the probe's measured 0.284 s a step the run is expected to take about 76 minutes. `fit.structure_loss_at_most` is the probe's loss on `train`, rounded up: four times the steps should do at least as well, and a run that does not is reported as it is. A resume state is saved every 1,000 steps. The three configurations differ in their name, their note and their seed, and in nothing else; each differs from the probe in those, in its steps, its threshold, its caps and how often it saves a resume state. No result split is read by `train`.",
+      "scene_model": "configs/scene-model/v1.json",
+      "dataset": "configs/data/full-v1.json",
+      "seed": 22,
+      "device": "mps",
+      "steps": 16000,
+      "batch_size": 128,
+      "dropout": 0.0,
+      "optimiser": {
+        "name": "adamw",
+        "learning_rate": 0.0003,
+        "weight_decay": 0.0,
+        "warmup_steps": 100,
+        "schedule": "cosine",
+        "gradient_clip": 1.0
+      },
+      "loss": {
+        "structure": {
+          "bound_box": 1.0,
+          "bound_style": 1.0,
+          "bound_parent": 1.0,
+          "slot_presence": 1.0,
+          "slot_type": 1.0,
+          "slot_parent": 1.0,
+          "slot_box": 1.0,
+          "slot_style": 1.0
+        }
+      },
+      "fit": {
+        "structure_loss_at_most": 0.01
+      },
+      "resume_every": 1000,
+      "caps": {
+        "elapsed_seconds": 7200,
+        "process_footprint_bytes": 8589934592
+      }
+    }
+  },
+  "scene_model": {
+    "configuration": {
+      "file": "configs/scene-model/v1.json",
+      "sha256": "c85da070654646783274b3871bf48dbe2a411af7a45fb04b8320673985b4cbf9",
+      "name": "scene-model-v1",
+      "version": 1,
+      "contents": {
+        "kind": "scene-model-config",
+        "name": "scene-model-v1",
+        "version": 1,
+        "note": "Starting size of the scene model, chosen from the S0 training-step measurement by the rule recorded in that measurement. It is a starting configuration: later milestones may replace it with a new version, never by editing this one.",
+        "model": {
+          "d_model": 384,
+          "layers": 6,
+          "heads": 8,
+          "feedforward": 1536
+        },
+        "positions": {
+          "bound": 32,
+          "structural": 16
+        },
+        "dtype": "float32",
+        "placeholder_parameters": 10732109,
+        "placeholder_parameters_note": "Counted on the placeholder, whose input vocabulary is a guess. The real scene model's count will differ slightly once the adapter and generator set the vocabulary.",
+        "chosen_from": {
+          "size": "d384-l6",
+          "measurement_record": "records/measurements/training-step/20261125T195658Z-e160b01f246c.json",
+          "measurement_sha256": "12920bd4663409c80bc86bc8ba45874e301d58417183d22e8030d244e402e9d0",
+          "measurement_config": "configs/measure/training-step-v1.json",
+          "statement": "d384-l6 (10.73M parameters) is the eligible size nearest the middle of the planned range. Neither memory nor time was the limit for it at batch 64."
+        }
+      }
+    },
+    "architecture": {
+      "d_model": 384,
+      "layers": 6,
+      "heads": 8,
+      "feedforward": 1536,
+      "dropout": 0.0,
+      "positions": {
+        "bound": 32,
+        "structural": 16
+      }
+    },
+    "parameters": 10845394,
+    "dtype": "float32",
+    "input_vocabulary": {
+      "identity_kinds": [
+        "documents.create",
+        "toolbar.sort",
+        "toolbar.filter.label",
+        "toolbar.filter",
+        "toolbar.save",
+        "toolbar.undo",
+        "documents.heading",
+        "document",
+        "documents.empty",
+        "editor.title",
+        "editor.revision",
+        "editor.body",
+        "editor.empty",
+        "notification"
+      ],
+      "roles": [
+        "heading",
+        "button",
+        "list-item",
+        "text-field",
+        "text-area",
+        "label",
+        "status"
+      ],
+      "binding_kinds": [
+        null,
+        "create",
+        "open",
+        "rename",
+        "edit",
+        "save",
+        "sort",
+        "filter",
+        "undo"
+      ],
+      "states": [
+        "default",
+        "hover",
+        "pressed",
+        "focused",
+        "disabled"
+      ],
+      "relations": [
+        "part_of",
+        "item_of",
+        "controls",
+        "labels",
+        "shown_in"
+      ],
+      "parts": [
+        "workspace.toolbar",
+        "workspace.list",
+        "workspace.editor",
+        "workspace.notification"
+      ],
+      "factors": {
+        "navigation_position": [
+          "top",
+          "left",
+          "bottom"
+        ],
+        "panel_arrangement": [
+          "list-left",
+          "list-right",
+          "list-top"
+        ],
+        "density": [
+          "compact",
+          "preset",
+          "roomy"
+        ],
+        "spacing": [
+          "tight",
+          "preset",
+          "loose"
+        ],
+        "notification_location": [
+          "bottom-right",
+          "bottom-left",
+          "bottom-centre"
+        ],
+        "grouping": [
+          "parts",
+          "tasks",
+          "sheet"
+        ],
+        "alignment": [
+          "justified",
+          "start",
+          "centre"
+        ]
+      },
+      "preset_tokens": {
+        "colours": [
+          "page",
+          "surface",
+          "well",
+          "line",
+          "field-line",
+          "field-line-hover",
+          "field-pressed",
+          "ink",
+          "muted",
+          "primary",
+          "primary-hover",
+          "primary-pressed",
+          "on-primary",
+          "quiet",
+          "quiet-hover",
+          "quiet-pressed",
+          "focus-ring",
+          "row-open",
+          "row-hover",
+          "row-pressed",
+          "notification",
+          "on-notification"
+        ],
+        "type": [
+          "heading",
+          "title",
+          "body",
+          "row",
+          "row-open",
+          "button",
+          "label",
+          "notification"
+        ],
+        "spacing": [
+          "margin",
+          "gap",
+          "button-padding",
+          "row-inset",
+          "panel-padding",
+          "editor-padding"
+        ],
+        "dimensions": [
+          "filter-width-min",
+          "filter-width-max",
+          "list-width-min",
+          "list-width-max",
+          "list-share"
+        ],
+        "borders": [
+          "panel",
+          "control",
+          "field",
+          "focus",
+          "divider"
+        ],
+        "radii": [
+          "control",
+          "field",
+          "row",
+          "panel",
+          "notification"
+        ],
+        "elevation": [
+          "panel",
+          "notification"
+        ],
+        "density": [
+          "toolbar-height",
+          "control-height",
+          "row-height",
+          "title-height",
+          "notification-height"
+        ],
+        "opacity": [
+          "disabled"
+        ]
+      }
+    },
+    "predicts": [
+      "bound_box",
+      "bound_style",
+      "bound_parent",
+      "slot_presence",
+      "slot_type",
+      "slot_parent",
+      "slot_box",
+      "slot_style"
+    ],
+    "style_scale": {
+      "border_width": 8.0,
+      "corner_radius": 32.0,
+      "elevation": 32.0,
+      "opacity": 1.0,
+      "type_size": 32.0,
+      "type_weight": 1000.0
+    }
+  },
+  "dataset": {
+    "name": "full",
+    "version": 1,
+    "configuration": {
+      "file": "configs/data/full-v1.json",
+      "sha256": "c722b560d0ee124f17cdfedff57da88760d53e2cf19a5f201586684837d3ee41"
+    },
+    "generator": {
+      "name": "core-ultra data generate",
+      "version": 5
+    },
+    "manifest_sha256": "2b838cf106fc7dfc8cc6217489c70f3306562382dcb5362cf7bc7a7f1d9ae2e7",
+    "records": 5576,
+    "inputs_and_targets_sha256": "3d4403f35592cda86d0e9c2ca80d4ed32cb20b3543f6b48395583f6c93203fbc",
+    "layout": {
+      "name": "core-ultra-layout-v4",
+      "version": 4,
+      "file": "configs/layout/v4.json",
+      "sha256": "9c5b1737f67aefd6c3ca86457deb73d3df16bbe7cc58b9153cf19dc3329922b0",
+      "origin": "original; written for this project"
+    },
+    "design": {
+      "name": "core-ultra-design-v1",
+      "version": 1,
+      "file": "configs/design/v1.json",
+      "sha256": "161f52ecc0f49022a56e07dbcc88ddc62b4289aad8027d60243aee28e8915004",
+      "origin": "original; written for this project"
+    },
+    "fields_read": [
+      "inputs",
+      "target"
+    ],
+    "splits": [
+      "train"
+    ],
+    "records_in_dataset": 12600,
+    "split_rules": {
+      "name": "core-ultra-splits",
+      "version": 1,
+      "file": "configs/splits/v1.json",
+      "sha256": "b1981c3d07441f3bcc6c99997314e7687c6b5b8fa3ae2f6b00e8de61a1534672"
+    }
+  },
+  "started_from": "new weights",
+  "total_loss": {
+    "is": "L_total = w_structure * L_structure + w_render * L_render",
+    "weights": {
+      "structure": 1.0,
+      "render": null
+    }
+  },
+  "losses": {
+    "structure": "trained on and logged at every step, with each of its terms",
+    "render": "not in this run; no image is drawn and the training renderer is not loaded"
+  },
+  "steps": 16000,
+  "steps_taken": 16000,
+  "completed": true,
+  "caps": {
+    "set": {
+      "elapsed_seconds": 7200,
+      "process_footprint_bytes": 8589934592
+    },
+    "each_is": {
+      "elapsed_seconds": "the wall-clock time of the run's steps, with the saving of resume states, summed over every time the run was resumed",
+      "process_footprint_bytes": "the peak physical footprint of the training process, which on Apple silicon includes memory held for the GPU"
+    },
+    "looked_at": "after every step but the last; a run at or over a cap takes no further step, so it may pass a cap by one step"
+  },
+  "stopped": null,
+  "resume_every": 1000,
+  "resumed": [],
+  "records_per_step": 128,
+  "loss_log": {
+    "file": "training/20261201T024958Z-full-structure-seed-22-v1-6b5d299af418.loss.jsonl",
+    "sha256": "2effcc163ad4f222531d53f25ef82032e5706f5c3324521c4ae386e8669a51c4",
+    "lines": 16000,
+    "fields": [
+      "step",
+      "loss",
+      "gradient_norm",
+      "structure_loss",
+      "terms",
+      "learning_rate"
+    ],
+    "gradient_norm": "of all parameters together, before clipping"
+  },
+  "loss": {
+    "first": 10.275155067443848,
+    "last": 0.002143785823136568,
+    "least": 0.0015677715418860316,
+    "least_at_step": 15845,
+    "gradient_norm_first": 23.476551055908203,
+    "gradient_norm_last": 0.5282175540924072
+  },
+  "structure_loss": {
+    "first": 10.275155067443848,
+    "last": 0.002143785823136568,
+    "least": 0.0015677715418860316,
+    "least_at_step": 15845
+  },
+  "timing": {
+    "elapsed_seconds": 4610.303561292123,
+    "elapsed_is": "the wall-clock time of the run's steps, with the saving of resume states, summed over every time the run was resumed",
+    "median_step_seconds": 0.2833662920165807,
+    "slowest_step_seconds": 1.5959893339313567,
+    "note": "A step is the forward pass, the structure loss with its assignment, the backward pass, the update and reading the loss back."
+  },
+  "memory": {
+    "read": "after the last step and before the checkpoint is measured, so the peaks are the steps' and, with a render loss, the drawing of the true pictures before them",
+    "process_peak_footprint_bytes": 3566913456,
+    "process_footprint_bytes": 3360769872,
+    "apple_gpu_peak_current_allocated_bytes": 224306688,
+    "apple_gpu_peak_driver_allocated_bytes": 2314944512,
+    "definition": "process_peak_footprint_bytes is the lifetime peak of the process's physical footprint as macOS accounts it (proc_pid_rusage), read after the last step. It includes the Python interpreter, PyTorch and, on Apple silicon, memory held for the GPU. A run is one process."
+  },
+  "conditions": {
+    "memory_available_bytes": 5788942336,
+    "swap_used_bytes": 5308219392,
+    "power_source": "AC Power",
+    "low_power_mode": false,
+    "load_average_one_minute": 1.98974609375,
+    "read": "when the run began"
+  },
+  "checkpoint": {
+    "folder": "20261201T024958Z-full-structure-seed-22-v1-6b5d299af418",
+    "file": "checkpoint.pt",
+    "sha256": "6df3a90db40c6427c8c75dad8f565006f28199ca567edc673f37806b8e9cb611",
+    "bytes": 43418505,
+    "manifest": "manifest.json",
+    "manifest_sha256": "2f6f88907861354ab06c6d50ded16482ba3de2311a7799e64d068b0cb1815b07"
+  },
+  "fit": {
+    "measured_on": "the checkpoint read back from disk, in evaluation mode, on every record it was trained on",
+    "structure_loss_at_most": 0.01,
+    "structure_loss": 0.0019494089065119624,
+    "terms": {
+      "bound_box": 0.0007580810342915356,
+      "bound_style": 0.0005767847178503871,
+      "bound_parent": 2.442390723444987e-06,
+      "slot_presence": 2.7636809818432084e-07,
+      "slot_type": 1.593438923919166e-06,
+      "slot_parent": 1.8894193090090994e-06,
+      "slot_box": 0.00033379936940036714,
+      "slot_style": 0.0002745420206338167
+    },
+    "choices_right": {
+      "bound_parent": {
+        "right": 68773,
+        "of": 68773
+      },
+      "slot_presence": {
+        "right": 89216,
+        "of": 89216
+      },
+      "slot_type": {
+        "right": 33565,
+        "of": 33565
+      },
+      "slot_parent": {
+        "right": 33565,
+        "of": 33565
+      }
+    },
+    "every_choice_right": true,
+    "errors": {
+      "units": "a box in viewport units; a colour channel and an opacity from 0 to 1; every other style value in the scene's own units",
+      "bound": {
+        "box": {
+          "x": {
+            "largest": 1176.1865234375,
+            "mean": 1.7024950981140137
+          },
+          "y": {
+            "largest": 93.26568603515625,
+            "mean": 0.41801708936691284
+          },
+          "width": {
+            "largest": 46.76641845703125,
+            "mean": 0.8543625473976135
+          },
+          "height": {
+            "largest": 129.09487915039062,
+            "mean": 0.21904610097408295
+          }
+        },
+        "box_values_within_one_viewport_unit": {
+          "right": 240852,
+          "of": 275092
+        },
+        "largest_box_error_at": {
+          "record": "full-list-23.022",
+          "position": 12,
+          "field": "x",
+          "written": 18.813465118408203,
+          "true": 1195.0
+        },
+        "style": {
+          "fill[0]": {
+            "largest": 0.03372067213058472,
+            "mean": 0.0005505895824171603
+          },
+          "fill[1]": {
+            "largest": 0.038311660289764404,
+            "mean": 0.0005487943417392671
+          },
+          "fill[2]": {
+            "largest": 0.06489044427871704,
+            "mean": 0.0006639771745540202
+          },
+          "fill[3]": {
+            "largest": 0.0849418044090271,
+            "mean": 0.0005874220514670014
+          },
+          "text_colour[0]": {
+            "largest": 0.021738886833190918,
+            "mean": 0.0004758611903525889
+          },
+          "text_colour[1]": {
+            "largest": 0.017679676413536072,
+            "mean": 0.0004370941605884582
+          },
+          "text_colour[2]": {
+            "largest": 0.018788181245326996,
+            "mean": 0.0004919652128592134
+          },
+          "text_colour[3]": {
+            "largest": 0.01791292428970337,
+            "mean": 0.00039309676503762603
+          },
+          "border_colour[0]": {
+            "largest": 0.29479146003723145,
+            "mean": 0.001071337959729135
+          },
+          "border_colour[1]": {
+            "largest": 0.24489200115203857,
+            "mean": 0.0005431693280115724
+          },
+          "border_colour[2]": {
+            "largest": 0.46262484788894653,
+            "mean": 0.0015287514543160796
+          },
+          "border_colour[3]": {
+            "largest": 0.01939869113266468,
+            "mean": 0.0004459337214939296
+          },
+          "border_width": {
+            "largest": 0.3360412120819092,
+            "mean": 0.0029219796415418386
+          },
+          "corner_radius": {
+            "largest": 0.5420845150947571,
+            "mean": 0.015145054087042809
+          },
+          "elevation": {
+            "largest": 0.32506275177001953,
+            "mean": 0.011870515532791615
+          },
+          "opacity": {
+            "largest": 0.017760813236236572,
+            "mean": 0.0004528856079559773
+          },
+          "type_size": {
+            "largest": 0.34510326385498047,
+            "mean": 0.012883763760328293
+          },
+          "type_weight": {
+            "largest": 60.497283935546875,
+            "mean": 0.5791447162628174
+          }
+        }
+      },
+      "structural": {
+        "box": {
+          "x": {
+            "largest": 4.413330078125,
+            "mean": 0.2583436369895935
+          },
+          "y": {
+            "largest": 39.794830322265625,
+            "mean": 0.24547825753688812
+          },
+          "width": {
+            "largest": 12.9180908203125,
+            "mean": 0.3626667261123657
+          },
+          "height": {
+            "largest": 39.09449005126953,
+            "mean": 0.35432305932044983
+          }
+        },
+        "box_values_within_one_viewport_unit": {
+          "right": 129061,
+          "of": 134260
+        },
+        "largest_box_error_at": {
+          "record": "sort-thrice-30.009",
+          "position": 4,
+          "field": "y",
+          "written": 146.40203857421875,
+          "true": 186.19686889648438
+        },
+        "style": {
+          "fill[0]": {
+            "largest": 0.004096508026123047,
+            "mean": 0.00032991435728035867
+          },
+          "fill[1]": {
+            "largest": 0.004289984703063965,
+            "mean": 0.00031761330319568515
+          },
+          "fill[2]": {
+            "largest": 0.003936767578125,
+            "mean": 0.00032399827614426613
+          },
+          "fill[3]": {
+            "largest": 0.0032497048377990723,
+            "mean": 0.00023988453904166818
+          },
+          "text_colour[0]": {
+            "largest": 0.003344304859638214,
+            "mean": 0.0003067840007133782
+          },
+          "text_colour[1]": {
+            "largest": 0.0033997297286987305,
+            "mean": 0.00029357278253883123
+          },
+          "text_colour[2]": {
+            "largest": 0.004221633076667786,
+            "mean": 0.0003091403632424772
+          },
+          "text_colour[3]": {
+            "largest": 0.0029773712158203125,
+            "mean": 0.00023331562988460064
+          },
+          "border_colour[0]": {
+            "largest": 0.0037253499031066895,
+            "mean": 0.0002870449679903686
+          },
+          "border_colour[1]": {
+            "largest": 0.005392014980316162,
+            "mean": 0.0002812019956763834
+          },
+          "border_colour[2]": {
+            "largest": 0.006453454494476318,
+            "mean": 0.00029798754258081317
+          },
+          "border_colour[3]": {
+            "largest": 0.004906952381134033,
+            "mean": 0.0003313237684778869
+          },
+          "border_width": {
+            "largest": 0.018436789512634277,
+            "mean": 0.0017927127191796899
+          },
+          "corner_radius": {
+            "largest": 0.0926828384399414,
+            "mean": 0.008514855988323689
+          },
+          "elevation": {
+            "largest": 0.07748910784721375,
+            "mean": 0.006912794895470142
+          },
+          "opacity": {
+            "largest": 0.0035239458084106445,
+            "mean": 0.0002332358853891492
+          },
+          "type_size": {
+            "largest": 0.06907463073730469,
+            "mean": 0.007464885246008635
+          },
+          "type_weight": {
+            "largest": 2.52166748046875,
+            "mean": 0.21725820004940033
+          }
+        }
+      }
+    },
+    "largest_box_error": 1176.1865234375,
+    "in_memory_structure_loss": 0.0019494089065119624,
+    "passed": true
+  },
+  "passed": true
+}

@@ -1,0 +1,286 @@
+{
+  "kind": "checkpoint-manifest",
+  "schema_version": 1,
+  "run": "20261201T040706Z-full-structure-seed-23-v1-6b5d299af418",
+  "created_at": "2026-12-01T04:07:06Z",
+  "checkpoint": {
+    "file": "checkpoint.pt",
+    "sha256": "96480584cbb89616285e9985804f980b587481cb0db2e2059250cd05d0cc9692",
+    "bytes": 43418505,
+    "format": "torch.save of the state dict; read with weights_only"
+  },
+  "scene_model": {
+    "configuration": {
+      "file": "configs/scene-model/v1.json",
+      "sha256": "c85da070654646783274b3871bf48dbe2a411af7a45fb04b8320673985b4cbf9",
+      "name": "scene-model-v1",
+      "version": 1
+    },
+    "architecture": {
+      "d_model": 384,
+      "layers": 6,
+      "heads": 8,
+      "feedforward": 1536,
+      "dropout": 0.0,
+      "positions": {
+        "bound": 32,
+        "structural": 16
+      }
+    },
+    "parameters": 10845394,
+    "dtype": "float32",
+    "input_vocabulary": {
+      "identity_kinds": [
+        "documents.create",
+        "toolbar.sort",
+        "toolbar.filter.label",
+        "toolbar.filter",
+        "toolbar.save",
+        "toolbar.undo",
+        "documents.heading",
+        "document",
+        "documents.empty",
+        "editor.title",
+        "editor.revision",
+        "editor.body",
+        "editor.empty",
+        "notification"
+      ],
+      "roles": [
+        "heading",
+        "button",
+        "list-item",
+        "text-field",
+        "text-area",
+        "label",
+        "status"
+      ],
+      "binding_kinds": [
+        null,
+        "create",
+        "open",
+        "rename",
+        "edit",
+        "save",
+        "sort",
+        "filter",
+        "undo"
+      ],
+      "states": [
+        "default",
+        "hover",
+        "pressed",
+        "focused",
+        "disabled"
+      ],
+      "relations": [
+        "part_of",
+        "item_of",
+        "controls",
+        "labels",
+        "shown_in"
+      ],
+      "parts": [
+        "workspace.toolbar",
+        "workspace.list",
+        "workspace.editor",
+        "workspace.notification"
+      ],
+      "factors": {
+        "navigation_position": [
+          "top",
+          "left",
+          "bottom"
+        ],
+        "panel_arrangement": [
+          "list-left",
+          "list-right",
+          "list-top"
+        ],
+        "density": [
+          "compact",
+          "preset",
+          "roomy"
+        ],
+        "spacing": [
+          "tight",
+          "preset",
+          "loose"
+        ],
+        "notification_location": [
+          "bottom-right",
+          "bottom-left",
+          "bottom-centre"
+        ],
+        "grouping": [
+          "parts",
+          "tasks",
+          "sheet"
+        ],
+        "alignment": [
+          "justified",
+          "start",
+          "centre"
+        ]
+      },
+      "preset_tokens": {
+        "colours": [
+          "page",
+          "surface",
+          "well",
+          "line",
+          "field-line",
+          "field-line-hover",
+          "field-pressed",
+          "ink",
+          "muted",
+          "primary",
+          "primary-hover",
+          "primary-pressed",
+          "on-primary",
+          "quiet",
+          "quiet-hover",
+          "quiet-pressed",
+          "focus-ring",
+          "row-open",
+          "row-hover",
+          "row-pressed",
+          "notification",
+          "on-notification"
+        ],
+        "type": [
+          "heading",
+          "title",
+          "body",
+          "row",
+          "row-open",
+          "button",
+          "label",
+          "notification"
+        ],
+        "spacing": [
+          "margin",
+          "gap",
+          "button-padding",
+          "row-inset",
+          "panel-padding",
+          "editor-padding"
+        ],
+        "dimensions": [
+          "filter-width-min",
+          "filter-width-max",
+          "list-width-min",
+          "list-width-max",
+          "list-share"
+        ],
+        "borders": [
+          "panel",
+          "control",
+          "field",
+          "focus",
+          "divider"
+        ],
+        "radii": [
+          "control",
+          "field",
+          "row",
+          "panel",
+          "notification"
+        ],
+        "elevation": [
+          "panel",
+          "notification"
+        ],
+        "density": [
+          "toolbar-height",
+          "control-height",
+          "row-height",
+          "title-height",
+          "notification-height"
+        ],
+        "opacity": [
+          "disabled"
+        ]
+      }
+    },
+    "predicts": [
+      "bound_box",
+      "bound_style",
+      "bound_parent",
+      "slot_presence",
+      "slot_type",
+      "slot_parent",
+      "slot_box",
+      "slot_style"
+    ],
+    "style_scale": {
+      "border_width": 8.0,
+      "corner_radius": 32.0,
+      "elevation": 32.0,
+      "opacity": 1.0,
+      "type_size": 32.0,
+      "type_weight": 1000.0
+    }
+  },
+  "training": {
+    "configuration": {
+      "file": "configs/train/full-structure-seed-23-v1.json",
+      "sha256": "4eb771bd74124ab034194caf35d4ba50ff10eaccfe4f170202fbcd8946168e07",
+      "name": "full-structure-seed-23",
+      "version": 1
+    },
+    "started_from": "new weights",
+    "seed": 23,
+    "steps": 16000,
+    "steps_configured": 16000,
+    "completed": true,
+    "losses": [
+      "structure"
+    ],
+    "record": "training/20261201T040706Z-full-structure-seed-23-v1-6b5d299af418.json"
+  },
+  "fitted_to": {
+    "name": "full",
+    "version": 1,
+    "configuration": {
+      "file": "configs/data/full-v1.json",
+      "sha256": "c722b560d0ee124f17cdfedff57da88760d53e2cf19a5f201586684837d3ee41"
+    },
+    "generator": {
+      "name": "core-ultra data generate",
+      "version": 5
+    },
+    "manifest_sha256": "2b838cf106fc7dfc8cc6217489c70f3306562382dcb5362cf7bc7a7f1d9ae2e7",
+    "records": 5576,
+    "inputs_and_targets_sha256": "3d4403f35592cda86d0e9c2ca80d4ed32cb20b3543f6b48395583f6c93203fbc",
+    "layout": {
+      "name": "core-ultra-layout-v4",
+      "version": 4,
+      "file": "configs/layout/v4.json",
+      "sha256": "9c5b1737f67aefd6c3ca86457deb73d3df16bbe7cc58b9153cf19dc3329922b0",
+      "origin": "original; written for this project"
+    },
+    "design": {
+      "name": "core-ultra-design-v1",
+      "version": 1,
+      "file": "configs/design/v1.json",
+      "sha256": "161f52ecc0f49022a56e07dbcc88ddc62b4289aad8027d60243aee28e8915004",
+      "origin": "original; written for this project"
+    },
+    "fields_read": [
+      "inputs",
+      "target"
+    ],
+    "splits": [
+      "train"
+    ],
+    "records_in_dataset": 12600,
+    "split_rules": {
+      "name": "core-ultra-splits",
+      "version": 1,
+      "file": "configs/splits/v1.json",
+      "sha256": "b1981c3d07441f3bcc6c99997314e7687c6b5b8fa3ae2f6b00e8de61a1534672"
+    }
+  },
+  "use": "Fitted to the full dataset, version 1 of its split train (12600 in the dataset, split by configs/splits/v1.json), and to nothing else. A run on another dataset starts from new weights, never from these."
+}

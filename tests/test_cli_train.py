@@ -782,3 +782,77 @@ def test_the_three_baseline_configurations_differ_in_their_seed_alone_and_state_
     assert probe["seed"] not in BASELINE_SEEDS
     apart = ("name", "note", "seed", "steps", "fit", "caps", "resume_every")
     assert {key: value for key, value in probe.items() if key not in apart} == {key: value for key, value in configs[21].items() if key not in apart}
+
+
+def baseline_run(name: str) -> dict:
+    (path,) = sorted(RUNS.glob(f"*-{name}-v1-*.json"))
+    return json.loads(path.read_text())
+
+
+@pytest.fixture(scope="module", params=BASELINE_SEEDS)
+def baseline(request) -> dict:
+    return baseline_run(f"full-structure-seed-{request.param}")
+
+
+def test_a_baseline_run_is_its_committed_configuration_on_the_split_train_of_the_full_dataset(baseline):
+    config = baseline_config(baseline["configuration"]["contents"]["seed"])
+    assert baseline["configuration"]["sha256"] == sha256(config.read_bytes())
+    assert baseline["configuration"]["contents"] == json.loads(config.read_text())
+    assert baseline["device"] == "mps" and baseline["started_from"] == "new weights" and baseline["resumed"] == []
+    assert baseline["apple_gpu_path"] == {"used": True, "cpu_fallback_allowed": False, "profiled": False}
+    assert baseline["losses"]["render"].startswith("not in this run") and baseline["total_loss"]["weights"]["render"] is None
+    fitted = baseline["dataset"]
+    assert (fitted["name"], fitted["splits"], fitted["records"], fitted["records_in_dataset"]) == ("full", ["train"], 5576, 12600)
+    assert fitted["split_rules"]["sha256"] == sha256((REPO_ROOT / fitted["split_rules"]["file"]).read_bytes())
+    assert sha256((REPO_ROOT / "records" / baseline["doctor"]["record"]).read_bytes()) == baseline["doctor"]["sha256"]
+
+
+def test_a_baseline_run_took_every_step_of_its_budget_and_reports_its_compute_and_its_peak_memory(baseline):
+    assert baseline["steps_taken"] == baseline["steps"] == 16000 and baseline["completed"] is True
+    assert baseline["records_per_step"] == 128 and baseline["stopped"] is None
+    caps = baseline["caps"]["set"]
+    assert 0 < baseline["timing"]["elapsed_seconds"] < caps["elapsed_seconds"] == 7200
+    assert 0.2 < baseline["timing"]["median_step_seconds"] < 0.4
+    assert 2**30 < baseline["memory"]["process_peak_footprint_bytes"] < caps["process_footprint_bytes"] == 8 * 2**30
+
+
+def test_a_baseline_runs_loss_log_is_the_one_its_record_names_and_has_a_line_for_every_step(baseline):
+    path = REPO_ROOT / "records" / baseline["loss_log"]["file"]
+    assert sha256(path.read_bytes()) == baseline["loss_log"]["sha256"]
+    log = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [line["step"] for line in log] == list(range(1, 16001))
+    assert all(math.isfinite(line["loss"]) and math.isfinite(line["gradient_norm"]) for line in log)
+    assert log[0]["loss"] > 5 and log[-1]["loss"] < 0.01
+    assert baseline["loss"]["first"] == log[0]["loss"] and baseline["loss"]["last"] == log[-1]["loss"]
+
+
+def test_a_baseline_checkpoint_was_read_back_and_its_manifest_is_the_one_its_record_names(baseline):
+    fit = baseline["fit"]
+    assert fit["measured_on"].startswith("the checkpoint read back from disk")
+    assert baseline["passed"] is True and fit["structure_loss"] <= fit["structure_loss_at_most"] == 0.01
+    path = REPO_ROOT / "artifacts" / "checkpoints" / baseline["checkpoint"]["folder"] / "manifest.json"
+    assert sha256(path.read_bytes()) == baseline["checkpoint"]["manifest_sha256"]
+    manifest = json.loads(path.read_text())
+    assert manifest["checkpoint"]["sha256"] == baseline["checkpoint"]["sha256"]
+    assert manifest["fitted_to"] == baseline["dataset"]
+    weights = path.parent / manifest["checkpoint"]["file"]
+    if weights.exists():  # The weights stay on the machine that trained them.
+        assert sha256(weights.read_bytes()) == manifest["checkpoint"]["sha256"]
+    ignored = lambda where: subprocess.run(["git", "check-ignore", "-q", where], cwd=REPO_ROOT).returncode == 0  # noqa: E731
+    assert ignored(str(weights)) and not ignored(str(path))
+
+
+def test_the_three_baseline_runs_started_from_different_weights_and_the_same_records():
+    runs = [baseline_run(f"full-structure-seed-{seed}") for seed in BASELINE_SEEDS]
+    assert len({run["loss"]["first"] for run in runs}) == len({run["checkpoint"]["sha256"] for run in runs}) == 3
+    assert len({run["dataset"]["inputs_and_targets_sha256"] for run in runs}) == 1
+
+
+def test_the_probe_was_stopped_and_resumed_on_the_apple_gpu_path_and_still_took_every_step():
+    probe = baseline_run("full-structure-probe")
+    assert probe["device"] == "mps" and probe["steps_taken"] == probe["steps"] == 4000 and probe["completed"] is True
+    (resumed,) = probe["resumed"]
+    assert resumed["from_step"] == 500
+    assert sha256((REPO_ROOT / "records" / resumed["doctor"]["record"]).read_bytes()) == resumed["doctor"]["sha256"]
+    log = (REPO_ROOT / "records" / probe["loss_log"]["file"]).read_text().splitlines()
+    assert [json.loads(line)["step"] for line in log] == list(range(1, 4001))

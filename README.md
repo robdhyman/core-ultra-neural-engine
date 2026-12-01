@@ -230,7 +230,7 @@ It writes four files and never overwrites one: the run's record `records/trainin
 
 After the last step the checkpoint is read back from disk, refused if its hash is not its manifest's, and measured on the records it was trained on; that measurement is `fit` in the record. The record also holds the median time of a step and the peak memory of the process and of the Apple GPU during the steps. The command exits 0 when the reloaded checkpoint's structure loss is at or below the configuration's `fit.structure_loss_at_most` and, where the configuration gives `fit.render_loss_at_most`, its render loss is at or below that; 1 when either is above, with everything still written; and 2 when the configuration, the dataset or the renderer check cannot be used.
 
-Before a record is read, its file is checked against the dataset's manifest by hash. A dataset whose manifest has splits is refused: training on one part of a dataset is issue #20's. There is no option to start a run from a checkpoint.
+Before a record is read, its file is checked against the dataset's manifest by hash. Of a dataset whose manifest has splits, `train` reads the split `train` and no other: the file of a record in any other split is never opened. The training record and the checkpoint's manifest then say `splits: ["train"]` and name the split rules by hash, which is what lets `evaluate` say that another split was held out. There is no option to start a run from a checkpoint.
 
 **Resuming an interrupted run.** A configuration that gives `resume_every` saves a resume state every that many steps, in the run's checkpoint folder: the weights, the optimiser's state, where each seeded order of records stands, and the loss log so far. A run that was killed is continued with the same configuration and dataset:
 
@@ -614,7 +614,7 @@ The scene model ([scene_model.py](src/core_ultra/scene_model.py)) is a small tra
 - **Predicts:** for each bound element its box, its style values and its parent among the structural slots; for each slot its presence, type, parent, box and style values. Text and action bindings are not predicted.
 - **Trained against:** the generator's true scene, by the structure loss ([structure_loss.py](src/core_ultra/structure_loss.py)): numbers in normalised units, and type, presence and parent as classifications, with padding left out. Bound elements are compared by identity. Structural slots are matched to the target's structural elements by a minimum-cost assignment for each example, so the order a scene lists them in costs nothing.
 
-So far it has been fitted to the tiny dataset and to nothing else (issue #15). On 2026-11-28, `train` on `configs/train/tiny-fit-v1.json` took the structure loss from 10.4266 to 0.001119 in 8000 steps on the Apple GPU path (`records/training/20261129T043403Z-tiny-fit-v1-6b5d299af418.json`, with its loss log beside it). The checkpoint, read back from disk, gets every type, presence and parent right on the 82 records it was trained on; 3426 of 3552 of its bound-element box values are within one viewport unit, and the furthest is 7.8 units off. This shows that inputs and targets line up and that gradients reach every output. It says nothing about a scene the model has not seen. Its scenes are validated and drawn by D, Neural Scene (issue #16, above under Scene session): all 82 are valid.
+It was first fitted to the tiny dataset (issue #15). On 2026-11-28, `train` on `configs/train/tiny-fit-v1.json` took the structure loss from 10.4266 to 0.001119 in 8000 steps on the Apple GPU path (`records/training/20261129T043403Z-tiny-fit-v1-6b5d299af418.json`, with its loss log beside it). The checkpoint, read back from disk, gets every type, presence and parent right on the 82 records it was trained on; 3426 of 3552 of its bound-element box values are within one viewport unit, and the furthest is 7.8 units off. This shows that inputs and targets line up and that gradients reach every output. It says nothing about a scene the model has not seen. Its scenes are validated and drawn by D, Neural Scene (issue #16, above under Scene session): all 82 are valid.
 
 **Trained with pictures as well** (issue #18). The same model was fitted to the same 82 records on the structure loss plus the render loss, twice on 2026-11-29: through stage 2 of the training renderer (`tiny-render-fit-v1`), and again through stage 3, with shadows drawn (`tiny-render-fit-v2`), after that stage merged while the first run was going. Both passed the thresholds written down before they ran. Neither is better than the structure-only fit:
 
@@ -628,6 +628,26 @@ So far it has been fitted to the tiny dataset and to nothing else (issue #15). O
 | Peak memory of the process | 1.67 GiB (300-step probe) | 7.82 GiB | 9.13 GiB |
 
 This shows that the structure-plus-render arm trains and what it costs, with 2 of the 82 records drawn a step at one pixel per unit. It does not show that the render loss helps. The account, the two probes of 300 steps and what each run was judged by are in [records/milestones/S5.md](records/milestones/S5.md). `configs/train/tiny-render-fit-v1.json` names the stage 2 renderer check, and version 2 the stage 3 check made before the shadow's fade moved from the render loss into both renderers ([#51](https://github.com/robdhyman/core-ultra-neural-engine/issues/51)); both are refused now and kept as what was run. Version 3 is version 2 with the check made since, and has not been run. The three checkpoints measure through the changed renderer what the table says, to the last digit (`records/measurements/render-loss/20261129T190219Z-tiny-v1-6b5d299af418.json`).
+
+**The structure-only baseline on the full dataset** (issue #20). Three seeds, 21, 22 and 23, each trained from new weights on the 5,576 records of the split `train` for 16,000 steps of 128 records on the Apple GPU path, about 79 minutes of steps and 3.3 GiB a run, then evaluated on the three result splits. Mean of the three seeds, with the least and the most:
+
+| Split | Records | Valid scenes | Visual fidelity over valid scenes, levels of 255 | Structure loss |
+| --- | --- | --- | --- | --- |
+| `train` (fitted to) | 5,576 | not evaluated | not evaluated | 0.0019 (0.0018 to 0.0019) |
+| `test`: designs not trained on | 830 | 97.9% (96.1% to 99.0%) | 1.63 (1.63 to 1.64) | 0.0057 (0.0056 to 0.0058) |
+| `held-out-pairs`: a layout family and a visual preset never trained on together | 2,388 | 77.4% (72.8% to 83.5%) | 7.21 (5.50 to 9.30) | 0.043 (0.029 to 0.055) |
+| `held-out-families`: two layout families never trained on | 3,184 | 66.9% (50.0% to 88.2%) | 17.56 (10.01 to 26.85) | 7.86 (2.31 to 16.34) |
+
+Every number is a synthetic-domain result of D, Neural Scene. The three seeds agree on `test`. On the harder split they disagree by whole pairs and whole families, and a scene that passes validation on a family the model never saw is mostly not the right one. No scene is valid as written; each was projected first. The budget was written down and committed before a seed ran, and no run was repeated. To run it again:
+
+```
+for seed in 21 22 23; do
+  uv run core-ultra train --config configs/train/full-structure-seed-$seed-v1.json --data artifacts/datasets/full-v1
+done
+uv run core-ultra evaluate --checkpoint artifacts/checkpoints/<run> --data artifacts/datasets/full-v1 --split test
+```
+
+and the same `evaluate` with `held-out-pairs` and `held-out-families`. The runs, their records by hash and what limits them are in [records/milestones/S4.md](records/milestones/S4.md), issue 20.
 
 A run on the full dataset must start from new weights. The tiny dataset holds `top-bar-list-left` in `calm-blue`, which the full dataset holds out as a pair, and `train` has no option to start from a checkpoint.
 

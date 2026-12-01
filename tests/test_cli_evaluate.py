@@ -543,3 +543,46 @@ def test_a_repeat_the_true_scene_does_not_space_evenly_has_no_step_error():
 
     true = scene(element("a", 10, 10, 100, 20), element("b", 10, 40, 100, 20), element("c", 10, 90, 100, 20))
     assert evaluation.relation_errors(true, true, 0.01)["repetition_step"] == []
+
+
+# --- the structure-only baseline on the full dataset (issue #20) ---------------------------------
+
+BASELINE_SEEDS = (21, 22, 23)
+RESULT_SPLITS = {"test": 830, "held-out-pairs": 2388, "held-out-families": 3184}
+
+
+def baseline_evaluations() -> dict[tuple[int, str], dict]:
+    found = {}
+    for path in sorted((REPO_ROOT / "records" / "evaluations").glob("*.json")):
+        record = json.loads(path.read_text())
+        name = record["checkpoint"]["training"]["configuration"]["name"]
+        if name.startswith("full-structure-seed-"):
+            key = (record["tied_to"]["seeds"]["training"], record["dataset"]["split"])
+            assert key not in found, f"{key} was evaluated twice"
+            found[key] = record
+    return found
+
+
+def test_each_baseline_seed_is_evaluated_once_on_the_held_out_split_and_on_the_two_harder_ones():
+    found = baseline_evaluations()
+    assert set(found) == {(seed, split) for seed in BASELINE_SEEDS for split in RESULT_SPLITS}
+    for (seed, split), record in found.items():
+        assert record["label"] == "synthetic-domain result" and record["rendering_mode"] == "D, Neural Scene"
+        assert (record["dataset"]["name"], record["dataset"]["records"]) == ("full", RESULT_SPLITS[split])
+        assert record["dataset"]["held_out"] is True and record["checkpoint"]["fitted_to"]["splits"] == ["train"]
+        everything = record["rows"][0]
+        assert everything["validity"]["asked"] == RESULT_SPLITS[split] and everything["validity"]["not_asked"] == 0
+        assert record["ablation"]["rows"][0]["validity"]["valid"] == 0
+        assert sha256((REPO_ROOT / "records" / record["doctor"]["record"]).read_bytes()) == record["doctor"]["sha256"]
+
+
+def test_a_baseline_evaluation_measured_the_checkpoint_its_training_record_names():
+    runs = {}
+    for path in (REPO_ROOT / "records" / "training").glob("*-full-structure-seed-*-v1-*.json"):
+        run = json.loads(path.read_text())
+        runs[run["configuration"]["contents"]["seed"]] = run
+    for (seed, _), record in baseline_evaluations().items():
+        assert record["checkpoint"]["run"] == runs[seed]["run"]
+        assert record["checkpoint"]["sha256"] == runs[seed]["checkpoint"]["sha256"]
+        assert record["checkpoint"]["manifest_sha256"] == runs[seed]["checkpoint"]["manifest_sha256"]
+        assert record["config"] == json.loads(COMMITTED_CONFIG.read_text())
