@@ -1,0 +1,13 @@
+{
+  "kind": "pipeline-config",
+  "name": "smoke",
+  "version": 1,
+  "note": "Issue #19, the smoke configuration: generate the tiny dataset, train both arms briefly at the smoke size, evaluate each checkpoint and write a report, in minutes on the Mac of the doctor records. It checks that the whole pipeline runs and that every file a larger run needs is written. It measures nothing worth reading: both checkpoints are evaluated on the 82 records they were fitted to, so no row is about a state the scene model has not seen. A pilot or a full run is another file of this kind given to the same command. A changed pipeline is a new version of this file, never an edit to this one once a record of it is committed.",
+  "dataset": "configs/data/tiny-v1.json",
+  "arms": {
+    "structure-only": "configs/train/smoke-structure-v1.json",
+    "structure-plus-render": "configs/train/smoke-render-v1.json"
+  },
+  "evaluation": "configs/evaluate/v1.json",
+  "split": null
+}

@@ -64,6 +64,29 @@ New weights, always. A run starts from the weights its seed draws. There is no
 option to start from a checkpoint, and `load_checkpoint` is for measuring and
 drawing with a model, not for carrying one into another run. A checkpoint's
 manifest states which dataset it was fitted to.
+
+Resuming is not starting. A configuration that gives `resume_every` saves a
+resume state every that many steps, in the run's checkpoint folder:
+`resume.json`, with the loss log so far, the times of the steps and what the
+run is (its configuration, dataset and environment, each by hash), and
+`resume-<step>.pt`, the weights, the optimiser's state, the state of each
+seeded order of records and PyTorch's CPU random state. `run(resume=folder)`
+continues that run, under its own name, from the step after the state, and
+refuses (`ResumeError`) a state of another configuration, dataset or
+environment or one whose file is not the one named by hash. On the CPU the
+resumed run takes the steps the uninterrupted run takes, bit for bit; the
+Apple GPU path is not bit-for-bit repeatable with or without an interruption,
+and its dropout draws from a random state that is not saved. The record lists
+each resumption under `resumed`. When the run ends, the resume state is
+deleted: a finished run cannot be resumed, and a resume state is never a
+checkpoint.
+
+Compute caps. A configuration's `caps` may hold `elapsed_seconds` and
+`process_footprint_bytes` (see `CAPS`). Both are looked at after every step
+but the last. A run at or over a cap takes no further step: the checkpoint,
+the loss log and the record are written as for any run, the record's
+`stopped` says which cap, what the run had reached and after which step, and
+`completed` is false. Such a run is over; it leaves no resume state.
 """
 
 from __future__ import annotations
@@ -89,7 +112,7 @@ DEFAULT_RECORDS_ROOT = Path("records")
 DEFAULT_CHECKPOINTS_ROOT = Path("artifacts") / "checkpoints"
 RUNS_DIR = Path("training")
 KIND = "training-run"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 CHECKPOINT_KIND = "checkpoint-manifest"
 CHECKPOINT_SCHEMA_VERSION = 1
 CHECKPOINT_FILE = "checkpoint.pt"
@@ -100,7 +123,17 @@ RENDER_LOG_FIELDS = ("structure_gradient_norm", "render_loss", "render_gradient_
 DEVICES = ("cpu", "mps")
 SCHEDULES = ("constant", "cosine")
 
-_CONFIG_FIELDS = ("kind", "name", "version", "note", "scene_model", "dataset", "seed", "device", "steps", "batch_size", "dropout", "optimiser", "loss", "fit")
+_CONFIG_FIELDS = ("kind", "name", "version", "note", "scene_model", "dataset", "seed", "device", "steps", "batch_size", "dropout", "optimiser", "loss", "fit", "resume_every", "caps")
+# A configuration may leave these out.
+_OPTIONAL_FIELDS = ("note", "resume_every", "caps")
+# The compute caps a configuration may set, and what each is read from.
+CAPS = {
+    "elapsed_seconds": "the wall-clock time of the run's steps, with the saving of resume states, summed over every time the run was resumed",
+    "process_footprint_bytes": "the peak physical footprint of the training process, which on Apple silicon includes memory held for the GPU",
+}
+RESUME_KIND = "training-resume-state"
+RESUME_SCHEMA_VERSION = 1
+RESUME_NAME = "resume.json"
 # What a step of the structure-plus-render arm is timed in, in order.
 RENDER_PHASES = ("model_and_structure", "render", "render_through_model", "update")
 _RENDER_FIELDS = ("renderer_check", "scale", "records_per_step", "ramp_steps")
@@ -128,6 +161,14 @@ class DatasetError(ValueError):
 
 class CheckpointError(ValueError):
     """The folder holds no checkpoint that matches its manifest."""
+
+
+class ResumeError(ValueError):
+    """The folder holds no state this run can be resumed from. `problems` lists why."""
+
+    def __init__(self, problems: Sequence[str]) -> None:
+        self.problems = tuple(problems)
+        super().__init__("; ".join(self.problems))
 
 
 class RenderError(ValueError):
@@ -205,7 +246,7 @@ def load_config(path: str | Path) -> Config:
     if not isinstance(raw, dict) or raw.get("kind") != "training-config":
         raise ConfigError(['it is not an object of kind "training-config"'])
     problems = [f"{name!r} is not a field of a training configuration" for name in sorted(set(raw) - set(_CONFIG_FIELDS), key=str)]
-    problems += [f"{name} is missing" for name in _CONFIG_FIELDS if name not in raw and name != "note"]
+    problems += [f"{name} is missing" for name in _CONFIG_FIELDS if name not in raw and name not in _OPTIONAL_FIELDS]
     if problems:
         raise ConfigError(problems)
 
@@ -221,6 +262,18 @@ def load_config(path: str | Path) -> Config:
         problems.append(f"device is not one of {', '.join(DEVICES)}")
     if not _is_number(raw["dropout"]) or not 0 <= raw["dropout"] < 1:
         problems.append("dropout is not a number from 0 to below 1")
+
+    if "resume_every" in raw and (not _is_whole(raw["resume_every"]) or raw["resume_every"] < 1):
+        problems.append("resume_every is not a whole number above zero")
+    if "caps" in raw:
+        caps = raw["caps"]
+        if not isinstance(caps, dict) or not caps or set(caps) - set(CAPS):
+            problems.append(f"caps does not hold one or more of: {', '.join(CAPS)}")
+        else:
+            if "elapsed_seconds" in caps and (not _is_number(caps["elapsed_seconds"]) or caps["elapsed_seconds"] <= 0):
+                problems.append("caps.elapsed_seconds is not a number above zero")
+            if "process_footprint_bytes" in caps and (not _is_whole(caps["process_footprint_bytes"]) or caps["process_footprint_bytes"] < 1):
+                problems.append("caps.process_footprint_bytes is not a whole number above zero")
 
     optimiser = raw["optimiser"]
     if not isinstance(optimiser, dict) or set(optimiser) != set(_OPTIMISER_FIELDS):
@@ -700,10 +753,16 @@ def run(
     records_root: Path = DEFAULT_RECORDS_ROOT,
     checkpoints_root: Path = DEFAULT_CHECKPOINTS_ROOT,
     progress: Progress | None = None,
+    resume: Path | None = None,
 ) -> dict[str, Any]:
     """Train, write the loss log and the checkpoint, read the checkpoint back,
     measure it and write the record. Returns the record, with `saved` holding
     the paths and hashes of the four files.
+
+    With `resume`, the checkpoint folder of a run that was interrupted, the
+    run is continued from the resume state saved there and keeps its name.
+    Raises `ResumeError` when the folder holds no state of this
+    configuration, dataset and environment.
 
     Raises `FileExistsError` before a step is taken when the run's record,
     loss log or checkpoint folder exists: evidence is never overwritten.
@@ -714,12 +773,21 @@ def run(
 
     say = progress or (lambda message: None)
     raw = config.raw
-    created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    name = run_name(config, doctor_report, created_at)
+    now_report = doctor_report
+    saved_state: dict[str, Any] | None = None
+    if resume is None:
+        created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        name = run_name(config, doctor_report, created_at)
+        checkpoint_folder = checkpoints_root / name
+    else:
+        checkpoint_folder = Path(resume)
+        saved_state = _read_resume_state(checkpoint_folder, config, dataset, doctor_report)
+        created_at, name = saved_state["created_at"], saved_state["run"]
+        # The run's doctor record is the one of the machine as it began.
+        doctor_report = json.loads(saved_state["doctor"]["data"])
     record_path = records_root / RUNS_DIR / f"{name}.json"
     log_path = records_root / RUNS_DIR / f"{name}.loss.jsonl"
-    checkpoint_folder = checkpoints_root / name
-    for path in (record_path, log_path, checkpoint_folder):
+    for path in (record_path, log_path) + ((checkpoint_folder,) if resume is None else ()):
         if path.exists():
             raise FileExistsError(17, "File exists", str(path))
     doctor_relative = doctor.default_record_path(doctor_report).relative_to(doctor.DEFAULT_RECORDS_DIR.parent)
@@ -737,6 +805,8 @@ def run(
         except render_loss.CheckError as error:
             raise RenderError([f"the renderer check {settings['renderer_check']['record']} does not vouch for the training renderer: {problem}" for problem in error.problems]) from None
     conditions = step_measurement.conditions() | {"load_average_one_minute": os.getloadavg()[0]}
+    if saved_state is not None:
+        conditions = saved_state["conditions"]
 
     device = torch.device(raw["device"])
     weights = dict(raw["loss"]["structure"])
@@ -784,14 +854,106 @@ def run(
     def norm_of(gradients: Sequence[Any]) -> Any:
         return torch.sqrt(sum((gradient.detach() ** 2).sum() for gradient in gradients if gradient is not None))
 
-    say(f"Training {parameters:,} parameters on {count} records for {raw['steps']} steps on {raw['device']}")
     lines: list[dict[str, Any]] = []
     step_seconds: list[float] = []
     phase_seconds: dict[str, list[float]] = {phase: [] for phase in RENDER_PHASES}
-    gpu_current_peak = gpu_driver_peak = 0
+    gpu_current_peak = gpu_driver_peak = process_peak = 0
+    elapsed_before = 0.0
+    resumed: list[dict[str, Any]] = []
+    first_step = 1
+    report_data = doctor.to_json(dict(doctor_report)).encode()
+    if saved_state is not None:
+        # Everything a step reads that the steps before it changed: the weights,
+        # the optimiser's moments, and where each seeded order of records stands.
+        tensors = torch.load(checkpoint_folder / saved_state["state"]["file"], map_location="cpu", weights_only=True)
+        model.load_state_dict(tensors["model"])
+        optimiser.load_state_dict(tensors["optimiser"])
+        order.set_state(tensors["order"])
+        render_order.set_state(tensors["render_order"])
+        torch.set_rng_state(tensors["torch_rng"])
+        waiting, render_waiting = list(saved_state["waiting"]), list(saved_state["render_waiting"])
+        lines, step_seconds = list(saved_state["lines"]), list(saved_state["step_seconds"])
+        phase_seconds = {phase: list(saved_state["phase_seconds"][phase]) for phase in RENDER_PHASES}
+        elapsed_before = saved_state["elapsed_seconds"]
+        process_peak, gpu_current_peak, gpu_driver_peak = (saved_state["peaks"][name_] for name_ in ("process", "gpu_current", "gpu_driver"))
+        first_step = saved_state["step"] + 1
+        now_data = doctor.to_json(dict(now_report)).encode()
+        resumed = list(saved_state["resumed"]) + [
+            {
+                "from_step": saved_state["step"],
+                "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "doctor": {
+                    "environment_id": now_report["environment_id"],
+                    "sha256": hashlib.sha256(now_data).hexdigest(),
+                    # Relative to the records folder.
+                    "record": doctor.default_record_path(now_report).relative_to(doctor.DEFAULT_RECORDS_DIR.parent).as_posix(),
+                },
+            }
+        ]
+        if log_path.exists():
+            # Left by a run that was killed between its loss log and its record.
+            log_path.unlink()
+        say(f"Resuming {name} after step {saved_state['step']}")
+    caps = dict(raw.get("caps") or {})
+    every = raw.get("resume_every")
+
+    def peak_now() -> int:
+        return max(process_peak, step_case.process_memory()["peak_footprint_bytes"] or 0)
+
+    def save_resume_state(step: int, elapsed_now: float) -> None:
+        """What a later process needs to take step `step + 1` as this one
+        would have. The manifest is replaced in one move and names the state
+        file by hash, so a process killed while saving leaves the state before."""
+        on_device_done()
+        checkpoint_folder.mkdir(parents=True, exist_ok=True)
+        file = f"resume-{step}.pt"
+        torch.save(
+            {
+                "model": {key: value.detach().cpu() for key, value in model.state_dict().items()},
+                "optimiser": optimiser.state_dict(),
+                "order": order.get_state(),
+                "render_order": render_order.get_state(),
+                "torch_rng": torch.get_rng_state(),
+            },
+            checkpoint_folder / file,
+        )
+        data = (checkpoint_folder / file).read_bytes()
+        state = {
+            "kind": RESUME_KIND,
+            "schema_version": RESUME_SCHEMA_VERSION,
+            "run": name,
+            "created_at": created_at,
+            "saved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "use": "Continues this run and no other. It is not a checkpoint: `train --resume` reads it, under the same training configuration, dataset and environment, and nothing else does.",
+            "step": step,
+            "steps": raw["steps"],
+            "configuration": {"file": config.file, "sha256": config.sha256},
+            "dataset": {"manifest_sha256": dataset.identity["manifest_sha256"], "inputs_and_targets_sha256": dataset.identity["inputs_and_targets_sha256"]},
+            "environment_id": doctor_report["environment_id"],
+            "state": {"file": file, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), "holds": "the weights, the optimiser's state, the seeded orders of records and PyTorch's CPU random state; read with weights_only"},
+            "doctor": {"record": doctor_relative.as_posix(), "data": report_data.decode()},
+            "conditions": conditions,
+            "waiting": waiting,
+            "render_waiting": render_waiting,
+            "lines": lines,
+            "step_seconds": step_seconds,
+            "phase_seconds": phase_seconds,
+            "elapsed_seconds": elapsed_now,
+            "peaks": {"process": peak_now(), "gpu_current": gpu_current_peak, "gpu_driver": gpu_driver_peak},
+            "resumed": resumed,
+        }
+        partial = checkpoint_folder / f"{RESUME_NAME}.partial"
+        partial.write_text(json.dumps(state, allow_nan=False))
+        os.replace(partial, checkpoint_folder / RESUME_NAME)
+        for old in checkpoint_folder.glob("resume-*.pt"):
+            if old.name != file:
+                old.unlink()
+
+    say(f"Training {parameters:,} parameters on {count} records for {raw['steps']} steps on {raw['device']}")
+    stopped: dict[str, Any] | None = None
     model.train()
     started = time.perf_counter()
-    for step in range(1, raw["steps"] + 1):
+    for step in range(first_step, raw["steps"] + 1):
         began = time.perf_counter()
         if whole:
             batch_inputs, batch_target = inputs, target
@@ -872,13 +1034,26 @@ def run(
         if step == 1 or step % max(raw["steps"] // 20, 1) == 0 or step == raw["steps"]:
             also = f"  structure {line['structure_loss']:.6f}  render {line['render_loss']:.6f} at weight {line['render_weight']:g}" if renderer is not None else ""
             say(f"  step {step:>6}  loss {read[0]:.6f}  gradient norm {read[1]:.4f}{also}")
-    elapsed = time.perf_counter() - started
+        if step < raw["steps"]:
+            # Between two steps: a cap is looked at, then a resume state saved.
+            elapsed_now = elapsed_before + time.perf_counter() - started
+            reached = {"elapsed_seconds": elapsed_now, "process_footprint_bytes": peak_now()}
+            over = [cap for cap in CAPS if cap in caps and reached[cap] >= caps[cap]]
+            if over:
+                stopped = {"by": f"caps.{over[0]}", "cap": caps[over[0]], "reached": reached[over[0]], "after_step": step, "steps_not_taken": raw["steps"] - step}
+                say(f"  stopped after step {step} of {raw['steps']}: {stopped['by']} is {stopped['cap']:g} and the run had reached {stopped['reached']:g}")
+                break
+            if every and step % every == 0:
+                save_resume_state(step, elapsed_now)
+    elapsed = elapsed_before + time.perf_counter() - started
+    steps_taken = len(lines)
     # Read before anything else is done, so that the peak is the steps'.
     process_memory = step_case.process_memory()
+    process_memory["peak_footprint_bytes"] = max(process_peak, process_memory["peak_footprint_bytes"] or 0) or None
 
     in_memory = measure_fit(model, dataset, device, weights, batch_size, renderer)
 
-    checkpoint_folder.mkdir(parents=True)
+    checkpoint_folder.mkdir(parents=True, exist_ok=True)
     checkpoint_path = checkpoint_folder / CHECKPOINT_FILE
     torch.save({key: value.detach().cpu() for key, value in model.state_dict().items()}, checkpoint_path)
     checkpoint_data = checkpoint_path.read_bytes()
@@ -902,7 +1077,9 @@ def run(
             "configuration": {"file": config.file, "sha256": config.sha256, "name": config.name, "version": config.version},
             "started_from": "new weights",
             "seed": raw["seed"],
-            "steps": raw["steps"],
+            "steps": steps_taken,
+            "steps_configured": raw["steps"],
+            "completed": stopped is None,
             "losses": ["structure"] if renderer is None else ["structure", "render"],
             "record": (RUNS_DIR / record_path.name).as_posix(),
         },
@@ -962,7 +1139,6 @@ def run(
                 "elements_drawn_a_step": {"first": lines[0]["elements_drawn"], "last": lines[-1]["elements_drawn"]},
             }
         }
-    report_data = doctor.to_json(dict(doctor_report)).encode()
     record = {
         "kind": KIND,
         "schema_version": SCHEMA_VERSION,
@@ -1003,6 +1179,12 @@ def run(
         },
         **render_section,
         "steps": raw["steps"],
+        "steps_taken": steps_taken,
+        "completed": stopped is None,
+        "caps": {"set": caps or None, "each_is": {cap: CAPS[cap] for cap in caps}, "looked_at": "after every step but the last; a run at or over a cap takes no further step, so it may pass a cap by one step"},
+        "stopped": stopped,
+        "resume_every": every,
+        "resumed": resumed,
         "records_per_step": batch_size,
         "loss_log": {
             # Relative to the records folder.
@@ -1023,6 +1205,7 @@ def run(
         "structure_loss": {"first": structure_losses[0], "last": structure_losses[-1], "least": min(structure_losses), "least_at_step": structure_losses.index(min(structure_losses)) + 1},
         "timing": {
             "elapsed_seconds": elapsed,
+            "elapsed_is": CAPS["elapsed_seconds"],
             "median_step_seconds": statistics.median(step_seconds),
             "slowest_step_seconds": max(step_seconds),
             "note": (
@@ -1088,6 +1271,13 @@ def run(
         handle.write(log_data)
     with open(record_path, "xb") as handle:
         handle.write(record_data)
+    for entry in resumed[-1:]:
+        if not (records_root / entry["doctor"]["record"]).exists():
+            with open(records_root / entry["doctor"]["record"], "xb") as handle:
+                handle.write(now_data)
+    # The run is over: nothing is left that it could be resumed from.
+    for left in [checkpoint_folder / RESUME_NAME, *checkpoint_folder.glob("resume-*.pt")]:
+        left.unlink(missing_ok=True)
     record["saved"] = {
         "record": {"path": record_path, "sha256": hashlib.sha256(record_data).hexdigest()},
         "loss_log": {"path": log_path, "sha256": record["loss_log"]["sha256"]},
@@ -1096,6 +1286,34 @@ def run(
         "doctor": {"path": doctor_path, "sha256": record["doctor"]["sha256"]},
     }
     return record
+
+
+def _read_resume_state(folder: Path, config: Config, dataset: Dataset, doctor_report: Mapping[str, Any]) -> dict[str, Any]:
+    """The resume state in a run's checkpoint folder, when it is this
+    configuration's, this dataset's and this environment's and its state file
+    is the one it names by hash. Raises `ResumeError` otherwise."""
+    try:
+        state = json.loads((folder / RESUME_NAME).read_bytes())
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        raise ResumeError([f"there is nothing to resume in {folder}: it holds no {RESUME_NAME}, which a run leaves only while it is unfinished and only when its configuration gives resume_every"]) from None
+    if not isinstance(state, dict) or state.get("kind") != RESUME_KIND or state.get("schema_version") != RESUME_SCHEMA_VERSION:
+        raise ResumeError([f"{folder / RESUME_NAME} is not a resume state this version reads"])
+    problems = []
+    if state["configuration"]["sha256"] != config.sha256:
+        problems.append(f"it was saved by a run of another training configuration than {config.file}; a state continues its own run and no other")
+    if state["dataset"]["manifest_sha256"] != dataset.identity["manifest_sha256"]:
+        problems.append("it was saved by a run on another dataset than the one given")
+    if state["environment_id"] != doctor_report["environment_id"]:
+        problems.append(f"it was saved in another environment, {state['environment_id']}; this one is {doctor_report['environment_id']}")
+    try:
+        data = (folder / state["state"]["file"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != state["state"]["sha256"]:
+            problems.append(f"{state['state']['file']} is not the file its manifest names by hash")
+    except OSError as error:
+        problems.append(f"{state['state']['file']} cannot be read: {error.strerror or error}")
+    if problems:
+        raise ResumeError(problems)
+    return state
 
 
 def to_json(record: Mapping[str, Any]) -> str:
@@ -1112,19 +1330,24 @@ def to_text(record: Mapping[str, Any]) -> str:
         f"Started from       {record['started_from']}, seed {record['configuration']['contents']['seed']}",
         f"Losses             structure: {record['losses']['structure']}",
         f"                   render: {record['losses']['render']}",
-        f"Steps              {record['steps']} on {record['device']}, {record['records_per_step']} records a step, {record['timing']['elapsed_seconds']:.1f} s ({record['timing']['median_step_seconds'] * 1000:.1f} ms a step, median)",
+        f"Steps              {record['steps_taken']} on {record['device']}, {record['records_per_step']} records a step, {record['timing']['elapsed_seconds']:.1f} s ({record['timing']['median_step_seconds'] * 1000:.1f} ms a step, median)",
         f"Apple GPU path     {'used' if record['apple_gpu_path']['used'] else 'not used'}; CPU fallback {'allowed' if record['apple_gpu_path']['cpu_fallback_allowed'] else 'not allowed'}; not profiled",
-        f"Structure loss     {structure['first']:.6f} at step 1, {structure['last']:.6f} at step {record['steps']}; least {structure['least']:.6f} at step {structure['least_at_step']}",
-        f"Gradient norm      {loss['gradient_norm_first']:.4f} at step 1, {loss['gradient_norm_last']:.4f} at step {record['steps']}",
+        f"Structure loss     {structure['first']:.6f} at step 1, {structure['last']:.6f} at step {record['steps_taken']}; least {structure['least']:.6f} at step {structure['least_at_step']}",
+        f"Gradient norm      {loss['gradient_norm_first']:.4f} at step 1, {loss['gradient_norm_last']:.4f} at step {record['steps_taken']}",
     ]
+    if record["stopped"] is not None:
+        stopped = record["stopped"]
+        lines.append(f"Stopped at a cap   after step {stopped['after_step']} of {record['steps']}: {stopped['by']} is {stopped['cap']:g} and the run had reached {stopped['reached']:g}")
+    for entry in record["resumed"]:
+        lines.append(f"Resumed            after step {entry['from_step']}, at {entry['at']}")
     render = record.get("render")
     if render is not None:
         check, phases = render["renderer_check"], record["timing"]["median_phase_seconds"]
         lines += [
-            f"Total loss         {loss['first']:.6f} at step 1, {loss['last']:.6f} at step {record['steps']} (structure weight {record['total_loss']['weights']['structure']:g}, render weight {render['weight']:g} from step {render['ramp_steps'] + 1}, zero at step 1)",
-            f"Render loss        {render['first']:.6f} at step 1, {render['last']:.6f} at step {record['steps']}; least {render['least']:.6f} at step {render['least_at_step']}",
+            f"Total loss         {loss['first']:.6f} at step 1, {loss['last']:.6f} at step {record['steps_taken']} (structure weight {record['total_loss']['weights']['structure']:g}, render weight {render['weight']:g} from step {render['ramp_steps'] + 1}, zero at step 1)",
+            f"Render loss        {render['first']:.6f} at step 1, {render['last']:.6f} at step {record['steps_taken']}; least {render['least']:.6f} at step {render['least_at_step']}",
             f"  drawn            {render['records_per_step']} records a step at scale {render['scale']:g}; {', '.join(render['draws'])}; not drawn: {', '.join(render['not_drawn']) or 'nothing'}",
-            f"  gradient norms   structure {render['structure_gradient_norm_first']:.4f} and render {render['gradient_norm_first']:.4f} at step 1, {render['structure_gradient_norm_last']:.4f} and {render['gradient_norm_last']:.4f} at step {record['steps']}, each before its weight",
+            f"  gradient norms   structure {render['structure_gradient_norm_first']:.4f} and render {render['gradient_norm_first']:.4f} at step 1, {render['structure_gradient_norm_last']:.4f} and {render['gradient_norm_last']:.4f} at step {record['steps_taken']}, each before its weight",
             f"  renderer check   {check['record']}: passed, stage {check['training_renderer_stage']}, at the scales {', '.join(f'{scale:g}' for scale in check['scales_checked'])}",
             f"  a step           {phases['model_and_structure'] * 1000:.1f} ms model and structure loss, {phases['render'] * 1000:.1f} ms pictures ({record['timing']['median_render_seconds_a_record'] * 1000:.1f} ms a record), {phases['render_through_model'] * 1000:.1f} ms render loss through the model, {phases['update'] * 1000:.1f} ms update (medians)",
         ]

@@ -783,16 +783,21 @@ def _seconds(samples: Sequence[float]) -> dict[str, float]:
 # --- the record on disk and on screen ---------------------------------------------------------
 
 
+def record_path(record: Mapping[str, Any], root: Path) -> Path:
+    """Where an evaluation record is written under `root`."""
+    stamp = re.sub(r"[-:]", "", record["created_at"])
+    short_id = record["doctor"]["environment_id"].removeprefix("sha256:")[:12]
+    split = record["dataset"]["split"] or "whole"
+    return root / EVALUATIONS_DIR / f"{stamp}-{record['config']['name']}-v{record['config']['version']}-{split}-{short_id}.json"
+
+
 def save(record: Mapping[str, Any], doctor_report: Mapping[str, Any], root: Path) -> dict[str, Any]:
     """Write the doctor record and the evaluation record under `root` and
     return their paths and hashes. Records are evidence, so an existing file
     is never overwritten."""
     doctor_path = root / record["doctor"]["record"]
     doctor_digest = doctor.save_record(dict(doctor_report), doctor_path)
-    stamp = re.sub(r"[-:]", "", record["created_at"])
-    short_id = record["doctor"]["environment_id"].removeprefix("sha256:")[:12]
-    split = record["dataset"]["split"] or "whole"
-    path = root / EVALUATIONS_DIR / f"{stamp}-{record['config']['name']}-v{record['config']['version']}-{split}-{short_id}.json"
+    path = record_path(record, root)
     data = to_json(record).encode()
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "xb") as handle:

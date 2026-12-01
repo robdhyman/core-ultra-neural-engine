@@ -14,7 +14,7 @@ uv sync --locked
 
 ## Command line
 
-There is one entry point, `core-ultra` (also `python -m core_ultra`). Its verbs so far are `doctor`, `measure step`, `measure generation`, `measure inference`, `design check`, `design draw`, `data generate`, `data check`, `data gallery`, `renderer check` and `train`.
+There is one entry point, `core-ultra` (also `python -m core_ultra`). Its verbs are `doctor`, `measure step`, `measure generation`, `measure inference`, `design check`, `design draw`, `data generate`, `data check`, `data gallery`, `renderer check`, `train`, `evaluate`, `report` and `pipeline`.
 
 `scene export` and `scene compare` are described under [Scene export](#scene-export).
 
@@ -223,13 +223,24 @@ uv run core-ultra train --config configs/train/tiny-render-fit-v3.json --data ar
 | `--data DIR` | The dataset folder, the one that holds `manifest.json`. Default: where `data generate` writes the configuration's dataset. |
 | `--records DIR` | Folder the records are written under. Default: `records`. |
 | `--checkpoints DIR` | Folder the checkpoint is written under. Default: `artifacts/checkpoints`. |
+| `--resume DIR` | Continue an interrupted run from the resume state in its checkpoint folder. See below. |
 | `--json` | Print the record as JSON instead of text. |
 
 It writes four files and never overwrites one: the run's record `records/training/<run>.json`, the loss log `records/training/<run>.loss.jsonl` with one line for each step (`step`, `loss`, `gradient_norm`, `structure_loss`, `terms`, `learning_rate`; with a render loss also `render_loss`, `render_weight` and each loss's own gradient norm), the weights `artifacts/checkpoints/<run>/checkpoint.pt`, which stay on this machine, and their manifest `artifacts/checkpoints/<run>/manifest.json`, which is for git. It also saves the doctor record the run is tied to.
 
 After the last step the checkpoint is read back from disk, refused if its hash is not its manifest's, and measured on the records it was trained on; that measurement is `fit` in the record. The record also holds the median time of a step and the peak memory of the process and of the Apple GPU during the steps. The command exits 0 when the reloaded checkpoint's structure loss is at or below the configuration's `fit.structure_loss_at_most` and, where the configuration gives `fit.render_loss_at_most`, its render loss is at or below that; 1 when either is above, with everything still written; and 2 when the configuration, the dataset or the renderer check cannot be used.
 
-Before a record is read, its file is checked against the dataset's manifest by hash. A dataset whose manifest has splits is refused: training on one part of a dataset is issue #20's. There is no option to start from a checkpoint.
+Before a record is read, its file is checked against the dataset's manifest by hash. A dataset whose manifest has splits is refused: training on one part of a dataset is issue #20's. There is no option to start a run from a checkpoint.
+
+**Resuming an interrupted run.** A configuration that gives `resume_every` saves a resume state every that many steps, in the run's checkpoint folder: the weights, the optimiser's state, where each seeded order of records stands, and the loss log so far. A run that was killed is continued with the same configuration and dataset:
+
+```bash
+uv run core-ultra train --config configs/train/smoke-structure-v1.json --data artifacts/datasets/tiny-v1-generator-5 --resume artifacts/checkpoints/<run>
+```
+
+The run keeps its name and goes on from the step after the last saved state; its record lists each resumption under `resumed` and still says it started from new weights, which it did. On the CPU a resumed run writes the loss log the uninterrupted run writes, line for line. A resume state continues its own run and no other: another configuration, dataset or environment is refused, as is a state file that is not the one its manifest names by hash. A finished run leaves no resume state, so nothing can be started from one. A configuration without `resume_every` saves none.
+
+**Compute caps.** A configuration may give `caps`, with `elapsed_seconds` (the wall-clock time of the run's steps, summed over every time it was resumed), `process_footprint_bytes` (the peak physical footprint of the training process, which on Apple silicon includes memory held for the GPU), or both. A cap is looked at after every step. A run at or over one takes no further step: it saves the loss log of the steps it took and a checkpoint of the weights it had, its record says which cap stopped it and after which step (`stopped`, `steps_taken`, `completed`), and the command exits 1. A run can pass a cap by one step, and for memory by what that step needed. A run that stopped at its cap is over and cannot be resumed.
 
 The tiny dataset's committed manifest, `artifacts/datasets/tiny-v1/manifest.json`, was written by generator version 1 and is kept as it was, so `data generate` will not write into that folder. Generate the tiny configuration into a folder of its own; its model inputs and targets are the same, hash for hash, and `train` records the one hash that says so:
 
@@ -273,6 +284,52 @@ Every metric is given for all the records of the split, and then for each layout
 | `--json` | Print the record as JSON instead of text. |
 
 It exits 2 when the configuration, the checkpoint, the dataset or the split cannot be used, or the record already exists. Records are never overwritten. Opening `test`, `held-out-pairs` or `held-out-families` is recorded as that (`dataset.opened_to_measure_a_result`), and each opening leaves a record.
+
+### `report`
+
+```bash
+uv run core-ultra report --evaluations records/evaluations/<structure-only>.json records/evaluations/<structure-plus-render>.json
+```
+
+`report` lays the two arms' rows side by side. It measures nothing and loads no model: each row is built from one evaluation record that `evaluate` wrote, with what that checkpoint's training run cost, read from its training record. A checkpoint whose manifest lists the render loss among the losses it was trained on is of the structure-plus-render arm; any other is of the structure-only arm.
+
+An evaluation record is used only when it leads back, hash by hash, to files that are there: its doctor record, its checkpoint's manifest, the training record that manifest names, and that run's loss log. A file that is missing or is not the one named stops the report, and nothing is written. Weights are not needed. Both arms must be given, for every dataset and split among the records.
+
+A row holds the arm; the checkpoint; the training run's seed, losses, steps, training time, median step and peak memory, and whether it stopped at a cap or was resumed; the evaluation's metrics for all the records of the split; the random-weights ablation; and the breakdown by layout family, visual preset, density, content length and state. Each row names its evaluation record and its training record by path and hash.
+
+It writes `records/reports/<time>-report.json` and the same rows as a page, `records/reports/<time>-report.md`, and never overwrites either. Nothing is claimed from the rows: the report says how many runs each arm has, that the spread between seeds is not known from one run, and whether the records were held out.
+
+| Option | Effect |
+| --- | --- |
+| `--evaluations PATH ...` | Evaluation records, of both arms. Required. |
+| `--records DIR` | Folder the doctor and training records are read under. Default: `records`. |
+| `--checkpoints DIR` | Folder the checkpoints' manifests are read under. Default: `artifacts/checkpoints`. |
+| `--out DIR` | Folder the report is written to. Default: `reports/` inside the records folder. |
+| `--json` | Print the report as JSON instead of text. |
+
+It exits 2 when a file given cannot be used or the report already exists.
+
+### `pipeline`
+
+```bash
+uv run core-ultra pipeline --config configs/pipeline/smoke-v1.json
+```
+
+`pipeline` starts the commands from data to report in order, each as a process of its own, with the configurations one pipeline configuration names: `data generate`, `train` for the structure-only arm, `train` for the structure-plus-render arm, `evaluate` for each checkpoint, and `report`. It holds no training, evaluation or reporting code of its own. `--plan` prints the six commands and starts nothing; they are the commands anyone can run by hand.
+
+A pipeline configuration (`configs/pipeline/`) names a dataset configuration, a training configuration for each arm, an evaluation configuration and a split (`null` for a dataset without splits). The two training configurations must be on that dataset and may differ in their `name`, `note` and `loss` and in nothing else; anything more is refused.
+
+**Smoke, pilot and full are configurations, not programs.** `configs/pipeline/smoke-v1.json` is the smoke configuration: the tiny dataset, both arms for 150 steps at a scene model of 64 dimensions and 2 layers (`configs/scene-model/smoke-v1.json`) on the Apple GPU path, each checkpoint evaluated on the 82 records it was fitted to, and a report. It takes a few minutes on the tested Mac and checks that the pipeline runs; its numbers are about nothing the scene model has not seen. A pilot or a full run is another file of the same kind given to the same command. None is committed yet: `train` refuses a dataset with splits until issue #20.
+
+It writes `records/pipelines/<time>-<name>-v<version>-<environment id>.json`: every command as it was run, its exit code and time, and every file it wrote with its SHA-256, with the doctor record it is tied to. The dataset goes to `artifacts/datasets/<name>-v<version>-generator-<generator version>`. A stage that does not exit with 0 is the last, and the command exits 1. The pipeline does not resume: an interrupted training run is continued with `train --resume`, and the later stages are then run by hand.
+
+| Option | Effect |
+| --- | --- |
+| `--config PATH` | Pipeline configuration. Required. |
+| `--records DIR` | Folder the records are written under. Default: `records`. |
+| `--artifacts DIR` | Folder the dataset and the checkpoints are written under. Default: `artifacts`. |
+| `--plan` | Print the commands as JSON and start nothing. |
+| `--json` | Print the record as JSON instead of text. |
 
 ## Design source
 
@@ -633,8 +690,8 @@ The full account is [records/milestones/S3.md](records/milestones/S3.md).
 | --- | --- | --- |
 | `artifacts/` | No | Weights, datasets, run artifacts and anything else that stays on this machine. |
 | `artifacts/**/manifest.json`, `*.manifest.json`, `*.sha256`, `SHA256SUMS` | Yes | The manifests and hashes that describe those artifacts: of each dataset, of the pilot's review gallery, and of each checkpoint. |
-| `records/` | Yes | Doctor records, measurement records, training records with their loss logs, evaluation records, milestone records and reports. |
-| `configs/` | Yes | Versioned configurations: what was measured, the model size chosen from it, the design the generator draws, the layout families, the dataset configurations, the split rules, the known scenes the training renderer is checked on, the training runs and how a checkpoint is evaluated. |
+| `records/` | Yes | Doctor records, measurement records, training records with their loss logs, evaluation records, reports, pipeline records and milestone records. |
+| `configs/` | Yes | Versioned configurations: what was measured, the model size chosen from it, the design the generator draws, the layout families, the dataset configurations, the split rules, the known scenes the training renderer is checked on, the training runs, how a checkpoint is evaluated and the pipelines. |
 | `src/core_ultra/assets/` | Yes | The font, with its licence. Recorded in `ASSETS.md`. |
 
 Weight and array files (`*.pt`, `*.safetensors`, `*.npz` and similar) are ignored wherever they land.
@@ -652,3 +709,5 @@ The gallery tests ([tests/test_cli_data_gallery.py](tests/test_cli_data_gallery.
 The scene export tests ([tests/test_cli_scene_export.py](tests/test_cli_scene_export.py)) run `scene export` on every record of the tiny dataset and judge each SVG by parsing it with the standard library and comparing it with the record's true scene, read from the record's JSON; a refused scene is compared with the scene session refusing the same scene for the same application state; and the numbers `scene compare` reports are computed again from the dataset's own reference images.
 
 The D, Neural Scene tests ([tests/test_scene_session_neural.py](tests/test_scene_session_neural.py)) need a scene model, and no weights are in git, so they make their own: the real `data generate` writes the tiny dataset and the real `train` fits a scene model of 64 dimensions and 2 layers to it on the CPU for 1000 steps from the committed seed, in about 20 seconds. That is the small fixed checkpoint; a second one, after a single step, stands for weights that have learned nothing. The states are the tiny dataset's, reached again through their scripted sessions. Bound elements are compared with the dataset record the generator wrote; drawn text is judged as A, Reference's is, by Qt's own outlines of the same text; a scene is compared number by number with what the scene writer returned, so that nothing differs but the values listed as projected, and the rule that reads the model's output is given numbers written by hand, out of range included, and must hand each one on unchanged; hit targets are judged against a second drawing of the same scene with each shape in a flat colour, at two window sizes and three scales; and one whole run in a process of its own reports its imports, its loaded libraries, the processes it started and what the system charged to any that had ended. The `measure inference` tests ([tests/test_cli_measure_inference.py](tests/test_cli_measure_inference.py)) run the command on such a checkpoint and assert on the record, never on how fast a frame was.
+
+The resume and cap tests ([tests/test_cli_train_resume.py](tests/test_cli_train_resume.py)) interrupt `train` the way a real run is interrupted: the process is killed while it trains. The run is resumed with the command, and its loss log is compared byte for byte with the log of the same configuration run without interruption. A run capped at two seconds must stop there, keep what it had and refuse to be resumed. The smoke tests ([tests/test_cli_smoke.py](tests/test_cli_smoke.py)) run the committed smoke configuration once through `pipeline`, on the Apple GPU path, in about two and a half minutes, and assert on every file it wrote. Each number expected of a report's row is read by the test from the evaluation record or the training record the run wrote, never from `report`; and copies of the records with one file removed or changed must each stop `report`.

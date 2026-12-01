@@ -1,0 +1,841 @@
+{
+  "kind": "report",
+  "schema_version": 1,
+  "created_at": "2026-11-30T23:19:28Z",
+  "label": "synthetic-domain result",
+  "rendering_mode": "D, Neural Scene",
+  "command": "core-ultra report --evaluations <evaluation record> <evaluation record> ...",
+  "built_from": "evaluation records on disk, each checked back to its doctor record, its checkpoint's manifest, its training record and that run's loss log, by hash; nothing is measured here and no model is loaded",
+  "arms": {
+    "structure-only": 1,
+    "structure-plus-render": 1
+  },
+  "arm_is": "structure-plus-render when the checkpoint's manifest lists the render loss among the losses it was trained on, structure-only otherwise",
+  "compared": [
+    {
+      "dataset": {
+        "name": "tiny",
+        "version": 1,
+        "manifest_sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13"
+      },
+      "split": "whole dataset",
+      "records": 82,
+      "held_out": false,
+      "held_out_because": "the checkpoint was fitted to every record of this dataset",
+      "runs": {
+        "structure-only": 1,
+        "structure-plus-render": 1
+      },
+      "seeds": {
+        "structure-only": [
+          19
+        ],
+        "structure-plus-render": [
+          19
+        ]
+      },
+      "spread_between_seeds": {
+        "structure-only": "not known: one run",
+        "structure-plus-render": "not known: one run"
+      }
+    }
+  ],
+  "claims": {
+    "advantage_claimed": false,
+    "why": "Nothing is claimed from these rows. An advantage for the structure-plus-render arm is claimed only on layout families held out whole, when the gap between the arms exceeds the spread between seeds; this report lays the rows side by side and says how many runs each arm has and whether the records were held out."
+  },
+  "rows": [
+    {
+      "arm": "structure-only",
+      "checkpoint": {
+        "run": "20261130T231711Z-smoke-structure-v1-6b5d299af418",
+        "sha256": "bb0fef1ed76da06323a9e18ce4dac2bbe134cd45efa174662535e31687d05d7c"
+      },
+      "training": {
+        "record": "training/20261130T231711Z-smoke-structure-v1-6b5d299af418.json",
+        "sha256": "cbb9b9fc726f6686ab25c641566df25687e58085eda5b44979fa19376a6d5ad1",
+        "configuration": {
+          "name": "smoke-structure",
+          "version": 1,
+          "sha256": "09c04102a5b2633b5b0dc2054e8599efc200ac3019a6851a1e786f9b5956f304"
+        },
+        "seed": 19,
+        "losses": [
+          "structure"
+        ],
+        "loss_weights": {
+          "structure": 1.0,
+          "render": null
+        },
+        "started_from": "new weights",
+        "device": "mps",
+        "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+        "parameters": 99090,
+        "steps": 150,
+        "steps_configured": 150,
+        "completed": true,
+        "stopped": null,
+        "times_resumed": 0,
+        "records_per_step": 82,
+        "elapsed_seconds": 2.192697874736041,
+        "median_step_seconds": 0.012234499910846353,
+        "process_peak_footprint_bytes": 556139792,
+        "apple_gpu_peak_driver_allocated_bytes": 126255104,
+        "fit": {
+          "structure_loss": 0.20683512091636658,
+          "passed": true
+        }
+      },
+      "evaluation": {
+        "record": "evaluations/20261130T231924Z-evaluate-v1-whole-6b5d299af418.json",
+        "sha256": "7ebe47fd6a66c882f45ba22095e1c732ea709193c151fecfd52dea159867cd28",
+        "created_at": "2026-11-30T23:19:24Z",
+        "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+        "doctor": "doctor/20261130T231920Z-6b5d299af418.json",
+        "device": "cpu",
+        "configuration": {
+          "name": "evaluate",
+          "version": 1,
+          "sha256": "32cfe36e3a1a0e27d4dec86ae0dacf9572358a19192039ce1ce3aa7771dad2c3"
+        },
+        "rendering_mode": "D, Neural Scene",
+        "label": "synthetic-domain result"
+      },
+      "dataset": {
+        "name": "tiny",
+        "version": 1,
+        "manifest_sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13",
+        "split": "whole dataset",
+        "records": 82,
+        "held_out": false,
+        "held_out_because": "the checkpoint was fitted to every record of this dataset",
+        "opened_to_measure_a_result": false
+      },
+      "seeds": {
+        "training": 19,
+        "ablation": 17,
+        "dataset": 20261126
+      },
+      "metrics": {
+        "validity": {
+          "asked": 82,
+          "valid": 44,
+          "valid_as_written": 0,
+          "invalid": 38,
+          "invalid_by_code": {
+            "out_of_range": 38
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 5968,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 484,
+              "largest": 79.78565454483032,
+              "by_more_than_one_hundredth": 484
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 1183,
+              "largest": 6.6189050661050715,
+              "by_more_than_one_hundredth": 1064
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 4301,
+              "largest": 0.3987515866756439,
+              "by_more_than_one_hundredth": 1348
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 44,
+          "mean": 37.70196334290503,
+          "median": 11.180875673185941,
+          "largest": 121.37554301697531,
+          "largest_at": "first-documents-0.014",
+          "share_of_pixels_over": 0.43726507653776997,
+          "largest_pixel_difference": 255
+        },
+        "text": {
+          "texts": 795,
+          "drawn_unchanged": 434,
+          "scenes_judged": 44,
+          "texts_judged": 434,
+          "texts_clipped": 136,
+          "scenes_with_a_clipped_text": 44,
+          "clipped_by_code": {
+            "text_covered": 49,
+            "text_overflows": 95,
+            "text_too_tall": 45
+          },
+          "texts_past_their_box": 114,
+          "texts_past_their_box_by_more_than_one_viewport_unit": 98,
+          "furthest_past_its_box": 208.35407074540854,
+          "furthest_past_its_box_at": "revise-and-undo-0.012"
+        },
+        "hit_targets": {
+          "scenes_judged": 44,
+          "controls": 329,
+          "controls_agreeing": 320,
+          "other_elements": 160,
+          "other_elements_agreeing": 136,
+          "scenes_with_a_disagreement": 28
+        },
+        "alignment": {
+          "scenes_judged": 44,
+          "sets": 261,
+          "mean": 16.649328779636157,
+          "largest": 178.7938117980957,
+          "largest_at": "revise-and-undo-0.014"
+        },
+        "repetition": {
+          "scenes_judged": 44,
+          "size": {
+            "sets": 16,
+            "mean": 34.54178977757692,
+            "largest": 57.32860565185547,
+            "largest_at": "first-documents-0.011"
+          },
+          "step": {
+            "sets": 0
+          }
+        },
+        "latency": {
+          "frames": 43,
+          "median": 0.04350820789113641,
+          "mean": 0.04548351934482885,
+          "p90": 0.0610014577396214,
+          "max": 0.08882458321750164,
+          "refused": {
+            "frames": 38,
+            "median": 0.0011821663938462734,
+            "mean": 0.0023790153576747366,
+            "p90": 0.007756125181913376,
+            "max": 0.01487566577270627
+          }
+        },
+        "structure": {
+          "records": 82,
+          "structure_loss": 0.20683512091636658,
+          "terms": {
+            "bound_box": 0.012260274030268192,
+            "bound_style": 0.095640167593956,
+            "bound_parent": 0.003325359197333455,
+            "slot_presence": 0.0016518811462447047,
+            "slot_type": 0.0028837521094828844,
+            "slot_parent": 0.0026837775949388742,
+            "slot_box": 0.006162197794765234,
+            "slot_style": 0.08222769945859909
+          },
+          "choices_right": {
+            "bound_parent": {
+              "right": 888,
+              "of": 888
+            },
+            "slot_presence": {
+              "right": 1312,
+              "of": 1312
+            },
+            "slot_type": {
+              "right": 410,
+              "of": 410
+            },
+            "slot_parent": {
+              "right": 410,
+              "of": 410
+            }
+          },
+          "every_choice_right": true,
+          "largest_box_error": 220.85479736328125
+        }
+      },
+      "ablation": {
+        "weights": "random",
+        "seed": 17,
+        "validity": {
+          "asked": 82,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 82,
+          "invalid_by_code": {
+            "out_of_range": 82,
+            "tree": 82
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 22342,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 1054,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 1054
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 2158,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 2156
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 18180,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 17959
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 950,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 950
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure_loss": 10.394569396972656
+      },
+      "breakdown": [
+        {
+          "dimension": "layout family",
+          "value": "top-bar-list-left",
+          "records": 82,
+          "asked": 82,
+          "not_asked": 0,
+          "valid": 44,
+          "valid_as_written": 0,
+          "fidelity_mean": 37.70196334290503,
+          "structure_loss": 0.20683512091636658
+        },
+        {
+          "dimension": "visual preset",
+          "value": "calm-blue",
+          "records": 22,
+          "asked": 22,
+          "not_asked": 0,
+          "valid": 19,
+          "valid_as_written": 0,
+          "fidelity_mean": 10.608341128117914,
+          "structure_loss": 0.12169425934553146
+        },
+        {
+          "dimension": "visual preset",
+          "value": "dense-ink",
+          "records": 25,
+          "asked": 25,
+          "not_asked": 0,
+          "valid": 0,
+          "valid_as_written": 0,
+          "fidelity_mean": null,
+          "structure_loss": 0.15949207544326782
+        },
+        {
+          "dimension": "visual preset",
+          "value": "night-teal",
+          "records": 16,
+          "asked": 16,
+          "not_asked": 0,
+          "valid": 12,
+          "valid_as_written": 0,
+          "fidelity_mean": 110.83675913869598,
+          "structure_loss": 0.4951446056365967
+        },
+        {
+          "dimension": "visual preset",
+          "value": "warm-paper",
+          "records": 19,
+          "asked": 19,
+          "not_asked": 0,
+          "valid": 13,
+          "valid_as_written": 0,
+          "fidelity_mean": 9.791291999171463,
+          "structure_loss": 0.12355571240186691
+        },
+        {
+          "dimension": "density",
+          "value": "preset",
+          "records": 82,
+          "asked": 82,
+          "not_asked": 0,
+          "valid": 44,
+          "valid_as_written": 0,
+          "fidelity_mean": 37.70196334290503,
+          "structure_loss": 0.20683512091636658
+        },
+        {
+          "dimension": "content length",
+          "value": "unnamed",
+          "records": 82,
+          "asked": 82,
+          "not_asked": 0,
+          "valid": 44,
+          "valid_as_written": 0,
+          "fidelity_mean": 37.70196334290503,
+          "structure_loss": 0.20683512091636658
+        },
+        {
+          "dimension": "state",
+          "value": "default",
+          "records": 82,
+          "asked": 82,
+          "not_asked": 0,
+          "valid": 44,
+          "valid_as_written": 0,
+          "fidelity_mean": 37.70196334290503,
+          "structure_loss": 0.20683512091636658
+        },
+        {
+          "dimension": "state",
+          "value": "disabled",
+          "records": 72,
+          "asked": 72,
+          "not_asked": 0,
+          "valid": 35,
+          "valid_as_written": 0,
+          "fidelity_mean": 38.16933406950743,
+          "structure_loss": 0.2018255591392517
+        },
+        {
+          "dimension": "state",
+          "value": "focused",
+          "records": 7,
+          "asked": 7,
+          "not_asked": 0,
+          "valid": 3,
+          "valid_as_written": 0,
+          "fidelity_mean": 46.14897440515558,
+          "structure_loss": 0.19798000156879425
+        },
+        {
+          "dimension": "state",
+          "value": "hover",
+          "records": 26,
+          "asked": 26,
+          "not_asked": 0,
+          "valid": 12,
+          "valid_as_written": 0,
+          "fidelity_mean": 34.83079086717635,
+          "structure_loss": 0.20613259077072144
+        },
+        {
+          "dimension": "state",
+          "value": "pressed",
+          "records": 19,
+          "asked": 19,
+          "not_asked": 0,
+          "valid": 12,
+          "valid_as_written": 0,
+          "fidelity_mean": 44.28778316539772,
+          "structure_loss": 0.2109939455986023
+        }
+      ]
+    },
+    {
+      "arm": "structure-plus-render",
+      "checkpoint": {
+        "run": "20261130T231716Z-smoke-render-v1-6b5d299af418",
+        "sha256": "d0dbbacca6c89b0eba02f7bacc97a9745edf23b5e39a4a9b86225e84f6b00598"
+      },
+      "training": {
+        "record": "training/20261130T231716Z-smoke-render-v1-6b5d299af418.json",
+        "sha256": "9673b66d16d04be8d46b35f2fb9e2ef8deb789375349f8dd5deeef86c6f00042",
+        "configuration": {
+          "name": "smoke-render",
+          "version": 1,
+          "sha256": "ab74c69288b9ff3c7bad50c2de5d5f75fbf1c7c5cce15304da2a085a5f433bcb"
+        },
+        "seed": 19,
+        "losses": [
+          "structure",
+          "render"
+        ],
+        "loss_weights": {
+          "structure": 1.0,
+          "render": 0.1
+        },
+        "started_from": "new weights",
+        "device": "mps",
+        "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+        "parameters": 99090,
+        "steps": 150,
+        "steps_configured": 150,
+        "completed": true,
+        "stopped": null,
+        "times_resumed": 0,
+        "records_per_step": 82,
+        "elapsed_seconds": 81.03465224988759,
+        "median_step_seconds": 0.5133276663254946,
+        "process_peak_footprint_bytes": 8749827872,
+        "apple_gpu_peak_driver_allocated_bytes": 7944454144,
+        "fit": {
+          "structure_loss": 0.22358134388923645,
+          "render_loss": 0.1705886192801522,
+          "passed": true
+        }
+      },
+      "evaluation": {
+        "record": "evaluations/20261130T231928Z-evaluate-v1-whole-6b5d299af418.json",
+        "sha256": "d5655ea8eb93347facaf835698c0da60e78620ff3888846c8a7d9ca07d940d23",
+        "created_at": "2026-11-30T23:19:28Z",
+        "environment_id": "sha256:6b5d299af418a80202b1eafa91dbc1789f7df3cf640eddea7286f9138290ce58",
+        "doctor": "doctor/20261130T231925Z-6b5d299af418.json",
+        "device": "cpu",
+        "configuration": {
+          "name": "evaluate",
+          "version": 1,
+          "sha256": "32cfe36e3a1a0e27d4dec86ae0dacf9572358a19192039ce1ce3aa7771dad2c3"
+        },
+        "rendering_mode": "D, Neural Scene",
+        "label": "synthetic-domain result"
+      },
+      "dataset": {
+        "name": "tiny",
+        "version": 1,
+        "manifest_sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13",
+        "split": "whole dataset",
+        "records": 82,
+        "held_out": false,
+        "held_out_because": "the checkpoint was fitted to every record of this dataset",
+        "opened_to_measure_a_result": false
+      },
+      "seeds": {
+        "training": 19,
+        "ablation": 17,
+        "dataset": 20261126
+      },
+      "metrics": {
+        "validity": {
+          "asked": 82,
+          "valid": 23,
+          "valid_as_written": 0,
+          "invalid": 59,
+          "invalid_by_code": {
+            "out_of_range": 59
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 5978,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 566,
+              "largest": 80.55460631847382,
+              "by_more_than_one_hundredth": 566
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 1091,
+              "largest": 7.271305561065674,
+              "by_more_than_one_hundredth": 990
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 4321,
+              "largest": 0.38669443130493164,
+              "by_more_than_one_hundredth": 1475
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 23,
+          "mean": 12.62889974921128,
+          "median": 12.384117772108844,
+          "largest": 17.116646825396824,
+          "largest_at": "rename-and-reorder-0.014",
+          "share_of_pixels_over": 0.37121105688652273,
+          "largest_pixel_difference": 255
+        },
+        "text": {
+          "texts": 795,
+          "drawn_unchanged": 229,
+          "scenes_judged": 23,
+          "texts_judged": 229,
+          "texts_clipped": 84,
+          "scenes_with_a_clipped_text": 23,
+          "clipped_by_code": {
+            "text_covered": 38,
+            "text_overflows": 53,
+            "text_too_tall": 31
+          },
+          "texts_past_their_box": 56,
+          "texts_past_their_box_by_more_than_one_viewport_unit": 55,
+          "furthest_past_its_box": 142.1516517619043,
+          "furthest_past_its_box_at": "revise-and-undo-0.015"
+        },
+        "hit_targets": {
+          "scenes_judged": 23,
+          "controls": 178,
+          "controls_agreeing": 170,
+          "other_elements": 83,
+          "other_elements_agreeing": 67,
+          "scenes_with_a_disagreement": 21
+        },
+        "alignment": {
+          "scenes_judged": 23,
+          "sets": 147,
+          "mean": 24.11122765835552,
+          "largest": 107.7043342590332,
+          "largest_at": "revise-and-undo-0.016"
+        },
+        "repetition": {
+          "scenes_judged": 23,
+          "size": {
+            "sets": 12,
+            "mean": 37.36592450800041,
+            "largest": 57.35817193984985,
+            "largest_at": "rename-and-reorder-0.012"
+          },
+          "step": {
+            "sets": 0
+          }
+        },
+        "latency": {
+          "frames": 23,
+          "median": 0.04073920799419284,
+          "mean": 0.0462201705161968,
+          "p90": 0.07304987497627735,
+          "max": 0.0871257921680808,
+          "refused": {
+            "frames": 58,
+            "median": 0.001137603772804141,
+            "mean": 0.002712048036206899,
+            "p90": 0.007701832801103592,
+            "max": 0.026991624850779772
+          }
+        },
+        "structure": {
+          "records": 82,
+          "structure_loss": 0.22358132898807526,
+          "terms": {
+            "bound_box": 0.015559345483779907,
+            "bound_style": 0.09843018651008606,
+            "bound_parent": 0.003997493535280228,
+            "slot_presence": 0.0018678768537938595,
+            "slot_type": 0.0035324562340974808,
+            "slot_parent": 0.002925857901573181,
+            "slot_box": 0.007858975790441036,
+            "slot_style": 0.08940914273262024
+          },
+          "choices_right": {
+            "bound_parent": {
+              "right": 888,
+              "of": 888
+            },
+            "slot_presence": {
+              "right": 1312,
+              "of": 1312
+            },
+            "slot_type": {
+              "right": 410,
+              "of": 410
+            },
+            "slot_parent": {
+              "right": 410,
+              "of": 410
+            }
+          },
+          "every_choice_right": true,
+          "largest_box_error": 202.2744140625
+        }
+      },
+      "ablation": {
+        "weights": "random",
+        "seed": 17,
+        "validity": {
+          "asked": 82,
+          "valid": 0,
+          "valid_as_written": 0,
+          "invalid": 82,
+          "invalid_by_code": {
+            "out_of_range": 82,
+            "tree": 82
+          },
+          "not_asked": 0,
+          "scenes_with_projected_values": 82,
+          "values_projected": 22342,
+          "projection_distances": [
+            {
+              "kind": "box",
+              "unit": "viewport units",
+              "values": 1054,
+              "largest": 2024.8032188415527,
+              "by_more_than_one_hundredth": 1054
+            },
+            {
+              "kind": "border width, corner radius or elevation",
+              "unit": "viewport units",
+              "values": 2158,
+              "largest": 28.8394011631608,
+              "by_more_than_one_hundredth": 2156
+            },
+            {
+              "kind": "colour channel or opacity",
+              "unit": "0 to 1",
+              "values": 18180,
+              "largest": 2.09325909614563,
+              "by_more_than_one_hundredth": 17959
+            },
+            {
+              "kind": "type weight",
+              "unit": "units of type weight",
+              "values": 950,
+              "largest": 1398.0138063430786,
+              "by_more_than_one_hundredth": 950
+            }
+          ]
+        },
+        "fidelity": {
+          "scenes": 0
+        },
+        "structure_loss": 10.394569396972656
+      },
+      "breakdown": [
+        {
+          "dimension": "layout family",
+          "value": "top-bar-list-left",
+          "records": 82,
+          "asked": 82,
+          "not_asked": 0,
+          "valid": 23,
+          "valid_as_written": 0,
+          "fidelity_mean": 12.62889974921128,
+          "structure_loss": 0.22358132898807526
+        },
+        {
+          "dimension": "visual preset",
+          "value": "calm-blue",
+          "records": 22,
+          "asked": 22,
+          "not_asked": 0,
+          "valid": 8,
+          "valid_as_written": 0,
+          "fidelity_mean": 11.70071486146542,
+          "structure_loss": 0.1363295465707779
+        },
+        {
+          "dimension": "visual preset",
+          "value": "dense-ink",
+          "records": 25,
+          "asked": 25,
+          "not_asked": 0,
+          "valid": 0,
+          "valid_as_written": 0,
+          "fidelity_mean": null,
+          "structure_loss": 0.17026306688785553
+        },
+        {
+          "dimension": "visual preset",
+          "value": "night-teal",
+          "records": 16,
+          "asked": 16,
+          "not_asked": 0,
+          "valid": 0,
+          "valid_as_written": 0,
+          "fidelity_mean": null,
+          "structure_loss": 0.5249738693237305
+        },
+        {
+          "dimension": "visual preset",
+          "value": "warm-paper",
+          "records": 19,
+          "asked": 19,
+          "not_asked": 0,
+          "valid": 15,
+          "valid_as_written": 0,
+          "fidelity_mean": 13.123931689342404,
+          "structure_loss": 0.13949419558048248
+        },
+        {
+          "dimension": "density",
+          "value": "preset",
+          "records": 82,
+          "asked": 82,
+          "not_asked": 0,
+          "valid": 23,
+          "valid_as_written": 0,
+          "fidelity_mean": 12.62889974921128,
+          "structure_loss": 0.22358132898807526
+        },
+        {
+          "dimension": "content length",
+          "value": "unnamed",
+          "records": 82,
+          "asked": 82,
+          "not_asked": 0,
+          "valid": 23,
+          "valid_as_written": 0,
+          "fidelity_mean": 12.62889974921128,
+          "structure_loss": 0.22358132898807526
+        },
+        {
+          "dimension": "state",
+          "value": "default",
+          "records": 82,
+          "asked": 82,
+          "not_asked": 0,
+          "valid": 23,
+          "valid_as_written": 0,
+          "fidelity_mean": 12.62889974921128,
+          "structure_loss": 0.22358132898807526
+        },
+        {
+          "dimension": "state",
+          "value": "disabled",
+          "records": 72,
+          "asked": 72,
+          "not_asked": 0,
+          "valid": 18,
+          "valid_as_written": 0,
+          "fidelity_mean": 12.705900710978836,
+          "structure_loss": 0.21819531917572021
+        },
+        {
+          "dimension": "state",
+          "value": "focused",
+          "records": 7,
+          "asked": 7,
+          "not_asked": 0,
+          "valid": 0,
+          "valid_as_written": 0,
+          "fidelity_mean": null,
+          "structure_loss": 0.21495112776756287
+        },
+        {
+          "dimension": "state",
+          "value": "hover",
+          "records": 26,
+          "asked": 26,
+          "not_asked": 0,
+          "valid": 7,
+          "valid_as_written": 0,
+          "fidelity_mean": 12.456197208049886,
+          "structure_loss": 0.22284087538719177
+        },
+        {
+          "dimension": "state",
+          "value": "pressed",
+          "records": 19,
+          "asked": 19,
+          "not_asked": 0,
+          "valid": 6,
+          "valid_as_written": 0,
+          "fidelity_mean": 12.703848379629628,
+          "structure_loss": 0.22803722321987152
+        }
+      ]
+    }
+  ]
+}
