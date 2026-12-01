@@ -1,0 +1,49 @@
+{
+  "kind": "training-config",
+  "name": "tiny-render-probe",
+  "version": 4,
+  "note": "Issue #48: tiny-render-probe-v3 with the renderer check made after the training renderer's texts were corrected, and nothing else changed. It has not been run: issue #48 trained nothing. Issue #48 corrected what src/core_ultra/training_renderer.py says of the runtime renderer's shadow, in its text and in the list of what the render loss cannot see, and nothing it draws. The file's SHA-256 is another all the same, so the check was run again: this file names records/renderer/20261201T223851Z-stage-3-6b5d299af418.json, a passed check on configs/renderer/check-v5.json of the file as it is at issue #48, in which every number of the check before it (records/renderer/20261129T190052Z-stage-3-6b5d299af418.json) is the same. Version 3 names the check before it, of the file as it was, and `train` refuses it. As in the rounds before: 300 steps, the render loss computed and logged at every step with a render weight of zero and never trained on, to be read against a run of tiny-structure-probe-v1 made straight before it. The render loss is not judged here.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/tiny-v1.json",
+  "seed": 15,
+  "device": "mps",
+  "steps": 300,
+  "batch_size": 82,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    },
+    "weights": {
+      "structure": 1.0,
+      "render": 0.0
+    },
+    "render": {
+      "renderer_check": {
+        "record": "records/renderer/20261201T223851Z-stage-3-6b5d299af418.json",
+        "sha256": "c3565be7a499c0b9aff9c0e179f28808d5eeb8f876a216b00a57afa70a2b1864"
+      },
+      "scale": 1.0,
+      "records_per_step": 2,
+      "ramp_steps": 0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  }
+}

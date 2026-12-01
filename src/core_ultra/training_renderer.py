@@ -36,17 +36,18 @@ It is cast by the element's own outline, moved by the offset. With d the
 distance from that moved outline (negative inside it), the shadow's alpha is
 the colour's alpha where d <= -blur, zero where d >= blur, and falls between
 the two as a smoothstep of d. That is the shadow the runtime renderer states
-and draws as 32 nested outlines; here it is the smooth fall those outlines
-step along. A scene has one value for it, the elevation, and `shadow_of` is
-the runtime renderer's rule, written again here: an element of elevation e
-above zero casts a black shadow moved down by e / 2, with a blur of e, and an
-element of no elevation casts none. The shadow's alpha is `SHADOW_ALPHA` from
-an elevation of `SHADOW_FULL_FROM`, one viewport unit, up, and fades in below
-it: `SHADOW_ALPHA` times e over `SHADOW_FULL_FROM`. So a picture does not
-jump at an elevation of zero, and an elevation a hair above zero, as a scene
-model writes for a true zero, draws next to nothing (issue #51). Gradients
-reach an elevation through the offset and the blur it sets, and below
-`SHADOW_FULL_FROM` through the alpha too.
+and draws as 32 rings, each at the mean of that alpha across it; here it is
+the smooth fall those rings step along. A scene has one value for it, the
+elevation, and `shadow_of` is the runtime renderer's rule, written again
+here: an element of elevation e above zero casts a black shadow moved down by
+e / 2, with a blur of e, and an element of no elevation casts none. The
+shadow's alpha is `SHADOW_ALPHA` from an elevation of `SHADOW_FULL_FROM`, one
+viewport unit, up, and fades in below it: `SHADOW_ALPHA` times e over
+`SHADOW_FULL_FROM`. So a picture does not jump at an elevation of zero, and
+an elevation a hair above zero, as a scene model writes for a true zero,
+draws next to nothing (issue #51). Gradients reach an elevation through the
+offset and the blur it sets, and below `SHADOW_FULL_FROM` through the alpha
+too.
 
 A pixel's shadow is the mean of that fall over the pixel, taken along the
 direction to the outline's nearest point as if the outline were straight
@@ -202,12 +203,8 @@ NOT_DRAWN = tuple(str(row["primitive"]) for row in SUPPORT if not row["drawn"])
 # record beside the agreement it measured, for the report.
 NOT_SEEN = (
     "Drawn, but not as the runtime renderer draws it: a shadow is the smooth fall of alpha the runtime renderer "
-    "states, where the runtime renderer draws 32 nested outlines, each a step in alpha.",
-    "Drawn, but not as the runtime renderer draws it: over something painted, and under an element whose "
-    "opacity is below 1, a shadow is the stated shadow, composited once. The runtime renderer paints each of its "
-    "32 faint outlines into 8 bits a channel, which rounds each: over a painted backdrop, a dark one most, and "
-    "under an opacity, its shadow is lighter or darker than the stated one over its whole area, and at an "
-    "opacity of about 0.1 it is missing (issue #46).",
+    "states, where the runtime renderer draws 32 rings, each at the mean of the stated alpha across it. Its "
+    "shadow is within about 3 levels of 255 of the stated one, over any backdrop and under any opacity.",
     "Drawn, but not as the runtime renderer draws it: a shadow's fall across a pixel is taken along one "
     "direction, which is off on the pixels of a corner, most at a square corner of a shadow whose blur is under "
     "about two pixels.",

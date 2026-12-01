@@ -1330,9 +1330,8 @@ def test_elements_without_a_shadow_are_drawn_as_they_were_before_there_were_shad
 
 def test_a_shadow_agrees_with_the_runtime_renderer():
     """Elements at an opacity of 1 with the visual presets' elevations, on
-    square corners and on round ones, on whole numbers and off them. (Under
-    an opacity below 1 the runtime renderer's shadow is not the one it
-    states, which is issue #46.)"""
+    square corners and on round ones, on whole numbers and off them. (Over
+    paint and under an opacity below 1, `renderer check` compares the two.)"""
     rows = (
         ([0, 0, 96, 64], [0.95, 0.95, 0.9, 1], 0, 1, 0),
         ([6, 5, 30, 18], [1, 1, 1, 1], 0, 1, 2),
@@ -1653,5 +1652,7 @@ def test_what_the_render_loss_cannot_see_is_written_down():
     unseen = training_renderer.NOT_SEEN
     assert {line.split(":")[0] for line in unseen} == {"Drawn, but not as the runtime renderer draws it", "No gradient", "Drawn by neither renderer"}
     stated = " ".join(unseen)
-    for effect in ("32 nested outlines", "issue #46", "its tangent", "softer, by about a texel", "8 bits a channel", "drawing order", "type weight", "elevation of zero", "under an opaque element", "does not find one", "clipping"):
+    for effect in ("32 rings", "mean of the stated alpha", "over any backdrop and under any opacity", "its tangent", "softer, by about a texel", "8 bits a channel", "drawing order", "type weight", "elevation of zero", "under an opaque element", "does not find one", "clipping"):
         assert effect in stated, effect
+    # Issue #48: a fault of the runtime renderer that is fixed is not in the list.
+    assert "#46" not in stated and "nested outlines" not in stated

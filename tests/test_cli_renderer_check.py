@@ -416,7 +416,11 @@ def test_the_record_says_what_a_shadow_is_drawn_from_and_what_the_render_loss_ca
     assert shadow["offset_in_elevations"] == [0.0, 0.5] and shadow["blur_in_elevations"] == 1.0 and shadow["runtime_renderer_outlines"] == 32
     unseen = record["not_seen_by_the_render_loss"]
     assert {line.split(":")[0] for line in unseen} == {"Drawn, but not as the runtime renderer draws it", "No gradient", "Drawn by neither renderer"}
-    assert any("issue #46" in line for line in unseen) and any("type weight" in line for line in unseen) and any("elevation of zero" in line for line in unseen)
+    assert any("32 rings" in line and "over any backdrop and under any opacity" in line for line in unseen)
+    # Issue #48: the list holds no fault of the runtime renderer that is fixed.
+    assert not any("#46" in line or "nested outlines" in line for line in unseen)
+    assert "#46" not in json.dumps(record["definitions"]) and "#46" not in json.dumps(record["config"])
+    assert any("type weight" in line for line in unseen) and any("elevation of zero" in line for line in unseen)
     limits = " ".join(record["limits"])
     for stated in ("elevation at or below zero casts no shadow", "blur is used from zero up", "45 degrees"):
         assert stated in limits, stated
@@ -453,16 +457,21 @@ def test_agreement_is_reported_for_each_primitive(record):
             assert summary[comparison]["largest_difference"] == max(row[comparison]["largest_difference"] for row in mine)
 
 
-def test_a_shadows_agreement_is_summed_up_apart_where_the_runtime_renderers_shadow_is_not_the_stated_one(record):
-    """Over something painted, and under an opacity below 1, the runtime
-    renderer's shadow is not the one it states (issue #46), so those scenes
-    are marked and summed up apart. The training renderer's shadow is the
-    stated one in all of them."""
+def test_a_shadows_agreement_is_summed_up_apart_over_paint_and_under_an_opacity_where_it_is_the_stated_one_too(record):
+    """Scenes with a shadow over something painted, or under an opacity below
+    1, are marked and summed up apart: it is where the runtime renderer's
+    shadow would show if it were not the one it states. It is, in the two
+    scenes that are about the shadow alone, to within 3 levels. The training
+    renderer's shadow is the stated one in all of them."""
     agreement = record["agreement"]
     marked = {row["scene"] for row in agreement["rows"] if row["shadow_over_paint_or_under_opacity"]}
     assert marked == {"shadow-overlaps", "shadow-under-opacity", "lifted-workspace", "lifted-workspace-on-whole-numbers"}
     scales = len(record["config"]["scales"])
     assert agreement["shadow_over_paint_or_under_opacity"]["scenes_drawn"] == 4 * scales
+    assert "is the one it states" in record["definitions"]["shadow_over_paint_or_under_opacity"]
+    apart = [row for row in agreement["rows"] if row["primitive"] == "shadow" and row["shadow_over_paint_or_under_opacity"]]
+    assert {row["scene"] for row in apart} == {"shadow-overlaps", "shadow-under-opacity"}
+    assert all(row["runtime_against_exact_cover"]["largest_difference"] < 3 for row in apart)
     shadows = [row for row in agreement["rows"] if row["primitive"] == "shadow"]
     assert agreement["shadow_on_nothing_at_full_opacity"]["scenes_drawn"] == len(shadows) - 2 * scales
     for row in shadows:
@@ -488,7 +497,7 @@ def test_the_text_report_shows_the_matrix_the_checks_and_what_is_not_drawn(run):
     assert "Inter at 9 weights, from masks of 128 texels to the em" in out
     assert "black at alpha 0.24 from an elevation of 1 up and in proportion below it," in out
     assert "moved down by half the elevation, with a blur of the elevation" in out
-    assert "shadow, on nothing at an opacity of 1" in out and "a shadow over paint or under an opacity below 1 (issue #46)" in out
+    assert "shadow, on nothing at an opacity of 1" in out and "shadow, over paint or under an opacity below 1" in out and "#46" not in out
 
 
 # --- other outputs, refusals and failures ----------------------------------------------

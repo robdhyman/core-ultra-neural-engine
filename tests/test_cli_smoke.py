@@ -1,6 +1,6 @@
 """Command-line tests for the smoke path: `pipeline` and `report` (test seam 2).
 
-The committed smoke configuration, `configs/pipeline/smoke-v1.json`, is run
+The committed smoke configuration, `configs/pipeline/smoke-v2.json`, is run
 once, for real, through the command: it generates the tiny dataset, trains
 both arms on the Apple GPU path, evaluates both checkpoints and writes a
 report. That takes a few minutes. The tests assert on the files it produced.
@@ -20,7 +20,11 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SMOKE = Path("configs") / "pipeline" / "smoke-v1.json"
+SMOKE = Path("configs") / "pipeline" / "smoke-v2.json"
+# The configuration the committed smoke run is of. Its render arm names the
+# `renderer check` record made before issue #48 edited the training renderer's
+# file, so `train` no longer takes it; version 2 names the one made after.
+EARLIER_SMOKE = Path("configs") / "pipeline" / "smoke-v1.json"
 ARMS = ("structure-only", "structure-plus-render")
 STEPS = 150
 
@@ -389,6 +393,32 @@ def test_arms_that_differ_in_more_than_their_loss_are_refused(tmp_path):
     assert "the arms differ in steps" in result.stderr
 
 
+def test_the_second_version_is_the_first_with_a_render_arm_whose_check_vouches_for_the_renderer_as_it_is():
+    """Issue #48 edited texts of the training renderer's file, so the check
+    record the first version's render arm names is of another source and is
+    refused. Version 2 names the check run again, and changes nothing else."""
+    from core_ultra import render_loss, training_renderer
+
+    ours, theirs = (json.loads((REPO_ROOT / path).read_text()) for path in (SMOKE, EARLIER_SMOKE))
+    assert (ours["version"], theirs["version"]) == (2, 1) and "#48" in ours["note"]
+    assert {key: value for key, value in ours.items() if key not in ("version", "note", "arms")} == {key: value for key, value in theirs.items() if key not in ("version", "note", "arms")}
+    structure, structure_earlier = (json.loads((REPO_ROOT / config["arms"]["structure-only"]).read_text()) for config in (ours, theirs))
+    assert (structure["version"], structure_earlier["version"]) == (2, 1)
+    assert {key: value for key, value in structure.items() if key not in ("version", "note")} == {key: value for key, value in structure_earlier.items() if key not in ("version", "note")}
+    render, earlier = (json.loads((REPO_ROOT / config["arms"]["structure-plus-render"]).read_text()) for config in (ours, theirs))
+    assert (render["version"], earlier["version"]) == (2, 1) and "#48" in render["note"]
+    assert {key: value for key, value in render.items() if key not in ("version", "note", "loss")} == {key: value for key, value in earlier.items() if key not in ("version", "note", "loss")}
+    assert {key: value for key, value in render["loss"].items() if key != "render"} == {key: value for key, value in earlier["loss"].items() if key != "render"}
+    drawn, drawn_earlier = render["loss"]["render"], earlier["loss"]["render"]
+    assert {key: value for key, value in drawn.items() if key != "renderer_check"} == {key: value for key, value in drawn_earlier.items() if key != "renderer_check"}
+    data = (REPO_ROOT / drawn["renderer_check"]["record"]).read_bytes()
+    assert sha256(data) == drawn["renderer_check"]["sha256"]
+    assert render_loss.vouch(json.loads(data), drawn["scale"])["training_renderer_sha256"] == training_renderer.source_sha256()
+    with pytest.raises(render_loss.CheckError) as refused:
+        render_loss.vouch(json.loads((REPO_ROOT / drawn_earlier["renderer_check"]["record"]).read_text()), drawn_earlier["scale"])
+    assert ["it checked a training renderer whose source file has SHA-256" in problem for problem in refused.value.problems] == [True]
+
+
 # --- the committed smoke run -------------------------------------------------------------
 
 COMMITTED = REPO_ROOT / "records" / "pipelines" / "20261130T231708Z-smoke-v1-6b5d299af418.json"
@@ -396,8 +426,8 @@ COMMITTED = REPO_ROOT / "records" / "pipelines" / "20261130T231708Z-smoke-v1-6b5
 
 def test_the_committed_smoke_run_is_the_committed_configuration_and_ran_in_minutes():
     record = json.loads(COMMITTED.read_text())
-    assert record["configuration"]["file"] == str(SMOKE)
-    assert record["configuration"]["sha256"] == sha256((REPO_ROOT / SMOKE).read_bytes())
+    assert record["configuration"]["file"] == str(EARLIER_SMOKE)
+    assert record["configuration"]["sha256"] == sha256((REPO_ROOT / EARLIER_SMOKE).read_bytes())
     assert record["completed"] is True and [stage["exit_code"] for stage in record["stages"]] == [0] * 6
     assert record["seconds"] < 5 * 60
     doctor = REPO_ROOT / "records" / record["doctor"]["record"]

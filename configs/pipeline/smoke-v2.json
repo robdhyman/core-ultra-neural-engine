@@ -1,0 +1,13 @@
+{
+  "kind": "pipeline-config",
+  "name": "smoke",
+  "version": 2,
+  "note": "Issue #48: smoke-v1 with both arms' configurations at their second version, and nothing else changed. The structure-plus-render arm's names the renderer check made after the training renderer's texts were corrected; the structure-only arm's is version 1 with its version raised, because two arms may not differ in it. Version 1's render arm names the check before it and `train` refuses it; the committed record of a smoke run is of version 1. The smoke configuration: generate the tiny dataset, train both arms briefly at the smoke size, evaluate each checkpoint and write a report, in minutes on the Mac of the doctor records. It checks that the whole pipeline runs and that every file a larger run needs is written. It measures nothing worth reading: both checkpoints are evaluated on the 82 records they were fitted to, so no row is about a state the scene model has not seen. A changed pipeline is a new version of this file, never an edit to this one once a record of it is committed.",
+  "dataset": "configs/data/tiny-v1.json",
+  "arms": {
+    "structure-only": "configs/train/smoke-structure-v2.json",
+    "structure-plus-render": "configs/train/smoke-render-v2.json"
+  },
+  "evaluation": "configs/evaluate/v1.json",
+  "split": null
+}
