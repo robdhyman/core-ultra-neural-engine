@@ -71,8 +71,8 @@ Further relaxations and limits, each also in `RELAXATIONS`:
 Only a checked renderer. `vouch` reads a `renderer check` record and refuses
 unless the check passed, is of the stage of the training renderer that is
 loaded and of its source file as it is (`training_renderer.source_sha256`),
-verified every cell of every primitive drawn here, and ran at the scale asked
-for. `training.run` calls it before a step is taken. A record written before
+verified every cell of every primitive drawn here, held a shadow that fades in
+(`fade_checked`), and ran at the scale asked for. `training.run` calls it before a step is taken. A record written before
 the training renderer's file last changed does not vouch: the check is run
 again and a new version of the training configuration names its record.
 """
@@ -135,6 +135,16 @@ class NotDrawable(ValueError):
     """A dataset record's true scene cannot be made into a picture's plan."""
 
 
+# What a check that vouches does and does not tie a run to, as a training
+# record says it (issue #52).
+VOUCHES_FOR = (
+    "the training renderer's own source file, src/core_ultra/training_renderer.py, by its hash, and a check configuration "
+    "with a shadow that fades in. Not hashed: typography.py and scene.py, which the training renderer draws with; a change "
+    "to either leaves this record vouching. Not compared: the environment the check ran in, which is recorded beside the "
+    "run's (same_environment_as_this_run)."
+)
+
+
 def vouch(check: Any, scale: float) -> dict[str, Any]:
     """Whether this `renderer check` record lets the render loss be used at
     this scale. Returns what the record says of itself; raises `CheckError`
@@ -146,6 +156,12 @@ def vouch(check: Any, scale: float) -> dict[str, Any]:
     primitive in `DRAWS` verified, run at `scale`. The source is told by its
     hash, so a record of a check made before the file changed does not vouch,
     whatever changed: what is drawn, or a comment.
+
+    The hash is of that one file. The modules it draws with, `typography`
+    and `scene`, are not part of it, and the environment the check ran in is
+    returned and not compared: `VOUCHES_FOR` says so in every training
+    record. The check's configuration must hold a shadow that fades in
+    (`fade_checked`).
     """
     if not isinstance(check, Mapping) or check.get("kind") != "renderer-check":
         raise CheckError(["it is not a renderer check record"])
@@ -172,6 +188,11 @@ def vouch(check: Any, scale: float) -> dict[str, Any]:
         unverified = [str(cell.get("attribute")) for cell in row.get("attributes") or [] if cell.get("verified") is not True]
         if unverified or not row.get("attributes"):
             problems.append(f"it leaves cells of {primitive} unverified: {', '.join(unverified) or 'all of them'}")
+    if not fade_checked(check.get("config")):
+        problems.append(
+            f"its configuration holds no scene with an elevation between zero and {training_renderer.SHADOW_FULL_FROM:g}, where a shadow fades in, "
+            "so it did not check the fade"
+        )
     scales = (check.get("config") or {}).get("scales") or []
     if not any(isinstance(checked, (int, float)) and float(checked) == float(scale) for checked in scales):
         problems.append(f"it ran at the scales {', '.join(f'{checked:g}' for checked in scales) or 'none'}, not at {scale:g}")
@@ -184,9 +205,25 @@ def vouch(check: Any, scale: float) -> dict[str, Any]:
         "configuration": {"name": check["config"].get("name"), "version": check["config"].get("version"), "sha256": check.get("config_sha256")},
         "scales_checked": list(scales),
         "environment_id": (check.get("doctor") or {}).get("environment_id"),
+        "vouches_for": VOUCHES_FOR,
         "verified": list(DRAWS),
         "not_drawn": list(check.get("not_drawn") or []),
     }
+
+
+def fade_checked(configuration: Any) -> bool:
+    """Whether a check configuration holds a scene about the shadow with an
+    elevation above zero and below the one a shadow is full from: only such a
+    scene draws the fade and differences the elevation through it."""
+    scenes = configuration.get("scenes") if isinstance(configuration, Mapping) else None
+    for entry in scenes if isinstance(scenes, list) else []:
+        if not isinstance(entry, Mapping) or entry.get("primitive") != "shadow":
+            continue
+        for element in entry.get("elements") or []:
+            elevation = element.get("elevation") if isinstance(element, Mapping) else None
+            if isinstance(elevation, (int, float)) and not isinstance(elevation, bool) and 0 < elevation < training_renderer.SHADOW_FULL_FROM:
+                return True
+    return False
 
 
 def drawing_order(scene: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -247,12 +284,18 @@ def pixel_weights(scene: Mapping[str, Any], scale: float) -> Tensor:
     """The weight of every pixel of a true scene's picture, (height, width),
     in 64-bit floats, summing to 1: each region's equal share spread evenly
     over the region's pixels."""
-    down, across = _region_covers(scene, scale)
+    return _weights_of(*_region_covers(scene, scale))
+
+
+def _weights_of(down: Tensor, across: Tensor) -> Tensor:
+    """The one rule of the pixel weights, from the regions' covers of the
+    rows and of the columns: each region's cover of a pixel, normalised over
+    the region, summed over the regions and divided by how many there are."""
     return down.T @ across / down.shape[0]
 
 
 @dataclass(frozen=True)
-class Frame:
+class Plan:
     """What one dataset record fixes of its pictures: nothing here is the
     model's.
 
@@ -279,8 +322,8 @@ class Frame:
         return self.down.shape[0]
 
 
-def frame(scene: Mapping[str, Any], inputs: Mapping[str, Any], bound_positions: int, scale: float) -> Frame:
-    """The frame of one dataset record: its true scene, and the model inputs
+def plan(scene: Mapping[str, Any], inputs: Mapping[str, Any], bound_positions: int, scale: float) -> Plan:
+    """The plan of one dataset record's pictures: its true scene, and the model inputs
     that say which position each bound element has. The correspondence is
     `scene_model.encode_target`'s: a bound element by identity, a structural
     element by its place among the scene's structural elements."""
@@ -299,7 +342,7 @@ def frame(scene: Mapping[str, Any], inputs: Mapping[str, Any], bound_positions: 
             source.append(bound_positions + structural_of[element["id"]])
             texts.append(None)
     down, across = _region_covers(scene, scale)
-    return Frame(
+    return Plan(
         viewport=(float(scene["viewport"]["width"]), float(scene["viewport"]["height"])),
         source=torch.tensor(source, dtype=torch.long),
         structural=torch.tensor([element["type"] != scene_schema.BOUND_TYPE for element in ordered]),
@@ -312,7 +355,7 @@ def frame(scene: Mapping[str, Any], inputs: Mapping[str, Any], bound_positions: 
 class RenderLoss:
     """The render loss of a dataset's records, one record at a time.
 
-    `frames` has one `Frame` for each record and `target` is the records'
+    `plans` has one `Plan` for each record and `target` is the records'
     targets stacked (`scene_model.encode_target`), in the same order. Pictures
     are drawn at `scale` pixels to the viewport unit on `device`, in 32-bit
     floats. The picture of each true scene is drawn once, by `prepare`, from
@@ -320,18 +363,18 @@ class RenderLoss:
     on the CPU.
     """
 
-    def __init__(self, frames: Sequence[Frame], target: Mapping[str, Tensor], scale: float, device: Any = "cpu") -> None:
-        self.frames = tuple(frames)
+    def __init__(self, plans: Sequence[Plan], target: Mapping[str, Tensor], scale: float, device: Any = "cpu") -> None:
+        self.plans = tuple(plans)
         self.scale = float(scale)
         self.device = torch.device(device)
         self.bound_positions = target["bound_box"].shape[1]
         self._target = {name: target[name].to(self.device) for name in ("bound_box", "bound_style", "structural_box", "structural_style")}
-        self._frames = [
-            Frame(item.viewport, item.source.to(self.device), item.structural.to(self.device), item.texts, item.down.to(self.device), item.across.to(self.device))
-            for item in self.frames
+        self._plans = [
+            Plan(item.viewport, item.source.to(self.device), item.structural.to(self.device), item.texts, item.down.to(self.device), item.across.to(self.device))
+            for item in self.plans
         ]
         self._texts: dict[tuple[str, str, float], training_renderer.Text | None] = {}
-        self._pictures: list[Tensor | None] = [None] * len(self.frames)
+        self._pictures: list[Tensor | None] = [None] * len(self.plans)
         number_scale = torch.ones(scene_model.STYLE_VALUES - _COLOURS)
         for place, name in enumerate(scene_schema.NUMBER_FIELDS):
             number_scale[place] = scene_model.STYLE_SCALE[name]
@@ -350,7 +393,7 @@ class RenderLoss:
         """Elements in drawing order from their numbers in the scene model's
         units: `box` (N, 4) as shares of the viewport, `style` (N, style
         values), `presence` (N) or None for all present."""
-        wide, high = self._frames[record].viewport
+        wide, high = self._plans[record].viewport
         size = torch.tensor([wide, high, wide, high], dtype=box.dtype, device=box.device)
         colours = style[:, :_COLOURS].clamp(0, 1).view(-1, len(scene_schema.COLOUR_FIELDS), 4)
         numbers = style[:, _COLOURS:] * self._number_scale
@@ -371,22 +414,22 @@ class RenderLoss:
         )
 
     def _draw(self, record: int, elements: training_renderer.Elements) -> Tensor:
-        return training_renderer.draw(elements, self._frames[record].viewport, self.scale)
+        return training_renderer.draw(elements, self._plans[record].viewport, self.scale)
 
     def true_elements(self, record: int) -> training_renderer.Elements:
         """The record's true scene as the training renderer's elements, from
         its encoded target."""
-        item = self._frames[record]
+        item = self._plans[record]
         box = torch.cat([self._target["bound_box"][record], self._target["structural_box"][record]])[item.source]
         style = torch.cat([self._target["bound_style"][record], self._target["structural_style"][record]])[item.source]
         return self._elements(record, box, style, None, item.texts)
 
     def predicted_elements(self, output: Mapping[str, Tensor], slot_of: Tensor, position: int, record: int) -> training_renderer.Elements:
-        """The model's output for one frame as the training renderer's
+        """The model's output for one record as the training renderer's
         elements. `output` is a batch of `SceneModel.forward`, `slot_of` the
         structure loss's assignment for that batch, and `position` the place
         in the batch of dataset record `record`."""
-        item = self._frames[record]
+        item = self._plans[record]
         slots = output["slot_presence"].shape[1]
         given = slot_of[position].to(self.device)
         # A structural element's numbers are its slot's.
@@ -417,13 +460,13 @@ class RenderLoss:
 
     def prepare(self) -> dict[str, Any]:
         """Draw every true scene's picture now. Returns how many, and their bytes."""
-        pictures = [self.picture(record) for record in range(len(self.frames))]
+        pictures = [self.picture(record) for record in range(len(self.plans))]
         return {"pictures": len(pictures), "bytes": sum(picture.numel() * picture.element_size() for picture in pictures)}
 
     def weights(self, record: int) -> Tensor:
         """The record's pixel weights on the device, (height, width)."""
-        item = self._frames[record]
-        return item.down.T @ item.across / item.regions
+        item = self._plans[record]
+        return _weights_of(item.down, item.across)
 
     def compare(self, record: int, image: Tensor) -> Tensor:
         """The render loss of an image against the record's true picture."""
@@ -431,7 +474,7 @@ class RenderLoss:
         return (difference * self.weights(record)).sum()
 
     def of(self, output: Mapping[str, Tensor], slot_of: Tensor, position: int, record: int) -> tuple[Tensor, int]:
-        """The render loss of the model's output for one frame, and how many
+        """The render loss of the model's output for one record, and how many
         elements were drawn for it. Gradients reach the fields in `READS`."""
         elements = self.predicted_elements(output, slot_of, position, record)
         return self.compare(record, self._draw(record, elements)), elements.box.shape[0]
@@ -441,4 +484,4 @@ class RenderLoss:
         in order. No gradient is kept."""
         with torch.no_grad():
             moved = {name: output[name].to(self.device) for name in READS}
-            return [float(self.of(moved, slot_of, record, record)[0]) for record in range(len(self.frames))]
+            return [float(self.of(moved, slot_of, record, record)[0]) for record in range(len(self.plans))]

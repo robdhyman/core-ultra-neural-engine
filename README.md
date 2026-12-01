@@ -192,7 +192,7 @@ artifacts/galleries/pilot-v2/
 uv run core-ultra renderer check
 ```
 
-`renderer check` verifies the training renderer on the known scenes of a check configuration and writes one record that holds the support matrix. It takes about three and a half minutes. A stage of the training renderer is used in training only after this passes, and the record says which training renderer it checked: the stage, and the SHA-256 of `src/core_ultra/training_renderer.py`. `train` accepts a record only of that file as it is, so after any change to it the check is run again. See [Training renderer](#training-renderer).
+`renderer check` verifies the training renderer on the known scenes of a check configuration and writes one record that holds the support matrix. It takes about three and a half minutes. A stage of the training renderer is used in training only after this passes, and the record says which training renderer it checked: the stage, and the SHA-256 of `src/core_ultra/training_renderer.py`. `train` accepts a record only of that file as it is, so after any change to it the check is run again. The hash is of that one file: `typography.py` and `scene.py`, which it draws with, are not part of it, and the environment the check ran in is recorded beside the run's and not compared. `train` also refuses a check whose configuration has no scene about the shadow with an elevation between zero and 1, where a shadow fades in. See [Training renderer](#training-renderer).
 
 | Option | Effect |
 | --- | --- |

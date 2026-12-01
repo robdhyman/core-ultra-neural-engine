@@ -315,7 +315,7 @@ def load_config(path: str | Path) -> Config:
 
     fit = raw["fit"]
     if not isinstance(fit, dict) or set(fit) - {"render_loss_at_most"} != {"structure_loss_at_most"} or not _is_number(fit["structure_loss_at_most"]) or fit["structure_loss_at_most"] <= 0:
-        problems.append("fit does not hold exactly: structure_loss_at_most, a number above zero")
+        problems.append("fit does not hold exactly: structure_loss_at_most, a number above zero, and, only with a render loss and only if wanted, render_loss_at_most")
     elif "render_loss_at_most" in fit:
         if not with_render:
             problems.append("fit.render_loss_at_most is given and the loss has no render")
@@ -393,6 +393,26 @@ def render_weight(step: int, weight: float, ramp_steps: int) -> float:
     a straight line to `weight` at step `ramp_steps + 1` and staying there.
     Without a ramp it is `weight` from the first step."""
     return weight if ramp_steps == 0 else weight * min(1.0, (step - 1) / ramp_steps)
+
+
+def render_weight_at(ramp_steps: int) -> str:
+    """`render_weight` in words, as a training record says it."""
+    if ramp_steps == 0:
+        return "the weight from step 1: ramp_steps is 0"
+    return "zero at step 1, rising in a straight line to the weight at step ramp_steps + 1"
+
+
+def weighted_gradient(from_structure: Any, from_render: Any, structure_weight: float, render_weight_now: float) -> Any:
+    """One parameter's gradient of the total loss from its gradient of each
+    loss, either of which is None where that loss does not reach it. None
+    when neither does: the optimiser then skips the parameter, weight decay
+    included, as it does in the structure-only arm."""
+    if from_structure is None and from_render is None:
+        return None
+    if from_structure is None:
+        return render_weight_now * from_render
+    gradient = structure_weight * from_structure
+    return gradient if from_render is None else gradient + render_weight_now * from_render
 
 
 def _scene_model_problems(stated: Any) -> list[str]:
@@ -610,22 +630,22 @@ def _learning_rate_factor(step: int, steps: int, optimiser: Mapping[str, Any]) -
     return 0.5 * (1.0 + math.cos(math.pi * (step - warmup) / max(steps - warmup, 1)))
 
 
-def measure_fit(model: Any, dataset: Dataset, device: Any, weights: Mapping[str, float], batch_size: int, renderer: Any = None) -> dict[str, Any]:
+def measure_fit(model: Any, dataset: Dataset, device: Any, weights: Mapping[str, float], batch_size: int, pictures: Any = None) -> dict[str, Any]:
     """How far the model's output is from the dataset's targets, with the
     model in evaluation mode: the structure loss over all the records at once
     as one batch would count it, and, under the same assignment of slots, how
     often each discrete choice is right and how large the numeric errors are
-    in the scene's own units. With `renderer`, a `render_loss.RenderLoss` of
+    in the scene's own units. With `pictures`, a `render_loss.RenderLoss` of
     the same records, also the render loss of every record under that
     assignment."""
     output = model_output(model, dataset.examples, device, batch_size)
     measured, slot_of = _fit_of_output(output, dataset.examples, weights)
-    if renderer is None:
+    if pictures is None:
         return measured
     import torch
 
     with torch.no_grad():
-        values = renderer.measure(output, slot_of)
+        values = pictures.measure(output, slot_of)
     worst = max(range(len(values)), key=values.__getitem__)
     rendered = {
         "render_loss": statistics.fmean(values),
@@ -832,7 +852,7 @@ def run(
         if device.type == "mps":
             torch.mps.synchronize()
 
-    renderer: Any = None
+    pictures: Any = None
     prepared: dict[str, Any] = {}
     render_order = torch.Generator().manual_seed(raw["seed"] + 1)
     render_waiting: list[int] = []
@@ -841,9 +861,9 @@ def run(
         say(f"Drawing the {count} true scenes with the training renderer at scale {settings['scale']:g}")
         began = time.perf_counter()
         try:
-            frames = [render_loss.frame(scene, given, architecture["positions"]["bound"], settings["scale"]) for given, scene in dataset.sources]
-            renderer = render_loss.RenderLoss(frames, target, settings["scale"], device)
-            prepared = renderer.prepare()
+            plans = [render_loss.plan(scene, given, architecture["positions"]["bound"], settings["scale"]) for given, scene in dataset.sources]
+            pictures = render_loss.RenderLoss(plans, target, settings["scale"], device)
+            prepared = pictures.prepare()
         except (render_loss.NotDrawable, typography.TextNotDrawable) as error:
             raise RenderError([f"a record's true scene cannot be drawn: {error}"]) from None
         on_device_done()
@@ -971,7 +991,7 @@ def run(
         optimiser.zero_grad(set_to_none=True)
         output = model(batch_inputs)
         loss = structure_loss.structure_loss(output, batch_target, weights)
-        if renderer is None:
+        if pictures is None:
             loss.total.backward()
             total, apart, drawn = loss.total.detach(), [], {}
         else:
@@ -997,7 +1017,7 @@ def run(
             render_value = torch.zeros((), device=device)
             elements_drawn = 0
             for place in places:
-                value, elements = renderer.of(written, loss.slot_of, place, records_of_batch[place])
+                value, elements = pictures.of(written, loss.slot_of, place, records_of_batch[place])
                 (value / render_count).backward()
                 render_value = render_value + value.detach() / render_count
                 elements_drawn += elements
@@ -1006,8 +1026,7 @@ def run(
             mark()
             weight_now = render_weight(step, loss_weights["render"], settings["ramp_steps"])
             for parameter, from_structure, from_render in zip(trained, of_structure, of_render):
-                gradient = torch.zeros_like(parameter) if from_structure is None else loss_weights["structure"] * from_structure
-                parameter.grad = gradient if from_render is None else gradient + weight_now * from_render
+                parameter.grad = weighted_gradient(from_structure, from_render, loss_weights["structure"], weight_now)
             total = loss_weights["structure"] * loss.total.detach() + weight_now * render_value
             apart = [loss.total.detach(), norm_of(of_structure), render_value, norm_of(of_render)]
             drawn = {"render_weight": weight_now, "rendered": [dataset.examples[records_of_batch[place]].id for place in places], "elements_drawn": elements_drawn}
@@ -1024,7 +1043,7 @@ def run(
             raise FloatingPointError(f"the loss or its gradient is not finite at step {step}")
         terms = dict(zip(structure_loss.TERMS, read[2 : 2 + len(structure_loss.TERMS)]))
         line = {"step": step, "loss": read[0], "gradient_norm": read[1], "structure_loss": read[0], "terms": terms, "learning_rate": rate}
-        if renderer is not None:
+        if pictures is not None:
             structure_value, structure_norm, render_read, render_norm = read[2 + len(structure_loss.TERMS) :]
             line |= {"structure_loss": structure_value, "structure_gradient_norm": structure_norm, "render_loss": render_read, "render_gradient_norm": render_norm, **drawn}
             marks.append(time.perf_counter())
@@ -1032,7 +1051,7 @@ def run(
                 phase_seconds[phase].append(after - before)
         lines.append(line)
         if step == 1 or step % max(raw["steps"] // 20, 1) == 0 or step == raw["steps"]:
-            also = f"  structure {line['structure_loss']:.6f}  render {line['render_loss']:.6f} at weight {line['render_weight']:g}" if renderer is not None else ""
+            also = f"  structure {line['structure_loss']:.6f}  render {line['render_loss']:.6f} at weight {line['render_weight']:g}" if pictures is not None else ""
             say(f"  step {step:>6}  loss {read[0]:.6f}  gradient norm {read[1]:.4f}{also}")
         if step < raw["steps"]:
             # Between two steps: a cap is looked at, then a resume state saved.
@@ -1051,7 +1070,7 @@ def run(
     process_memory = step_case.process_memory()
     process_memory["peak_footprint_bytes"] = max(process_peak, process_memory["peak_footprint_bytes"] or 0) or None
 
-    in_memory = measure_fit(model, dataset, device, weights, batch_size, renderer)
+    in_memory = measure_fit(model, dataset, device, weights, batch_size, pictures)
 
     checkpoint_folder.mkdir(parents=True, exist_ok=True)
     checkpoint_path = checkpoint_folder / CHECKPOINT_FILE
@@ -1080,7 +1099,7 @@ def run(
             "steps": steps_taken,
             "steps_configured": raw["steps"],
             "completed": stopped is None,
-            "losses": ["structure"] if renderer is None else ["structure", "render"],
+            "losses": ["structure"] if pictures is None else ["structure", "render"],
             "record": (RUNS_DIR / record_path.name).as_posix(),
         },
         "fitted_to": dataset_identity,
@@ -1094,7 +1113,7 @@ def run(
 
     say("Reading the checkpoint back and measuring it")
     reloaded_model, _ = load_checkpoint(checkpoint_folder)
-    reloaded = measure_fit(reloaded_model.to(device), dataset, device, weights, batch_size, renderer)
+    reloaded = measure_fit(reloaded_model.to(device), dataset, device, weights, batch_size, pictures)
     at_most = raw["fit"]["structure_loss_at_most"]
     render_at_most = raw["fit"].get("render_loss_at_most")
     structure_fits = reloaded["structure_loss"] <= at_most
@@ -1104,7 +1123,7 @@ def run(
     losses = [line["loss"] for line in lines]
     structure_losses = [line["structure_loss"] for line in lines]
     render_section: dict[str, Any] = {}
-    if renderer is not None:
+    if pictures is not None:
         render_losses = [line["render_loss"] for line in lines]
         render_section = {
             "render": {
@@ -1119,7 +1138,7 @@ def run(
                 "records_per_step": render_count,
                 "weight": loss_weights["render"],
                 "ramp_steps": settings["ramp_steps"],
-                "weight_at": "zero at step 1, rising in a straight line to the weight at step ramp_steps + 1",
+                "weight_at": render_weight_at(settings["ramp_steps"]),
                 "loss": "per-pixel L1 between the training renderer's image of the predicted scene and its image of the true scene, in premultiplied RGBA",
                 "pixel_weights": (
                     "by element region: the viewport and the box of each element of the true scene are regions; every region "
@@ -1167,13 +1186,13 @@ def run(
         "started_from": "new weights",
         "total_loss": {
             "is": "L_total = w_structure * L_structure + w_render * L_render",
-            "weights": {"structure": loss_weights["structure"], "render": loss_weights["render"] if renderer is not None else None},
+            "weights": {"structure": loss_weights["structure"], "render": loss_weights["render"] if pictures is not None else None},
         },
         "losses": {
             "structure": "trained on and logged at every step, with each of its terms",
             "render": (
                 "not in this run; no image is drawn and the training renderer is not loaded"
-                if renderer is None
+                if pictures is None
                 else f"trained on and logged at every step, on {render_count} of the step's records, with its gradient norm apart from the structure loss's"
             ),
         },
@@ -1191,7 +1210,7 @@ def run(
             "file": (RUNS_DIR / log_path.name).as_posix(),
             "sha256": hashlib.sha256(log_data).hexdigest(),
             "lines": len(lines),
-            "fields": list(LOG_FIELDS if renderer is None else LOG_FIELDS + RENDER_LOG_FIELDS),
+            "fields": list(LOG_FIELDS if pictures is None else LOG_FIELDS + RENDER_LOG_FIELDS),
             "gradient_norm": "of all parameters together, before clipping",
         },
         "loss": {
@@ -1210,7 +1229,7 @@ def run(
             "slowest_step_seconds": max(step_seconds),
             "note": (
                 "A step is the forward pass, the structure loss with its assignment, the backward pass, the update and reading the loss back."
-                if renderer is None
+                if pictures is None
                 else "A step is the forward pass, the structure loss with its assignment and its backward pass; the drawing of each rendered "
                 "record, its render loss and its backward pass to the model's output; the render loss's backward pass through the model; the "
                 "update and reading the losses back. The device is made to finish its queued work between the phases, which the structure-only "
@@ -1218,7 +1237,7 @@ def run(
             ),
             **(
                 {}
-                if renderer is None
+                if pictures is None
                 else {
                     "median_phase_seconds": {phase: statistics.median(samples) for phase, samples in phase_seconds.items()},
                     "median_render_seconds_a_record": statistics.median(phase_seconds["render"]) / render_count,
@@ -1252,10 +1271,10 @@ def run(
         "fit": {
             "measured_on": "the checkpoint read back from disk, in evaluation mode, on every record it was trained on",
             "structure_loss_at_most": at_most,
-            **({} if renderer is None else {"render_loss_at_most": render_at_most}),
+            **({} if pictures is None else {"render_loss_at_most": render_at_most}),
             **reloaded,
             "in_memory_structure_loss": in_memory["structure_loss"],
-            **({} if renderer is None else {"in_memory_render_loss": in_memory["render_loss"], "render_loss_judged": render_at_most is not None}),
+            **({} if pictures is None else {"in_memory_render_loss": in_memory["render_loss"], "render_loss_judged": render_at_most is not None}),
             "passed": structure_fits and render_fits,
         },
         "passed": structure_fits and render_fits,
@@ -1344,7 +1363,7 @@ def to_text(record: Mapping[str, Any]) -> str:
     if render is not None:
         check, phases = render["renderer_check"], record["timing"]["median_phase_seconds"]
         lines += [
-            f"Total loss         {loss['first']:.6f} at step 1, {loss['last']:.6f} at step {record['steps_taken']} (structure weight {record['total_loss']['weights']['structure']:g}, render weight {render['weight']:g} from step {render['ramp_steps'] + 1}, zero at step 1)",
+            f"Total loss         {loss['first']:.6f} at step 1, {loss['last']:.6f} at step {record['steps_taken']} (structure weight {record['total_loss']['weights']['structure']:g}, render weight {render['weight']:g} from step {render['ramp_steps'] + 1}{', zero at step 1' if render['ramp_steps'] else ''})",
             f"Render loss        {render['first']:.6f} at step 1, {render['last']:.6f} at step {record['steps_taken']}; least {render['least']:.6f} at step {render['least_at_step']}",
             f"  drawn            {render['records_per_step']} records a step at scale {render['scale']:g}; {', '.join(render['draws'])}; not drawn: {', '.join(render['not_drawn']) or 'nothing'}",
             f"  gradient norms   structure {render['structure_gradient_norm_first']:.4f} and render {render['gradient_norm_first']:.4f} at step 1, {render['structure_gradient_norm_last']:.4f} and {render['gradient_norm_last']:.4f} at step {record['steps_taken']}, each before its weight",

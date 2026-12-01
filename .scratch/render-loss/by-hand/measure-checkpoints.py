@@ -46,7 +46,7 @@ report = doctor.collect_report()
 device = torch.device("mps")
 weights = dict(config.raw["loss"]["structure"])
 target = scene_model.stack([item.target for item in dataset.examples], device)
-frames = [render_loss.frame(scene, given, 32, SCALE) for given, scene in dataset.sources]
+frames = [render_loss.plan(scene, given, 32, SCALE) for given, scene in dataset.sources]
 renderer = render_loss.RenderLoss(frames, target, SCALE, device)
 
 

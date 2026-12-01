@@ -149,9 +149,9 @@ def examples(dataset) -> dict:
 
 
 @pytest.fixture(scope="module")
-def renderer(examples) -> render_loss.RenderLoss:
-    frames = [render_loss.frame(item["target"]["scene"], item["inputs"], 32, SCALE) for item in examples["records"]]
-    return render_loss.RenderLoss(frames, examples["target"], SCALE)
+def pictures(examples) -> render_loss.RenderLoss:
+    plans = [render_loss.plan(item["target"]["scene"], item["inputs"], 32, SCALE) for item in examples["records"]]
+    return render_loss.RenderLoss(plans, examples["target"], SCALE)
 
 
 def written_exactly(target: dict[str, torch.Tensor], slot_for: list[int]) -> tuple[dict[str, torch.Tensor], torch.Tensor]:
@@ -224,7 +224,7 @@ def test_the_render_weight_ramps_up_from_zero(render_run):
     assert [training.render_weight(step, 3.0, 0) for step in (1, 2, 50)] == [3.0, 3.0, 3.0]
 
 
-def test_the_first_steps_render_loss_is_that_of_new_weights_on_the_record_it_names(render_run, examples, renderer):
+def test_the_first_steps_render_loss_is_that_of_new_weights_on_the_record_it_names(render_run, examples, pictures):
     record = render_run["record"]
     torch.manual_seed(record["configuration"]["contents"]["seed"])
     fresh = scene_model.SceneModel(examples["vocabulary"], **SMALL)
@@ -235,7 +235,7 @@ def test_the_first_steps_render_loss_is_that_of_new_weights_on_the_record_it_nam
     (drawn,) = render_run["log"][0]["rendered"]
     index = [item.id for item in examples["encoded"]].index(drawn)
     with torch.no_grad():
-        value, elements = renderer.of(output, slot_of, index, index)
+        value, elements = pictures.of(output, slot_of, index, index)
     assert render_run["log"][0]["render_loss"] == pytest.approx(float(value), rel=1e-3)
     assert render_run["log"][0]["elements_drawn"] == elements
 
@@ -246,6 +246,9 @@ def test_the_record_names_the_renderer_check_and_what_was_and_was_not_drawn(rend
     assert render["renderer_check"]["training_renderer_stage"] == render["training_renderer_stage"] == training_renderer.STAGE
     assert render["renderer_check"]["training_renderer_sha256"] == training_renderer.source_sha256()
     assert render["renderer_check"]["verified"] == render["draws"] == list(render_loss.DRAWS)
+    # What the check does not tie the run to is said in the record itself (issue #52).
+    assert render["renderer_check"]["vouches_for"] == render_loss.VOUCHES_FOR
+    assert "Not hashed: typography.py and scene.py" in render_loss.VOUCHES_FOR and "Not compared: the environment" in render_loss.VOUCHES_FOR
     assert SCALE in render["renderer_check"]["scales_checked"] and render["scale"] == SCALE
     assert render["not_drawn"] == list(training_renderer.NOT_DRAWN)
     assert render["relaxations"] == list(render_loss.RELAXATIONS)
@@ -269,12 +272,12 @@ def test_the_record_holds_the_time_of_a_step_and_the_peak_memory_for_both_arms(r
     assert render_run["record"]["timing"]["median_step_seconds"] > 3 * structure_run["record"]["timing"]["median_step_seconds"]
 
 
-def test_the_checkpoint_reloads_and_measures_the_render_loss_the_record_says(render_run, dataset, renderer):
+def test_the_checkpoint_reloads_and_measures_the_render_loss_the_record_says(render_run, dataset, pictures):
     record = render_run["record"]
     model, manifest = training.load_checkpoint(render_run["checkpoint"])
     assert manifest["training"]["losses"] == ["structure", "render"]
     config = training.load_config(render_run["checkpoint"].parents[1] / "config.json")
-    fit = training.measure_fit(model, training.load_dataset(dataset, config), torch.device("cpu"), config.raw["loss"]["structure"], 82, renderer)
+    fit = training.measure_fit(model, training.load_dataset(dataset, config), torch.device("cpu"), config.raw["loss"]["structure"], 82, pictures)
     assert fit["render_loss"] == pytest.approx(record["fit"]["render_loss"], rel=1e-4)
     assert fit["render"]["largest_at"] == record["fit"]["render"]["largest_at"]
     assert record["fit"]["render"]["least"] <= record["fit"]["render_loss"] <= record["fit"]["render"]["largest"]
@@ -304,14 +307,78 @@ def test_the_two_arms_start_alike_and_part_only_once_the_render_weight_is_above_
     assert render_run["log"][-1]["structure_loss"] != pytest.approx(structure_run["log"][-1]["structure_loss"], rel=1e-5)
 
 
-def test_a_structure_only_run_does_not_load_the_training_renderer():
+def test_a_structure_only_run_does_not_load_the_training_renderer(folder, dataset, small_model):
+    """A whole run of `train`, in one process, which then says what it loaded."""
+    config = write(folder / "unloaded" / "config.json", structure_only(small_model, steps=2))
+    arguments = ["train", "--config", str(config), "--data", str(dataset), "--records", str(folder / "unloaded" / "records"), "--checkpoints", str(folder / "unloaded" / "checkpoints")]
     script = (
-        "import sys, core_ultra.training as training\n"
-        f"training.load_config({str(TINY_FIT)!r})\n"
-        "print('core_ultra.training_renderer' in sys.modules, 'core_ultra.render_loss' in sys.modules)"
+        "import sys\n"
+        "from core_ultra import cli\n"
+        f"code = cli.main({arguments!r})\n"
+        "print('loaded', code, 'core_ultra.training_renderer' in sys.modules, 'core_ultra.render_loss' in sys.modules)"
     )
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, cwd=REPO_ROOT)
-    assert result.stdout.strip() == "False False", result.stderr
+    assert result.stdout.strip().splitlines()[-1] == "loaded 0 False False", result.stdout + result.stderr
+    assert len(list((folder / "unloaded" / "records" / "training").glob("*.loss.jsonl"))) == 1
+
+
+@pytest.fixture(scope="module")
+def weighted_run(folder, dataset, small_model) -> dict:
+    """One real run without a ramp and with a structure weight other than 1 (issue #52)."""
+    result = train(folder, "weighted", with_render(small_model, render={"ramp_steps": 0}, weights={"structure": 0.5}), dataset)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return read_run(folder, "weighted", result)
+
+
+def test_without_a_ramp_the_render_weight_is_whole_at_step_1_and_the_record_and_the_printed_line_say_so(weighted_run, render_run):
+    assert [line["render_weight"] for line in weighted_run["log"]] == [WEIGHT] * STEPS
+    assert weighted_run["record"]["render"]["weight_at"] == "the weight from step 1: ramp_steps is 0"
+    assert "zero at step 1" not in weighted_run["result"].stdout
+    assert f"render weight {WEIGHT:g} from step 1)" in weighted_run["result"].stdout
+    # With a ramp, both say what they said.
+    assert render_run["record"]["render"]["weight_at"] == "zero at step 1, rising in a straight line to the weight at step ramp_steps + 1"
+    assert f"render weight {WEIGHT:g} from step {RAMP + 1}, zero at step 1)" in render_run["result"].stdout
+
+
+def test_a_structure_weight_other_than_1_weighs_the_structure_loss_and_its_gradient(weighted_run, structure_run):
+    record, log = weighted_run["record"], weighted_run["log"]
+    assert record["total_loss"]["weights"] == {"structure": 0.5, "render": WEIGHT}
+    assert "structure weight 0.5" in weighted_run["result"].stdout
+    for line in log:
+        assert line["loss"] == pytest.approx(0.5 * line["structure_loss"] + WEIGHT * line["render_loss"], rel=1e-5)
+        both = (0.5 * line["structure_gradient_norm"], WEIGHT * line["render_gradient_norm"])
+        assert abs(both[0] - both[1]) * (1 - 1e-4) <= line["gradient_norm"] <= sum(both) * (1 + 1e-4)
+    # The structure loss is logged before its weight: at step 1 it is the structure-only arm's.
+    assert log[0]["structure_loss"] == pytest.approx(structure_run["log"][0]["structure_loss"], rel=1e-5)
+    assert log[0]["structure_gradient_norm"] == pytest.approx(structure_run["log"][0]["gradient_norm"], rel=1e-4)
+
+
+@pytest.mark.parametrize("size", [json.loads(SCENE_MODEL.read_text())["model"], SMALL], ids=["committed-size", "small-size"])
+def test_the_structure_loss_reaches_every_trained_parameter(examples, size):
+    """Issue #52: the structure-plus-render arm gave a parameter that neither
+    loss reaches a gradient of zeros, which weight decay moves, and the
+    structure-only arm gave it none. The scene model has no such parameter:
+    the structure loss gives every one a gradient, and not one of zeros."""
+    torch.manual_seed(15)
+    model = scene_model.SceneModel(examples["vocabulary"], **size)
+    model.train()
+    output = model(scene_model.stack([item.inputs for item in examples["encoded"]]))
+    loss = structure_loss.structure_loss(output, examples["target"])
+    parameters = dict(model.named_parameters())
+    assert all(parameter.requires_grad for parameter in parameters.values())
+    gradients = torch.autograd.grad(loss.total, list(parameters.values()), allow_unused=True)
+    assert [name for name, gradient in zip(parameters, gradients) if gradient is None] == []
+    assert [name for name, gradient in zip(parameters, gradients) if not bool(gradient.any())] == []
+
+
+def test_a_parameter_no_loss_reaches_is_left_alone_in_both_arms():
+    """What each arm would do with one, should the scene model ever grow one:
+    no gradient, so the optimiser skips it and weight decay does not move it."""
+    reached, unreached = torch.ones(2), None
+    assert training.weighted_gradient(None, None, 1.0, 2.0) is None
+    assert training.weighted_gradient(reached, unreached, 0.5, 2.0).tolist() == [0.5, 0.5]
+    assert training.weighted_gradient(unreached, reached, 0.5, 2.0).tolist() == [2.0, 2.0]
+    assert training.weighted_gradient(reached, reached, 0.5, 2.0).tolist() == [2.5, 2.5]
 
 
 # --- only a checked stage ------------------------------------------------------------------------
@@ -409,6 +476,43 @@ def test_a_render_configuration_that_cannot_be_used_is_refused_with_its_problems
     assert not (folder / name / "records").exists()
 
 
+def test_a_fit_that_cannot_be_used_is_told_of_the_render_threshold_too(folder, dataset, small_model):
+    config = with_render(small_model)
+    config["fit"] = {"structure_loss_at_most": 100.0, "render_at_most": 1.0}
+    result = train(folder, "fit-named-wrongly", config, dataset)
+    assert result.returncode == 2
+    assert "fit does not hold exactly: structure_loss_at_most, a number above zero, and, only with a render loss and only if wanted, render_loss_at_most" in result.stderr
+    assert not (folder / "fit-named-wrongly" / "records").exists()
+
+
+def test_a_check_of_a_configuration_without_a_fading_shadow_does_not_vouch(folder, dataset, small_model):
+    """Issue #52: `vouch` did not ask what the check's configuration held.
+    Below the elevation a shadow is full from, both renderers fade it in, and
+    a check whose configuration has no scene about the shadow with such an
+    elevation has not checked the fade, whatever its support matrix says.
+    Both committed stage 3 configurations have one: `check-v4.json` in
+    shadow-small, at half a unit, and `check-v5.json` also in
+    shadow-fading-in."""
+    for version in (4, 5):
+        assert render_loss.fade_checked(json.loads((REPO_ROOT / "configs" / "renderer" / f"check-v{version}.json").read_text()))
+    assert not render_loss.fade_checked(json.loads((REPO_ROOT / "configs" / "renderer" / "check-v3.json").read_text()))
+
+    def full_shadows_only(record: dict) -> None:
+        for entry in record["config"]["scenes"]:
+            for element in entry["elements"]:
+                if 0 < element.get("elevation", 0) < 1:
+                    element["elevation"] = 1.0
+
+    check = altered(folder, "no-fade", full_shadows_only)
+    said = "its configuration holds no scene with an elevation between zero and 1, where a shadow fades in"
+    with pytest.raises(render_loss.CheckError) as refused:
+        render_loss.vouch(json.loads(check.read_text()), SCALE)
+    assert [said in problem for problem in refused.value.problems] == [True]
+    result = train(folder, "check-no-fade", with_render(small_model, check=check), dataset)
+    assert result.returncode == 2 and said in result.stderr
+    assert not (folder / "check-no-fade" / "records").exists()
+
+
 def test_a_check_that_is_not_the_file_its_hash_names_is_refused(folder, dataset, small_model):
     config = with_render(small_model)
     config["loss"]["render"]["renderer_check"]["sha256"] = "0" * 64
@@ -457,49 +561,49 @@ def test_drawing_order_is_the_trees_and_never_a_sort(examples):
 
 
 @pytest.mark.parametrize("record", DRAWN)
-def test_the_true_picture_is_the_training_renderers_image_of_the_true_scene(examples, renderer, record):
+def test_the_true_picture_is_the_training_renderers_image_of_the_true_scene(examples, pictures, record):
     """Drawn from the encoded target, through the code that draws a
     prediction, it is the image the training renderer gives the validated
     scene itself."""
     item = examples["records"][record]
     valid = scene_export.from_record(item, Path(item["id"]))
     direct = training_renderer.draw(training_renderer.elements_of(valid), (valid.viewport_width, valid.viewport_height), SCALE)
-    picture = renderer.picture(record)
+    picture = pictures.picture(record)
     assert picture.shape == direct.shape == (*render_loss.image_size((valid.viewport_width, valid.viewport_height), SCALE), 4)
     assert float((picture - direct).abs().max()) < 2e-3
     assert float((picture - direct).abs().mean()) < 1e-5
 
 
 @pytest.mark.parametrize("slot_for", [SLOTS, BACKWARDS])
-def test_a_prediction_that_is_the_target_costs_nothing_in_whichever_slots_it_is_written(examples, renderer, slot_for):
+def test_a_prediction_that_is_the_target_costs_nothing_in_whichever_slots_it_is_written(examples, pictures, slot_for):
     output, slot_of = written_exactly(examples["target"], slot_for)
     for record in DRAWN:
-        value, elements = renderer.of(output, slot_of, record, record)
+        value, elements = pictures.of(output, slot_of, record, record)
         assert float(value) < 1e-7
         assert elements == len(examples["records"][record]["target"]["scene"]["elements"])
 
 
-def test_the_predicted_type_and_parent_are_never_read(examples, renderer):
+def test_the_predicted_type_and_parent_are_never_read(examples, pictures):
     """`written_exactly` gives no `bound_parent`, `slot_type` or `slot_parent` at all."""
     output, slot_of = written_exactly(examples["target"], SLOTS)
     assert set(output) == set(render_loss.READS)
     assert set(scene_model.OUTPUT_FIELDS) - set(render_loss.READS) == {"bound_parent", "slot_type", "slot_parent"}
-    renderer.of(output, slot_of, 0, 0)
+    pictures.of(output, slot_of, 0, 0)
 
 
-def test_presence_is_an_opacity_multiplier(examples, renderer):
+def test_presence_is_an_opacity_multiplier(examples, pictures):
     output, slot_of = written_exactly(examples["target"], SLOTS)
-    exact = renderer.predicted_elements(output, slot_of, 0, 0)
+    exact = pictures.predicted_elements(output, slot_of, 0, 0)
     # Structural element 0 of record 0, half present.
     output["slot_presence"][0, 0] = 0.0
     output["slot_presence"].requires_grad_(True)
-    half = renderer.predicted_elements(output, slot_of, 0, 0)
+    half = pictures.predicted_elements(output, slot_of, 0, 0)
     structural = [index for index, element in enumerate(render_loss.drawing_order(examples["records"][0]["target"]["scene"])) if element["type"] != "bound"]
-    first = next(index for index in structural if int(renderer.frames[0].source[index]) == 32)
+    first = next(index for index in structural if int(pictures.plans[0].source[index]) == 32)
     assert float(half.opacity[first].detach()) == pytest.approx(0.5 * float(exact.opacity[first]))
     others = [index for index in range(exact.opacity.shape[0]) if index != first]
     assert torch.equal(half.opacity[others].detach(), exact.opacity[others])
-    value, _ = renderer.of(output, slot_of, 0, 0)
+    value, _ = pictures.of(output, slot_of, 0, 0)
     assert float(value.detach()) > 1e-4
     value.backward()
     # More presence would lower the loss, and no other slot's presence is touched.
@@ -507,7 +611,7 @@ def test_presence_is_an_opacity_multiplier(examples, renderer):
     assert float(output["slot_presence"].grad[0, 1:].abs().max()) == 0.0
 
 
-def test_a_slot_that_was_given_nothing_shows_by_its_presence_and_the_picture_pushes_it_down(examples, renderer):
+def test_a_slot_that_was_given_nothing_shows_by_its_presence_and_the_picture_pushes_it_down(examples, pictures):
     output, slot_of = written_exactly(examples["target"], SLOTS)
     count = len(examples["records"][0]["target"]["scene"]["elements"])
     # Slot 9 holds nothing in the target. Written as a red box, half present, it is drawn last.
@@ -516,25 +620,25 @@ def test_a_slot_that_was_given_nothing_shows_by_its_presence_and_the_picture_pus
     output["slot_style"][0, 9, 12 + list(scene_model.STYLE_SCALE).index("opacity")] = 1.0
     output["slot_presence"][0, 9] = 0.0
     output["slot_presence"].requires_grad_(True)
-    value, elements = renderer.of(output, slot_of, 0, 0)
+    value, elements = pictures.of(output, slot_of, 0, 0)
     assert elements == count + 1 and float(value.detach()) > 1e-3
     value.backward()
     assert float(output["slot_presence"].grad[0, 9]) > 0
     # Below the least presence that can change a pixel, it is left out.
     absent = {name: values.detach().clone() for name, values in output.items()}
     absent["slot_presence"][0, 9] = math.log(render_loss.PHANTOM_LEAST / 2)
-    assert renderer.of(absent, slot_of, 0, 0)[1] == count
+    assert pictures.of(absent, slot_of, 0, 0)[1] == count
     assert list(scene_model.STYLE_SCALE)[3] == "opacity" and scene_model.STYLE_VALUES == 18
 
 
-def test_a_value_out_of_range_is_drawn_at_its_bound(examples, renderer):
+def test_a_value_out_of_range_is_drawn_at_its_bound(examples, pictures):
     output, slot_of = written_exactly(examples["target"], SLOTS)
     output["bound_style"][0, :, :12] += torch.where(output["bound_style"][0, :, :12] >= 1.0, 0.5, 0.0)
     output["slot_style"][0, :, :12] -= torch.where(output["slot_style"][0, :, :12] <= 0.0, 0.5, 0.0)
-    assert float(renderer.of(output, slot_of, 0, 0)[0]) < 1e-7
+    assert float(pictures.of(output, slot_of, 0, 0)[0]) < 1e-7
 
 
-def test_the_gradients_point_at_the_target(examples, renderer):
+def test_the_gradients_point_at_the_target(examples, pictures):
     """A panel moved right by less than its border is wide, and a background
     whose colour is moved toward the middle of its range: the render loss's
     gradient says move the panel left and the colour back."""
@@ -549,7 +653,7 @@ def test_the_gradients_point_at_the_target(examples, renderer):
     output["slot_style"][0, root, channel] += 0.2 if lighter else -0.2
     for name in ("slot_box", "slot_style"):
         output[name].requires_grad_(True)
-    value, _ = renderer.of(output, slot_of, 0, 0)
+    value, _ = pictures.of(output, slot_of, 0, 0)
     value.backward()
     assert float(value.detach()) > 1e-4
     assert float(output["slot_box"].grad[0, panel, 0]) > 0
@@ -557,7 +661,7 @@ def test_the_gradients_point_at_the_target(examples, renderer):
     assert pull > 0 if lighter else pull < 0
 
 
-def test_a_shadow_is_the_one_the_elevation_casts_and_only_an_elevation_above_zero_is_pulled(examples, renderer):
+def test_a_shadow_is_the_one_the_elevation_casts_and_only_an_elevation_above_zero_is_pulled(examples, pictures):
     """A structural element whose true elevation is above zero. Written two
     units too high, its shadow is too wide and the picture says lower it.
     Written at zero, the target's shadow is missing and costs, but nothing
@@ -573,20 +677,20 @@ def test_a_shadow_is_the_one_the_elevation_casts_and_only_an_elevation_above_zer
     high, slot_of = written_exactly(examples["target"], SLOTS)
     high["slot_style"][record, lifted, place] += 2.0 / scene_model.STYLE_SCALE["elevation"]
     high["slot_style"].requires_grad_(True)
-    value, _ = renderer.of(high, slot_of, record, record)
+    value, _ = pictures.of(high, slot_of, record, record)
     value.backward()
     assert float(value.detach()) > 0
     assert float(high["slot_style"].grad[record, lifted, place]) > 0
     flat, _ = written_exactly(examples["target"], SLOTS)
     flat["slot_style"][record, lifted, place] = 0.0
     flat["slot_style"].requires_grad_(True)
-    value, _ = renderer.of(flat, slot_of, record, record)
+    value, _ = pictures.of(flat, slot_of, record, record)
     value.backward()
     assert float(value.detach()) > 0
     assert float(flat["slot_style"].grad[record, lifted, place]) == 0.0
 
 
-def test_a_shadow_is_the_training_renderers_as_it_is_and_fades_in_once(examples, renderer):
+def test_a_shadow_is_the_training_renderers_as_it_is_and_fades_in_once(examples, pictures):
     """The fade below one unit of elevation is the training renderer's own
     (issue #51), and the render loss adds none: a see-through bound element
     whose true elevation is zero, written at 0.005 units, costs next to
@@ -604,13 +708,13 @@ def test_a_shadow_is_the_training_renderers_as_it_is_and_fades_in_once(examples,
         output, slot_of = written_exactly(target, SLOTS)
         output["bound_style"][record, position, place] = elevation / unit
         output["bound_style"].requires_grad_(True)
-        value, _ = renderer.of(output, slot_of, record, record)
+        value, _ = pictures.of(output, slot_of, record, record)
         value.backward()
         cost[elevation] = float(value.detach())
         assert float(output["bound_style"].grad[record, position, place]) > 0
     assert 0 < cost[0.005] < cost[0.5] / 50 and cost[0.5] > 1e-4
-    drawn = renderer.predicted_elements({name: values.detach() for name, values in output.items()}, slot_of, record, record)
-    (index,) = (renderer.frames[record].source == position).nonzero().flatten().tolist()
+    drawn = pictures.predicted_elements({name: values.detach() for name, values in output.items()}, slot_of, record, record)
+    (index,) = (pictures.plans[record].source == position).nonzero().flatten().tolist()
     assert float(drawn.shadow_colour[index, 3]) == pytest.approx(0.12, rel=1e-5)
     assert drawn.shadow_offset[index].tolist() == pytest.approx([0.0, 0.25], rel=1e-5) and float(drawn.shadow_blur[index]) == pytest.approx(0.5, rel=1e-5)
     # Nothing of a fade is left in the render loss.
@@ -618,7 +722,7 @@ def test_a_shadow_is_the_training_renderers_as_it_is_and_fades_in_once(examples,
     assert not any("fades in" in relaxation or "is refused" in relaxation for relaxation in render_loss.RELAXATIONS)
 
 
-def test_a_true_elevation_between_zero_and_one_is_drawn_and_no_longer_refused(examples, renderer):
+def test_a_true_elevation_between_zero_and_one_is_drawn_and_no_longer_refused(examples, pictures):
     """Its picture is the training renderer's, which fades the shadow in
     itself: at half a unit, a shadow at half of 0.24."""
     place = 12 + list(scene_model.STYLE_SCALE).index("elevation")
@@ -626,12 +730,12 @@ def test_a_true_elevation_between_zero_and_one_is_drawn_and_no_longer_refused(ex
     position = int(target["bound_mask"][0].nonzero().flatten()[0])
     assert float(target["bound_style"][0, position, place]) == 0
     target["bound_style"][0, position, place] = 0.5 / scene_model.STYLE_SCALE["elevation"]
-    frames = [render_loss.frame(item["target"]["scene"], item["inputs"], 32, SCALE) for item in examples["records"][:1]]
-    lifted = render_loss.RenderLoss(frames, target, SCALE)
-    (index,) = (frames[0].source == position).nonzero().flatten().tolist()
+    plans = [render_loss.plan(item["target"]["scene"], item["inputs"], 32, SCALE) for item in examples["records"][:1]]
+    lifted = render_loss.RenderLoss(plans, target, SCALE)
+    (index,) = (plans[0].source == position).nonzero().flatten().tolist()
     cast = lifted.true_elements(0)
     assert float(cast.shadow_colour[index, 3]) == pytest.approx(0.12, rel=1e-5) and float(cast.shadow_blur[index]) == pytest.approx(0.5, rel=1e-5)
-    assert float((lifted.picture(0) - renderer.picture(0)).abs().max()) > 1 / 255
+    assert float((lifted.picture(0) - pictures.picture(0)).abs().max()) > 1 / 255
 
 
 # --- the render loss: pixel weights --------------------------------------------------------------
@@ -656,7 +760,7 @@ def test_pixels_are_weighted_by_element_region(examples):
     assert areas[large] > 100 * areas[small]
 
 
-def test_a_large_background_cannot_outweigh_a_small_control(examples, renderer):
+def test_a_large_background_cannot_outweigh_a_small_control(examples, pictures):
     """The same error on every pixel of the smallest element's box and on as
     many pixels of bare background: the first costs a whole region's share,
     the second a small part of the background's."""
@@ -666,16 +770,16 @@ def test_a_large_background_cannot_outweigh_a_small_control(examples, renderer):
     left, top = math.ceil(smallest["x"]), math.ceil(smallest["y"])
     right, bottom = math.floor(smallest["x"] + smallest["width"]), math.floor(smallest["y"] + smallest["height"])
     assert right > left and bottom > top
-    picture = renderer.picture(0)
+    picture = pictures.picture(0)
     on_control = picture.clone()
     on_control[top:bottom, left:right] += 0.5
     # As many pixels where no element but the root lies: the weight map says where.
-    weights = renderer.weights(0)
+    weights = pictures.weights(0)
     bare = torch.nonzero(weights <= weights.min() * 1.001)[: (bottom - top) * (right - left)]
     assert len(bare) == (bottom - top) * (right - left)
     on_background = picture.clone()
     on_background[bare[:, 0], bare[:, 1]] += 0.5
-    control, background = float(renderer.compare(0, on_control)), float(renderer.compare(0, on_background))
+    control, background = float(pictures.compare(0, on_control)), float(pictures.compare(0, on_background))
     whole = (bottom - top) * (right - left) / (smallest["width"] * smallest["height"])
     assert control >= 0.5 * whole / regions
     assert control > 100 * background
@@ -683,14 +787,18 @@ def test_a_large_background_cannot_outweigh_a_small_control(examples, renderer):
     assert float((on_control - picture).abs().mean()) == pytest.approx(float((on_background - picture).abs().mean()), rel=1e-6)
 
 
-def test_the_render_loss_is_a_weighted_per_pixel_l1(examples, renderer):
-    picture = renderer.picture(0)
+def test_the_render_loss_is_a_weighted_per_pixel_l1(examples, pictures):
+    picture = pictures.picture(0)
     other = torch.rand(picture.shape, generator=torch.Generator().manual_seed(18))
     by_hand = ((other - picture).abs().mean(dim=-1).double() * render_loss.pixel_weights(examples["records"][0]["target"]["scene"], SCALE)).sum()
-    assert float(renderer.compare(0, other)) == pytest.approx(float(by_hand), rel=1e-4)
-    assert float(renderer.compare(0, picture)) == 0.0
+    assert float(pictures.compare(0, other)) == pytest.approx(float(by_hand), rel=1e-4)
+    assert float(pictures.compare(0, picture)) == 0.0
+    # The weights training goes through are the ones `pixel_weights` gives, for every record.
+    for record in range(len(examples["records"])):
+        scene = examples["records"][record]["target"]["scene"]
+        assert torch.allclose(pictures.weights(record).double(), render_loss.pixel_weights(scene, SCALE), rtol=1e-5, atol=0)
     # An image wrong by one whole level everywhere costs one: the weights sum to one.
-    assert float(renderer.compare(0, picture + 1.0)) == pytest.approx(1.0, rel=1e-4)
+    assert float(pictures.compare(0, picture + 1.0)) == pytest.approx(1.0, rel=1e-4)
 
 
 # --- the committed evidence ------------------------------------------------------------------

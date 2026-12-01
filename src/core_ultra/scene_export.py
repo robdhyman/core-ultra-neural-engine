@@ -315,7 +315,8 @@ def _number(value: float) -> str:
     rounded = round(float(value), 6)
     if rounded == int(rounded) and abs(rounded) < 1e15:
         return str(int(rounded))
-    return repr(rounded)
+    # `repr` writes a number under 0.0001 with an exponent; six decimals never need one.
+    return f"{rounded:.6f}".rstrip("0")
 
 
 def _writable(text: str) -> str:
