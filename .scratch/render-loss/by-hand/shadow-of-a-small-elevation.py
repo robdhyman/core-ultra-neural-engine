@@ -29,7 +29,7 @@ device = torch.device("mps")
 weights = dict(config.raw["loss"]["structure"])
 inputs = scene_model.stack([item.inputs for item in dataset.examples], device)
 target = scene_model.stack([item.target for item in dataset.examples])
-frames = [render_loss.frame(scene, given, 32, SCALE) for given, scene in dataset.sources]
+frames = [render_loss.plan(scene, given, 32, SCALE) for given, scene in dataset.sources]
 renderer = render_loss.RenderLoss(frames, scene_model.stack([item.target for item in dataset.examples], device), SCALE, device)
 
 for folder in sys.argv[2:]:

@@ -24,7 +24,7 @@ from PySide6.QtCore import QByteArray, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
-from core_ultra import documents_adapter, runtime_renderer, typography
+from core_ultra import documents_adapter, runtime_renderer, scene_export, typography
 from core_ultra import scene as scene_schema
 from core_ultra.kernel import Kernel
 from core_ultra.scene_session import Conditioning, SceneInvalid, SceneSession, TextNotDrawable
@@ -589,6 +589,56 @@ def test_below_one_unit_of_elevation_a_shadow_filter_fades_in_as_the_runtime_ren
     # Every other elevation of the scene is a visual preset's, of 2 or more: the full alpha, written as before.
     others = {node.find(f"{SVG}feFlood").get("flood-opacity") for name, node in filters.items() if number(node.find(f"{SVG}feOffset").get("dy")) >= 1}
     assert others <= {"0.24"}
+
+
+def test_a_number_is_never_written_with_an_exponent(records, tmp_path):
+    """Issue #52: an elevation under about 0.0004 gave `flood-opacity="1.2e-05"`.
+    A number is written with at most six decimals, as digits."""
+    scene = copy.deepcopy(scene_of(records[0]))
+    flat = next(element for element in scene["elements"] if element["style"]["elevation"] == 0)
+    flat["style"]["elevation"] = 0.00002
+    path = tmp_path / "scene.json"
+    path.write_text(json.dumps(scene))
+    result = run_cli("scene", "export", path, "--out", tmp_path / "scene.svg")
+    assert result.returncode == 0, result.stderr
+    root = ET.fromstring((tmp_path / "scene.svg").read_bytes())
+    filters = {node.get("id"): node for node in root.iter(f"{SVG}filter")}
+    shadow = filters[groups_of(root)[flat["id"]].find(f"{SVG}rect").get("filter")[5:-1]]
+    # 0.24 times 0.00002 is 0.0000048: six decimals of it.
+    assert shadow.find(f"{SVG}feFlood").get("flood-opacity") == "0.000005"
+    assert shadow.find(f"{SVG}feOffset").get("dy") == "0.00001"
+    for node in root.iter():
+        for name, value in node.attrib.items():
+            if name not in ("id", "filter", "font-family") and node.tag != f"{SVG}text":
+                assert "e-" not in value, (node.tag, name, value)
+
+
+SHADOWS_BEFORE_THE_FADE = REPO_ROOT / "tests" / "fixtures" / "shadows-from-one-unit-up.json"
+
+
+def test_from_one_unit_of_elevation_up_the_runtime_renderer_draws_the_shadow_it_drew_before_the_fade(dataset, records):
+    """Issue #51 made a shadow fade in below one unit of elevation and said
+    that from one unit up nothing changed. The committed hashes are of images
+    drawn by the runtime renderer of the commit before it (issue #52): four
+    true scenes, as they are and with every elevation of zero written as 1,
+    1.25, 1.5, 1.999, 2 and 3, at two scales. Today's images are those, byte
+    for byte."""
+    committed = json.loads(SHADOWS_BEFORE_THE_FADE.read_text())
+    assert committed["dataset"]["manifest_sha256"] == hashlib.sha256((dataset / "manifest.json").read_bytes()).hexdigest()
+    images = committed["images"]
+    assert len(images) == 56 and {image["zero_elevations_as"] for image in images} == {None, 1.0, 1.25, 1.5, 1.999, 2.0, 3.0}
+    assert len({image["sha256"] for image in images}) == 56
+    by_id = {record["id"]: record for record in records}
+    for image in images:
+        lifted = copy.deepcopy(by_id[image["record"]])
+        assert lifted["diagnostics"]["visual_preset"] == image["visual_preset"]
+        if image["zero_elevations_as"] is not None:
+            flat = [element for element in lifted["target"]["scene"]["elements"] if element["style"]["elevation"] == 0]
+            assert flat
+            for element in flat:
+                element["style"]["elevation"] = image["zero_elevations_as"]
+        drawn = runtime_renderer.draw(scene_export.from_record(lifted, Path(image["record"])), image["scale"])
+        assert hashlib.sha256(drawn.tobytes()).hexdigest() == image["sha256"], image
 
 
 def test_a_weight_between_hundreds_is_written_as_the_weight_the_runtime_renderer_draws(records, tmp_path):

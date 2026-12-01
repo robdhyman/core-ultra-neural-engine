@@ -1,0 +1,405 @@
+{
+  "kind": "runtime-renderer-shadow-hashes",
+  "about": "The runtime renderer's images of four true scenes of the tiny dataset, as SHA-256 of the image's bytes, drawn by the runtime renderer as it was at commit 9878500, the last before issue #51 made a shadow fade in below one unit of elevation. Each scene is the first record of its visual preset, as it is and with every elevation of zero written as 1, 1.25, 1.5, 1.999, 2 and 3, at one and two pixels per unit. From one unit up the fade changes nothing, so the runtime renderer of today must draw every one of these images byte for byte.",
+  "drawn_at_commit": "9878500",
+  "drawn_on": "2026-11-30",
+  "drawn_with": ".scratch/shadow-fade/by-hand/full-shadows-hashes.py, with the source tree of that commit",
+  "dataset": {
+    "configuration": "configs/data/tiny-v1.json",
+    "manifest_sha256": "b67bdbb7d9e20bfcecb6b3f6aca5ae0625cf6df0dfdf63555207ca1e2987ee13"
+  },
+  "images": [
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": null,
+      "scale": 1.0,
+      "sha256": "1a822e202056d2a96787c9b69e289ecbda82a04af5bed3ea89c3c06920abadca"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": null,
+      "scale": 2.0,
+      "sha256": "5224d5d31a1fe7b7455584e005fae9589fbcfa8ec1bf52f79cbd9408168eac47"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 1.0,
+      "scale": 1.0,
+      "sha256": "541c04c8fba74e0a80120aa9b32bf6f71a00d7a28e2947862d4fb5e7305bc669"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 1.0,
+      "scale": 2.0,
+      "sha256": "a4c45a272b917e1593a2e386c21489981d7f6ba1a4df3eeceafff2b6f68100de"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 1.25,
+      "scale": 1.0,
+      "sha256": "07ac35d0ee7d2892a94c4f382f502a0c874728dd44e1688cf8a2806338e55a47"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 1.25,
+      "scale": 2.0,
+      "sha256": "65482582051222b698f4dd4c26376941f7cac10a68e324375ac01751a02b55be"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 1.5,
+      "scale": 1.0,
+      "sha256": "ffd21c12b01ffd9f2dc0f7c4b45faa660ef3caa8ce56fdd0b7256318095da417"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 1.5,
+      "scale": 2.0,
+      "sha256": "f39ab2fe0a3f855f7b4e07bd1b367fefbe0f40b14a6b81f206cd351e56419b4a"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 1.999,
+      "scale": 1.0,
+      "sha256": "d7d259bebcd79dac40910979b287e112e5e8a3f07f3fb0ba17443495b6b6b15e"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 1.999,
+      "scale": 2.0,
+      "sha256": "ec42141d288ea04a4e61ff6a4a96b21703edc63d74c888571f9d0f53801ea0d7"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 2.0,
+      "scale": 1.0,
+      "sha256": "3f038e44d7a56101d850581c7f9bd17c19b5638263774f2cf8ff3ff03b0ab28b"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 2.0,
+      "scale": 2.0,
+      "sha256": "9d92f5997f9874e6913fb73a6dcfbee135c8aa539b1b973ad98fea9f7acb5fa3"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 3.0,
+      "scale": 1.0,
+      "sha256": "f98cf6d8c7ac38cc45195518f0a70dd12ddd329c3d42931d2163c4da572f95bf"
+    },
+    {
+      "visual_preset": "calm-blue",
+      "record": "revise-and-undo-0.000",
+      "zero_elevations_as": 3.0,
+      "scale": 2.0,
+      "sha256": "522dd7d2e72058ad42c623854092721295568a44f0415dc878bc33980c084635"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": null,
+      "scale": 1.0,
+      "sha256": "c32b56699f80f7d7ab3924f4c5bf81287c84dd29d59d29e26a14b8bd9427fc20"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": null,
+      "scale": 2.0,
+      "sha256": "9a4e2b2b6f1b391694f39c09df4eacada762066c1017f3e4e0d633a747bcb993"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 1.0,
+      "scale": 1.0,
+      "sha256": "575e3c3d8ef24d99a46336be3275e31aa4a99e5b86efe2556372ec9a92838ba5"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 1.0,
+      "scale": 2.0,
+      "sha256": "147e5b41f7fbc81322c6999b6943eca55db6b57531723511da9671463253c31c"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 1.25,
+      "scale": 1.0,
+      "sha256": "04b686149ee15902f88979f9b4ca68ad4bf4271554870f38a6d1007c9601798b"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 1.25,
+      "scale": 2.0,
+      "sha256": "4d9cbee6ae2e87df0f479188bf2b81d6bc73aa27171345bbda9394445a185d02"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 1.5,
+      "scale": 1.0,
+      "sha256": "14d1d25a441981eae5b263b6d70da952015822e62c9d4a74e6d4cbf163e18537"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 1.5,
+      "scale": 2.0,
+      "sha256": "daeca66c7877ea283e4fcbd80ca3ddc1a2d51aadb3e4a29dbd8b4c8a9aedf49c"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 1.999,
+      "scale": 1.0,
+      "sha256": "8bfa5257fc3367940790845f92e7309a70852ff00906d767118fde858dfd2132"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 1.999,
+      "scale": 2.0,
+      "sha256": "8f04d023f13ec54c357cfb4034c186564fe869744e6f3297f93f1b6b362598ad"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 2.0,
+      "scale": 1.0,
+      "sha256": "89da9c2f7ff069d85f9a49382aa63fbe0434d1e4ecee3c1ae2738b9678dc7f93"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 2.0,
+      "scale": 2.0,
+      "sha256": "25af7dcd450967ce1ebc469c9ccab113f88bea29a53dc81fd1e25af2d6e02ace"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 3.0,
+      "scale": 1.0,
+      "sha256": "04e80bd26fc3f9720474eba453551117a6731b963ca7805f8b060418b665f6f4"
+    },
+    {
+      "visual_preset": "dense-ink",
+      "record": "find-and-sort-0.000",
+      "zero_elevations_as": 3.0,
+      "scale": 2.0,
+      "sha256": "12284cb040d8579f70f3b28ff301951a12a19e514ce01b47641d0c2bd39a2416"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": null,
+      "scale": 1.0,
+      "sha256": "f5c7913c4ad2629db2cb3949a3ac5e0018d36788d57a41fd8f4c8f0559432c81"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": null,
+      "scale": 2.0,
+      "sha256": "12993509d231e416955d4bd3d01baad70d3a82dc7bb0fb8d302b2c03ddbd4bfa"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 1.0,
+      "scale": 1.0,
+      "sha256": "f5d766a909f9c320dd28368cd6b780382424baa5689f3781adfea2c1a6d41bc4"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 1.0,
+      "scale": 2.0,
+      "sha256": "98171748deadc9b40267cf7e157b0a06699ad549cf19860249cb343c2cde8073"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 1.25,
+      "scale": 1.0,
+      "sha256": "83f736a0e4ecc9c21e8d5e1b22fb5c5df6dc168cfd442e0510e3b5d7e5370748"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 1.25,
+      "scale": 2.0,
+      "sha256": "0d28c36ab91a2093a5b31571931a8ec51f46f7436b8c8d3126327026be2e942c"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 1.5,
+      "scale": 1.0,
+      "sha256": "6073008c6caa4de48828faa9348b0f1beed998365bf93fc2e7c3f80c0820827f"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 1.5,
+      "scale": 2.0,
+      "sha256": "4bfa97b791b4646e2f5522f53e7190b95a5db6fe2fac8abb565814ee4b104a25"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 1.999,
+      "scale": 1.0,
+      "sha256": "5832100a303b20426cee5ce78388594697daec8fe5de463b19a782a5439f15d5"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 1.999,
+      "scale": 2.0,
+      "sha256": "2aeecb93204c22710839ebe8fb1904ce3c7ab17a58ddc275bf5d01b9e823feb1"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 2.0,
+      "scale": 1.0,
+      "sha256": "f657192df5ab3812f36fca5f6df1776f50f6035d066da5d0e0962fdda795d159"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 2.0,
+      "scale": 2.0,
+      "sha256": "6b45142fcf43a28a41e6a9c2e2e9f70d2c5bc654ac927065e71f33e5d8500ab3"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 3.0,
+      "scale": 1.0,
+      "sha256": "a53eb79cecbe45e64a4d5ffc506fe046298a85174d345de88aa1df67d0185c01"
+    },
+    {
+      "visual_preset": "night-teal",
+      "record": "first-documents-0.000",
+      "zero_elevations_as": 3.0,
+      "scale": 2.0,
+      "sha256": "e6e0511bca519f59d4184dc051579a1ddb51fb3e38ac703d71ebd5532fccd75a"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": null,
+      "scale": 1.0,
+      "sha256": "94a73150e410b1ab7485e881487e61cd8d24c25f7deb0c148de67000f2824690"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": null,
+      "scale": 2.0,
+      "sha256": "bdf8d8ce65f3d95095aebbce109361ea0bb4d398beae3f179635afd2e65092fa"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 1.0,
+      "scale": 1.0,
+      "sha256": "3d85badf027379e896f230d4426ee254bea9ae4dac482b6ca278cf15e4323501"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 1.0,
+      "scale": 2.0,
+      "sha256": "d00f7b3c0ed088d701991a4de969d01d5c9393e8a181b292366bdaff6267efd0"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 1.25,
+      "scale": 1.0,
+      "sha256": "dad6997c9fc59a714e3e6e82e2f4ecff2c1f91a2929e60306cee8aba0685c8a9"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 1.25,
+      "scale": 2.0,
+      "sha256": "b00d42e942e4aaa7039d93eaf7fce2135e4c50d13345d3f34ae4bf3d4fd5951a"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 1.5,
+      "scale": 1.0,
+      "sha256": "5f90aa3be978ec5792afdb99509d1cf3473c23c40baa9364ba5e50540f339282"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 1.5,
+      "scale": 2.0,
+      "sha256": "49757b6d68526047aa719a70bd6f78de8e028ee61452cbd99c282aec7a961e9a"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 1.999,
+      "scale": 1.0,
+      "sha256": "e62c0a6ff8b6bb91f17d5d0718eb52cc976a2b0fd18fa8ee3b8c032dab1eb4b2"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 1.999,
+      "scale": 2.0,
+      "sha256": "abb1bc4dc8c8ca5c1398fb572ef7f1d0c18592749947ed0ddaaa5cdbbfa575b0"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 2.0,
+      "scale": 1.0,
+      "sha256": "5891221745bb22b0f4e331c8054b71dd20c0460d978f2922bccd826f2fbc99a1"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 2.0,
+      "scale": 2.0,
+      "sha256": "68a28ce7515ac5089006df75bba8ccfda079906bc2a92699abe77e07acb89a2a"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 3.0,
+      "scale": 1.0,
+      "sha256": "f390fa1659f521b4e5dc41c3f61a5771cd65006c73b53eb6c1814c28bd04693e"
+    },
+    {
+      "visual_preset": "warm-paper",
+      "record": "rename-and-reorder-0.000",
+      "zero_elevations_as": 3.0,
+      "scale": 2.0,
+      "sha256": "ef6756b5b0f4246b7b92f6fb79b5045eee4aa5c34d046881d5d57bbba6ed09fb"
+    }
+  ]
+}

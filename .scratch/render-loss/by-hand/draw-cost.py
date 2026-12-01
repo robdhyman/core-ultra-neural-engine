@@ -34,7 +34,7 @@ records = [0, 20, 40, 60, 81]
 
 for device in ("mps", "cpu"):
     for scale in (1.0,):
-        frames = [render_loss.frame(scene, given, 32, scale) for given, scene in dataset.sources]
+        frames = [render_loss.plan(scene, given, 32, scale) for given, scene in dataset.sources]
         renderer = render_loss.RenderLoss(frames, target, scale, device)
         leaves = {name: output[name].to(device).requires_grad_(True) for name in render_loss.READS}
         seconds, drawn, values = [], [], []
