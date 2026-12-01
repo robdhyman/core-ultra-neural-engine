@@ -353,6 +353,79 @@ def test_a_dataset_without_splits_is_evaluated_whole_and_said_not_to_be_held_out
     assert json.loads(saved.read_text()) == whole
 
 
+# --- a checkpoint trained on the train split of the dataset it is measured on (issue #20) ----
+
+
+@pytest.fixture(scope="module")
+def train_split_only(folder, data) -> Path:
+    """A copy of the dataset with splits in which only the records of the
+    split `train` are left on disk: a run that trains on it opened no other."""
+    out = folder / "small-eval-train-only"
+    shutil.copytree(data, out)
+    manifest = json.loads((out / "manifest.json").read_text())
+    for entry in manifest["records"]:
+        if entry["split"] != "train":
+            (out / entry["file"]).unlink()
+            (out / entry["image"]["file"]).unlink()
+    return out
+
+
+@pytest.fixture(scope="module")
+def baseline(folder, data, train_split_only) -> dict:
+    """A small scene model trained by the real command on a dataset with splits."""
+    small = write(folder / "scene-model.json", {**json.loads(SCENE_MODEL.read_text()), "name": "scene-model-small", "model": {"d_model": 64, "layers": 2, "heads": 4, "feedforward": 128}})
+    config = json.loads(TINY_FIT.read_text())
+    config.update(name="baseline-small", scene_model=str(small), dataset=str(folder / "small-eval.json"), device="cpu", steps=300, batch_size=64, fit={"structure_loss_at_most": 1000.0})
+    config["optimiser"] = {**config["optimiser"], "learning_rate": 0.002, "warmup_steps": 10}
+    result = run_cli("train", "--config", write(folder / "baseline.json", config), "--data", train_split_only, "--records", folder / "baseline-records", "--checkpoints", folder / "baseline-checkpoints")
+    assert result.returncode == 0, result.stdout + result.stderr
+    (made,) = (folder / "baseline-checkpoints").iterdir()
+    (saved,) = (folder / "baseline-records" / "training").glob("*.json")
+    return {"result": result, "checkpoint": made, "record": json.loads(saved.read_text()), "log": next((folder / "baseline-records" / "training").glob("*.loss.jsonl"))}
+
+
+def test_train_reads_the_split_train_of_a_dataset_with_splits_and_opens_no_other(data, baseline):
+    manifest = json.loads((data / "manifest.json").read_text())
+    in_train = [entry for entry in manifest["records"] if entry["split"] == "train"]
+    assert 0 < len(in_train) < len(manifest["records"])
+    record, fitted = baseline["record"], json.loads((baseline["checkpoint"] / "manifest.json").read_text())["fitted_to"]
+    for stated in (record["dataset"], fitted):
+        assert stated["splits"] == ["train"] and stated["records"] == len(in_train)
+        assert stated["records_in_dataset"] == len(manifest["records"])
+        assert stated["split_rules"] == manifest["splits"]["rules"]
+        assert stated["manifest_sha256"] == sha256((data / "manifest.json").read_bytes())
+    assert f"{len(in_train)} records of its split train" in baseline["result"].stdout
+    assert len(baseline["log"].read_text().splitlines()) == 300
+
+
+def test_a_checkpoint_trained_on_the_split_train_is_held_out_from_the_other_splits_and_can_be_asked_for_every_state(folder, data, baseline, config_path):
+    for split, held_out, why in (
+        (SPLIT, True, "the checkpoint was fitted to train of this dataset, and the splits of a dataset share no design"),
+        ("validation", True, "the checkpoint was fitted to train of this dataset, and the splits of a dataset share no design"),
+        ("train", False, "the checkpoint was fitted to the split train of this dataset"),
+    ):
+        result = run_cli("evaluate", "--checkpoint", baseline["checkpoint"], "--data", data, "--split", split, "--config", config_path, "--records", folder / "baseline-evaluations", "--json")
+        assert result.returncode == 0, result.stderr
+        measured = json.loads(result.stdout)
+        assert measured["dataset"]["held_out"] is held_out and measured["dataset"]["held_out_because"] == why
+        # Its input vocabulary is the layout's and the design's, so no state is outside it.
+        validity = measured["rows"][0]["validity"]
+        assert validity["not_asked"] == 0 and validity["asked"] == measured["rows"][0]["records"] > 0
+        assert measured["checkpoint"]["fitted_to"]["splits"] == ["train"]
+
+
+def test_a_dataset_with_splits_and_no_record_in_train_is_refused(folder, data):
+    emptied = folder / "small-eval-no-train"
+    emptied.mkdir()
+    manifest = json.loads((data / "manifest.json").read_text())
+    for entry in manifest["records"]:
+        entry["split"] = "test" if entry["split"] == "train" else entry["split"]
+    (emptied / "manifest.json").write_text(json.dumps(manifest))
+    result = run_cli("train", "--config", folder / "baseline.json", "--data", emptied, "--records", folder / "no-train-records", "--checkpoints", folder / "no-train-checkpoints")
+    assert result.returncode == 2 and "its manifest has splits and none of its records is in the split train" in result.stderr
+    assert not (folder / "no-train-records").exists()
+
+
 # --- what is refused -------------------------------------------------------------------------
 
 
@@ -470,3 +543,46 @@ def test_a_repeat_the_true_scene_does_not_space_evenly_has_no_step_error():
 
     true = scene(element("a", 10, 10, 100, 20), element("b", 10, 40, 100, 20), element("c", 10, 90, 100, 20))
     assert evaluation.relation_errors(true, true, 0.01)["repetition_step"] == []
+
+
+# --- the structure-only baseline on the full dataset (issue #20) ---------------------------------
+
+BASELINE_SEEDS = (21, 22, 23)
+RESULT_SPLITS = {"test": 830, "held-out-pairs": 2388, "held-out-families": 3184}
+
+
+def baseline_evaluations() -> dict[tuple[int, str], dict]:
+    found = {}
+    for path in sorted((REPO_ROOT / "records" / "evaluations").glob("*.json")):
+        record = json.loads(path.read_text())
+        name = record["checkpoint"]["training"]["configuration"]["name"]
+        if name.startswith("full-structure-seed-"):
+            key = (record["tied_to"]["seeds"]["training"], record["dataset"]["split"])
+            assert key not in found, f"{key} was evaluated twice"
+            found[key] = record
+    return found
+
+
+def test_each_baseline_seed_is_evaluated_once_on_the_held_out_split_and_on_the_two_harder_ones():
+    found = baseline_evaluations()
+    assert set(found) == {(seed, split) for seed in BASELINE_SEEDS for split in RESULT_SPLITS}
+    for (seed, split), record in found.items():
+        assert record["label"] == "synthetic-domain result" and record["rendering_mode"] == "D, Neural Scene"
+        assert (record["dataset"]["name"], record["dataset"]["records"]) == ("full", RESULT_SPLITS[split])
+        assert record["dataset"]["held_out"] is True and record["checkpoint"]["fitted_to"]["splits"] == ["train"]
+        everything = record["rows"][0]
+        assert everything["validity"]["asked"] == RESULT_SPLITS[split] and everything["validity"]["not_asked"] == 0
+        assert record["ablation"]["rows"][0]["validity"]["valid"] == 0
+        assert sha256((REPO_ROOT / "records" / record["doctor"]["record"]).read_bytes()) == record["doctor"]["sha256"]
+
+
+def test_a_baseline_evaluation_measured_the_checkpoint_its_training_record_names():
+    runs = {}
+    for path in (REPO_ROOT / "records" / "training").glob("*-full-structure-seed-*-v1-*.json"):
+        run = json.loads(path.read_text())
+        runs[run["configuration"]["contents"]["seed"]] = run
+    for (seed, _), record in baseline_evaluations().items():
+        assert record["checkpoint"]["run"] == runs[seed]["run"]
+        assert record["checkpoint"]["sha256"] == runs[seed]["checkpoint"]["sha256"]
+        assert record["checkpoint"]["manifest_sha256"] == runs[seed]["checkpoint"]["manifest_sha256"]
+        assert record["config"] == json.loads(COMMITTED_CONFIG.read_text())

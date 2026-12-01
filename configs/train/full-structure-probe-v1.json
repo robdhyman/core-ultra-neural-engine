@@ -1,0 +1,41 @@
+{
+  "kind": "training-config",
+  "name": "full-structure-probe",
+  "version": 1,
+  "note": "Issue #20, a probe written before it was run: the structure-only arm on the split `train` of the full dataset (5,576 records) for 4,000 steps of 128 records, about 92 passes, from a seed that is not one of the baseline's three. It exists to set the baseline's budget from a measured loss curve and a measured step, and to be interrupted once on purpose, so that resuming on the Apple GPU path is run for real. It is measured on `train` and `validation` only, the training splits; no result split is opened for it. Scratch runs of 40 steps, whose records were not kept, measured 0.15, 0.28 and 0.56 s a step at 64, 128 and 256 records, about 2.2 ms a record at any of them, and 2.2, 3.2 and 5.3 GiB of process footprint; 128 is the middle. The scene model, the optimiser and the loss weights are the tiny-set fit's (configs/train/tiny-fit-v1.json), unchanged. `fit.structure_loss_at_most` says only that the run learned: a tenth of where the eight terms start together. A resume state is saved every 500 steps. The caps are an hour of steps, about three times what is expected, and 8 GiB of process footprint.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/full-v1.json",
+  "seed": 20,
+  "device": "mps",
+  "steps": 4000,
+  "batch_size": 128,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 1.0
+  },
+  "resume_every": 500,
+  "caps": {
+    "elapsed_seconds": 3600,
+    "process_footprint_bytes": 8589934592
+  }
+}

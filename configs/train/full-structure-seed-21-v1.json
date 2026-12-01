@@ -1,0 +1,41 @@
+{
+  "kind": "training-config",
+  "name": "full-structure-seed-21",
+  "version": 1,
+  "note": "Issue #20, the structure-only baseline, seed 21 of 21, 22 and 23, written before any of the three was run. The structure-only arm on the split `train` of the full dataset (5,576 records) under the budget of records/milestones/S4.md, issue 20: 16,000 steps of 128 records, about 367 passes, on the Apple GPU path, at most two hours of steps and 8 GiB of process footprint. The budget is four times the probe's (configs/train/full-structure-probe-v1.json, seed 20): after 4,000 steps the probe's structure loss on `train` was 0.0088 and still falling, and on `validation` 0.0140, so more steps were the first thing to give it. At the probe's measured 0.284 s a step the run is expected to take about 76 minutes. `fit.structure_loss_at_most` is the probe's loss on `train`, rounded up: four times the steps should do at least as well, and a run that does not is reported as it is. A resume state is saved every 1,000 steps. The three configurations differ in their name, their note and their seed, and in nothing else; each differs from the probe in those, in its steps, its threshold, its caps and how often it saves a resume state. No result split is read by `train`.",
+  "scene_model": "configs/scene-model/v1.json",
+  "dataset": "configs/data/full-v1.json",
+  "seed": 21,
+  "device": "mps",
+  "steps": 16000,
+  "batch_size": 128,
+  "dropout": 0.0,
+  "optimiser": {
+    "name": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0,
+    "warmup_steps": 100,
+    "schedule": "cosine",
+    "gradient_clip": 1.0
+  },
+  "loss": {
+    "structure": {
+      "bound_box": 1.0,
+      "bound_style": 1.0,
+      "bound_parent": 1.0,
+      "slot_presence": 1.0,
+      "slot_type": 1.0,
+      "slot_parent": 1.0,
+      "slot_box": 1.0,
+      "slot_style": 1.0
+    }
+  },
+  "fit": {
+    "structure_loss_at_most": 0.01
+  },
+  "resume_every": 1000,
+  "caps": {
+    "elapsed_seconds": 7200,
+    "process_footprint_bytes": 8589934592
+  }
+}
